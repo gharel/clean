@@ -161,7 +161,13 @@ fn vider(ctx: &Contexte<'_>, cible: &str, oui: bool, sortie: &mut dyn Write) -> 
     )?;
     writeln!(sortie, "{} ({})", regle.consequence, libelle(regle.niveau))?;
 
-    let ouverts = apercu::programmes_ouverts(&regle.programmes);
+    let mut ouverts = apercu::programmes_ouverts(&regle.programmes);
+    // Ceux de la règle, et tout programme lancé depuis ce qui partirait.
+    for lance in apercu::programmes_dans(&apercus) {
+        if !ouverts.iter().any(|o| lance.starts_with(o.as_str())) {
+            ouverts.push(lance);
+        }
+    }
     if !ouverts.is_empty() {
         writeln!(sortie, "Programmes à fermer d’abord : {}.", ouverts.join(", "))?;
     }

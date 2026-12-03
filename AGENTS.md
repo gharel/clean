@@ -6,7 +6,7 @@ Les demandes explicites de l'utilisateur priment sur ce document.
 
 ## État du projet
 
-**Cadrage validé le 3 décembre 2026** : nom Clean, dépôt public `gharel/clean` (licence MIT), Tauri 2 et Rust (ADR 0001), Windows 11 x64 seulement, tout passe par la corbeille (ADR 0002), scan rapide en administrateur demandé au clic (ADR 0003), catalogue écrit en données (ADR 0004), couleur de marque **olive**. La maquette de référence est `maquette/index.html`. **Spec 001 en cours** (`docs/specs/001-coeur-et-corbeille.md`) : le cœur et la ligne de commande existent et sont testés ; reste le premier vidage réel fait avec l'utilisateur et la question de la vitesse (notes de livraison de la spec). L'interface (spec 002) n'est pas commencée.
+**Cadrage validé le 3 décembre 2026** : nom Clean, dépôt public `gharel/clean` (licence MIT), Tauri 2 et Rust (ADR 0001), Windows 11 x64 seulement, tout passe par la corbeille (ADR 0002), scan rapide en administrateur demandé au clic (ADR 0003), catalogue écrit en données (ADR 0004), couleur de marque **olive**. La maquette de référence est `maquette/index.html`. **Spec 001 en cours** (`docs/specs/001-coeur-et-corbeille.md`) : le cœur et la ligne de commande existent et sont testés ; premier vidage réel fait avec l’utilisateur (cache npm) ; reste l’accord sur l’écart de vitesse (notes de livraison de la spec). L'interface (spec 002) n'est pas commencée.
 
 ## Le produit
 
@@ -62,6 +62,7 @@ Les tests destructifs ne touchent que leur bac à sable (`%TEMP%\clean-essai\…
 - **Liste d'interdits codée en dur**, vérifiée juste avant chaque déplacement, sur le chemin canonique : racine d'un disque, `C:\Windows` hors cibles du catalogue, `Program Files` et `Program Files (x86)`, `ProgramData` hors cibles, le profil utilisateur lui-même et ses dossiers connus (Documents, Images, Bureau…).
 - **Synchronisation** : Google Drive (`DriveFS`), OneDrive et Dropbox sont en information seulement ; Clean n'y touche jamais (un fichier pas encore envoyé serait perdu). Les lecteurs virtuels (G: de Drive) ne sont jamais scannés.
 - **Jeux** : désinstallation par le lanceur (Steam, Epic, EA, Ubisoft, GOG) ; Clean ne déplace jamais un dossier de jeu.
+- **Programmes en cours** : l'aperçu liste ceux de la règle et tout programme lancé depuis ce qui partirait (exécutable ou ligne de commande) ; `--oui` refuse tant qu'ils tournent, jamais de fermeture forcée.
 - **Fichiers verrouillés** : sautés, comptés et annoncés (« 312 Mo non retirés : fichiers en cours d'utilisation ») ; jamais de fermeture forcée d'un programme.
 - **Corbeille trop petite** : vérifier sa capacité avant d'agir ; si tout n'y tient pas, le dire et proposer de l'agrandir, sans jamais laisser Windows supprimer en silence.
 - Tout changement du code de déplacement ou des interdits s'accompagne de tests sur un dossier temporaire piégé (jonction vers un dossier « précieux », lien symbolique, fichier verrouillé, chemin de plus de 260 caractères, nom Unicode).

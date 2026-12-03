@@ -146,6 +146,7 @@ fn chaque_regle_sur_un_faux_profil() {
         (r"Utilisateur\AppData\Local\uv\cache\archive\x", b"uv"),
         (r"Utilisateur\AppData\Local\pip\cache\http\x", b"pip"),
         (r"Utilisateur\AppData\Local\npm-cache\_cacache\x", b"npm"),
+        (r"Utilisateur\AppData\Local\npm-cache\_npx\abc\x.js", b"npx"),
         (r"Utilisateur\AppData\Local\pnpm\store\v10\x", b"pnpm"),
         (r"Utilisateur\.cargo\registry\cache\x", b"cargo"),
         (r"Utilisateur\AppData\Local\Temp\vieux.tmp", b"tmp"),
@@ -177,6 +178,7 @@ fn chaque_regle_sur_un_faux_profil() {
     un("uv", r"uv\cache");
     un("pip", r"pip\cache");
     un("npm", "npm-cache");
+    un("npx", r"npm-cache\_npx");
     un("pnpm", r"pnpm\store");
     un("cargo", r".cargo\registry");
     un("temp", "Temp");
@@ -187,6 +189,8 @@ fn chaque_regle_sur_un_faux_profil() {
 
     // « temp » ne compte pas « claude », qui a sa propre règle.
     assert_eq!(catalogue.regle("temp").unwrap().exclure, vec!["claude".to_string()]);
+    // « npm » ne compte pas « _npx », qui a sa propre règle (des outils y tournent).
+    assert_eq!(catalogue.regle("npm").unwrap().exclure, vec!["_npx".to_string()]);
     for regle in &catalogue.regles {
         if regle.recherche.is_some() {
             assert_eq!(regle.methode, Methode::Dossier);

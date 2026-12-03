@@ -224,3 +224,72 @@ fn caches_au_fil_de_l_eau_affiche_chaque_regle_et_le_total() {
     assert!(sortie.contains("\nTotal : "), "{sortie}");
     assert_eq!(empreinte(&monde.bac.0), avant, "mesurer ne modifie rien");
 }
+
+/// Un programme lancé pour le test, arrêté quoi qu'il arrive.
+struct Lance(std::process::Child);
+
+impl Drop for Lance {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+fn attendre_demarrage() {
+    std::thread::sleep(std::time::Duration::from_millis(500));
+}
+
+#[test]
+fn programme_lance_depuis_la_cible_bloque_l_action() {
+    // L'exécutable lui-même est dans ce qui partirait (comme un navigateur de Playwright).
+    let monde = monde("lance-image");
+    let outil = monde.bac.0.join(r"Utilisateur\AppData\Local\npm-cache\_cacache\outil");
+    fs::create_dir_all(&outil).unwrap();
+    fs::copy(r"C:\Windows\System32\PING.EXE", outil.join("ping-essai.exe")).unwrap();
+    let _programme = Lance(
+        std::process::Command::new(outil.join("ping-essai.exe"))
+            .args(["-n", "30", "127.0.0.1"])
+            .stdout(std::process::Stdio::null())
+            .spawn()
+            .unwrap(),
+    );
+    attendre_demarrage();
+    let avant = empreinte(&monde.bac.0);
+    let (code, sortie) = executer(&monde, &["vider", "npm", "--oui"]);
+    assert_eq!(code, REFUS, "{sortie}");
+    assert!(sortie.contains("ping-essai.exe"), "{sortie}");
+    assert_eq!(empreinte(&monde.bac.0), avant, "rien ne doit bouger tant que le programme tourne");
+}
+
+#[test]
+fn script_lance_depuis_la_cible_bloque_l_action() {
+    // Seule la ligne de commande désigne la cible (comme `node …\_npx\…\index.js`).
+    use std::os::windows::process::CommandExt;
+    let monde = monde("lance-ligne");
+    let script = monde.bac.sans_prefixe(r"Utilisateur\AppData\Local\npm-cache\_logs\b.log");
+    let _programme = Lance(
+        std::process::Command::new("cmd.exe")
+            .raw_arg(format!(r#"/c ping -n 15 127.0.0.1 >nul & rem "{script}""#))
+            .spawn()
+            .unwrap(),
+    );
+    attendre_demarrage();
+    let avant = empreinte(&monde.bac.0);
+    let (code, sortie) = executer(&monde, &["vider", "npm", "--oui"]);
+    assert_eq!(code, REFUS, "{sortie}");
+    assert!(sortie.contains("cmd.exe"), "{sortie}");
+    assert_eq!(empreinte(&monde.bac.0), avant);
+}
+
+#[test]
+fn npm_laisse_npx_a_sa_propre_regle() {
+    let monde = monde("npx");
+    monde.bac.fichier(r"Utilisateur\AppData\Local\npm-cache\_npx\abc\index.js", b"outil");
+    let (code, sortie) = executer(&monde, &["vider", "npm", "--oui"]);
+    assert_eq!(code, OK, "{sortie}");
+    assert!(monde.bac.0.join(r"Utilisateur\AppData\Local\npm-cache\_npx\abc\index.js").exists());
+    assert!(!monde.bac.0.join(r"Utilisateur\AppData\Local\npm-cache\_cacache").exists());
+    let (code, sortie) = executer(&monde, &["vider", "npx"]);
+    assert_eq!(code, OK, "{sortie}");
+    assert!(sortie.contains("abc"), "{sortie}");
+}

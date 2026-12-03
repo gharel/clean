@@ -1,0 +1,7 @@
+id = "npx"
+famille = "dev"
+nom = "Outils lancés par npx"
+niveau = "a-verifier"
+consequence = "Les outils lancés par npx (serveurs MCP, générateurs) se retéléchargent à leur prochain lancement ; ceux qui tournent doivent être fermés d’abord."
+methode = "contenu"
+emplacements = ['%npm_config_cache%\_npx', '%LOCALAPPDATA%\npm-cache\_npx']

@@ -397,6 +397,99 @@ pub(crate) fn processus() -> io::Result<Vec<String>> {
     }
 }
 
+/// Un programme en cours : son nom, et ce qu'on peut en lire sans droits (les programmes d'un
+/// autre utilisateur ou du système restent sans chemin ni ligne de commande).
+pub(crate) struct Processus {
+    pub nom: String,
+    pub image: Option<String>,
+    pub ligne: Option<String>,
+}
+
+/// Tous les programmes en cours, avec leur exécutable et leur ligne de commande quand Windows les donne.
+pub(crate) fn processus_detailles() -> io::Result<Vec<Processus>> {
+    let mut liste = Vec::new();
+    // SÛRETÉ : instantané fermé par `Poignee` ; `entree` possédée ici avec `dwSize` renseigné.
+    unsafe {
+        let instantane = Poignee(CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0).map_err(erreur_io)?);
+        let mut entree = PROCESSENTRY32W { dwSize: size_of::<PROCESSENTRY32W>() as u32, ..Default::default() };
+        if Process32FirstW(instantane.0, &raw mut entree).is_ok() {
+            loop {
+                let nom = depuis_large(&entree.szExeFile).to_string_lossy().into_owned();
+                let (image, ligne) = details_processus(entree.th32ProcessID);
+                liste.push(Processus { nom, image, ligne });
+                if Process32NextW(instantane.0, &raw mut entree).is_err() {
+                    break;
+                }
+            }
+        }
+    }
+    Ok(liste)
+}
+
+fn details_processus(pid: u32) -> (Option<String>, Option<String>) {
+    use windows::Wdk::System::Threading::{NtQueryInformationProcess, ProcessCommandLineInformation};
+    use windows::Win32::Foundation::UNICODE_STRING;
+    use windows::Win32::System::Threading::{
+        OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
+    };
+    if pid == 0 {
+        return (None, None);
+    }
+    // SÛRETÉ : ouverture en lecture limitée ; la poignée est fermée par `Poignee`.
+    let Ok(poignee) = (unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) }) else {
+        return (None, None);
+    };
+    let poignee = Poignee(poignee);
+
+    let mut chemin = vec![0u16; 32_768];
+    let mut longueur = chemin.len() as u32;
+    // SÛRETÉ : tampon possédé de `longueur` caractères ; Windows y écrit au plus autant.
+    let image = unsafe {
+        QueryFullProcessImageNameW(
+            poignee.0,
+            PROCESS_NAME_WIN32,
+            windows::core::PWSTR(chemin.as_mut_ptr()),
+            &raw mut longueur,
+        )
+    }
+    .ok()
+    .map(|()| String::from_utf16_lossy(&chemin[..(longueur as usize).min(chemin.len())]));
+
+    // La ligne de commande : un UNICODE_STRING suivi de son texte, dans le même tampon.
+    let mut tampon = vec![0u64; 8192];
+    let octets = (tampon.len() * 8) as u32;
+    let mut rendu = 0u32;
+    // SÛRETÉ : tampon possédé et aligné de `octets` octets ; poignée ouverte avec le droit demandé.
+    let statut = unsafe {
+        NtQueryInformationProcess(
+            poignee.0,
+            ProcessCommandLineInformation,
+            tampon.as_mut_ptr().cast::<c_void>(),
+            octets,
+            &raw mut rendu,
+        )
+    };
+    let ligne = if statut.is_ok() {
+        // SÛRETÉ : en cas de succès, le début du tampon est un UNICODE_STRING dont `Buffer`
+        // pointe dans ce même tampon, sur `Length` octets ; on vérifie qu'il y reste.
+        unsafe {
+            let chaine = std::ptr::read_unaligned(tampon.as_ptr().cast::<UNICODE_STRING>());
+            let debut = tampon.as_ptr().cast::<u8>() as usize;
+            let texte = chaine.Buffer.0 as usize;
+            let longueur = chaine.Length as usize;
+            if texte >= debut && texte + longueur <= debut + octets as usize {
+                let caracteres = std::slice::from_raw_parts(chaine.Buffer.0.cast_const(), longueur / 2);
+                Some(String::from_utf16_lossy(caracteres))
+            } else {
+                None
+            }
+        }
+    } else {
+        None
+    };
+    (image, ligne)
+}
+
 /// Ce qu'est devenu un élément confié à la corbeille de Windows.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Issue {

@@ -79,6 +79,7 @@ pub const INTEGRE: &[(&str, &str)] = &[
     ("huggingface.toml", include_str!("../../../catalogue/huggingface.toml")),
     ("node-modules.toml", include_str!("../../../catalogue/node-modules.toml")),
     ("npm.toml", include_str!("../../../catalogue/npm.toml")),
+    ("npx.toml", include_str!("../../../catalogue/npx.toml")),
     ("pip.toml", include_str!("../../../catalogue/pip.toml")),
     ("playwright.toml", include_str!("../../../catalogue/playwright.toml")),
     ("pnpm.toml", include_str!("../../../catalogue/pnpm.toml")),

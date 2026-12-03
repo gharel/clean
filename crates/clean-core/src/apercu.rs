@@ -122,6 +122,46 @@ fn verifier_element(
     Ok(Element { chemin: canonique, dossier, mesure, id })
 }
 
+/// Vrai si `texte` (chemin d'exécutable ou ligne de commande, en minuscules) désigne `chemin`
+/// ou quelque chose dedans. `chemin` : en minuscules, sans préfixe `\\?\` ni barre finale.
+fn designe(texte: &str, chemin: &str) -> bool {
+    let obliques = chemin.replace('\\', "/");
+    [chemin, obliques.as_str()].iter().any(|c| {
+        texte.match_indices(c).any(|(i, _)| {
+            matches!(texte[i + c.len()..].chars().next(), None | Some('\\' | '/' | '"' | '\'' | ' ' | ';'))
+        })
+    })
+}
+
+/// Les programmes en cours lancés depuis ce qui partirait : leur exécutable, ou un chemin de
+/// leur ligne de commande (un script lancé par `node`, `python`…), est dans un élément de l'aperçu.
+/// Rend chaque nom une fois, avec le nombre d'exemplaires.
+pub fn programmes_dans(apercus: &[Apercu]) -> Vec<String> {
+    let chemins: Vec<String> = apercus
+        .iter()
+        .flat_map(|a| &a.elements)
+        .map(|e| {
+            let texte = e.chemin.display().to_string();
+            texte.strip_prefix(r"\\?\").unwrap_or(&texte).trim_end_matches('\\').to_lowercase()
+        })
+        .collect();
+    if chemins.is_empty() {
+        return Vec::new();
+    }
+    let mut trouves: Vec<(String, usize)> = Vec::new();
+    for p in win::processus_detailles().unwrap_or_default() {
+        let textes = [p.image.as_deref(), p.ligne.as_deref()].into_iter().flatten().map(str::to_lowercase);
+        let concerne = textes.into_iter().any(|t| chemins.iter().any(|c| designe(&t, c)));
+        if concerne {
+            match trouves.iter_mut().find(|(nom, _)| nom.eq_ignore_ascii_case(&p.nom)) {
+                Some((_, n)) => *n += 1,
+                None => trouves.push((p.nom, 1)),
+            }
+        }
+    }
+    trouves.into_iter().map(|(nom, n)| if n > 1 { format!("{nom} ({n} fois)") } else { nom }).collect()
+}
+
 /// Les programmes de la règle qui tournent en ce moment (à fermer avant de vider).
 pub fn programmes_ouverts(programmes: &[String]) -> Vec<String> {
     if programmes.is_empty() {
@@ -129,4 +169,20 @@ pub fn programmes_ouverts(programmes: &[String]) -> Vec<String> {
     }
     let en_cours = win::processus().unwrap_or_default();
     programmes.iter().filter(|p| en_cours.iter().any(|e| e.eq_ignore_ascii_case(p))).cloned().collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::designe;
+
+    #[test]
+    fn designe_un_chemin_et_ce_qu_il_contient_seulement() {
+        let c = r"c:\u\npm-cache\_npx";
+        assert!(designe(r"c:\u\npm-cache\_npx\abc\node_modules\x\index.js", c));
+        assert!(designe(r#"node "c:\u\npm-cache\_npx\abc\x.js" --stdio"#, c));
+        assert!(designe("node c:/u/npm-cache/_npx/abc/x.js", c));
+        assert!(designe(r"cd c:\u\npm-cache\_npx", c));
+        assert!(!designe(r"c:\u\npm-cache\_npx-autre\x.js", c), "un voisin au nom qui commence pareil");
+        assert!(!designe(r"c:\u\npm-cache\_cacache\x", c));
+    }
 }

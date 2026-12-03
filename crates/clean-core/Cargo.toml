@@ -27,6 +27,8 @@ features = [
   "Win32_UI_Shell_Common",
   "Win32_System_IO",
   "Win32_Security",
+  "Win32_System_Threading",
+  "Wdk_System_Threading",
 ]
 
 [dev-dependencies]
