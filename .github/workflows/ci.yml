@@ -12,17 +12,28 @@ jobs:
   verifier:
     name: Format, lint et tests (Windows)
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     env:
       CARGO_TERM_COLOR: always
-      # Machine jetable : le test qui règle la corbeille trop petite peut tourner ici.
+      # Machine jetable : les tests qui règlent ou vident la vraie corbeille peuvent tourner ici.
       CLEAN_ESSAI_REGLER_CORBEILLE: "1"
+      CLEAN_ESSAI_VIDER_CORBEILLE: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
       - name: Chaîne Rust stable
         run: |
           rustup toolchain install stable --profile minimal --component clippy,rustfmt
           rustup default stable
+      - name: Dépendances de l'interface
+        run: npm ci
+      - name: Interface (types, tests unitaires, construction)
+        run: |
+          npm run build
+          npm test
       - name: Format
         run: cargo fmt --all --check
       - name: Lint
@@ -31,3 +42,11 @@ jobs:
         # En administrateur sur le runner : les liens symboliques sont testés aussi.
         timeout-minutes: 15
         run: cargo test --workspace -- --include-ignored --test-threads=1
+      - name: Tests de la fenêtre (Playwright, faux cœur)
+        timeout-minutes: 10
+        run: |
+          npx playwright install chromium
+          npm run test:ui
+      - name: Installateur
+        timeout-minutes: 20
+        run: npm run tauri build

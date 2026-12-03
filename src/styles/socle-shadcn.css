@@ -1,0 +1,689 @@
+/* ==========================================================================
+   Socle commun des applis perso (gharel.github.io) : shadcn/ui en CSS pur.
+   Référence : https://ui.shadcn.com, style new-york v4, base neutre, --radius 0.625rem,
+   adapté au tactile (44 px au doigt) et à l'AA (bordures de contrôle 3:1, texte 4,5:1).
+
+   Fichier maître : perso/socle/socle-shadcn.css. Il est recopié TEL QUEL dans les six
+   applis ; une modification se fait ici, puis se recopie partout.
+
+   L'appli importe ce fichier en premier, puis ne pose que sa couleur de marque :
+     :root { --marque: oklch(0.5 C H); --marque-sombre: oklch(0.8 C H); }
+   La police Inter est chargée par l'appli (@fontsource-variable/inter, ou fichiers locaux).
+   Thème : clair par défaut, sombre par le système ou par data-theme="dark" sur <html>.
+   ========================================================================== */
+
+:root {
+  color-scheme: light dark;
+
+  /* Marque (chaque appli la redéfinit) */
+  --marque: oklch(0.205 0 0);
+  --marque-sombre: oklch(0.922 0 0);
+  --gh: #c6f432; /* point vert acide du logo « gh. » */
+
+  /* Police */
+  --font-sans: 'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: ui-monospace, 'Cascadia Mono', 'SF Mono', Consolas, monospace;
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-base: 1rem;
+  --text-lg: 1.125rem;
+  --text-xl: 1.25rem;
+  --text-2xl: 1.5rem;
+  --text-3xl: 1.875rem;
+
+  /* Rayons (shadcn : sm 6, md 8, lg 10, xl 14) ; pastille = moitié d'une ligne, jamais 999px */
+  --radius: 0.625rem;
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-pastille: 12px;
+
+  /* Contrôles : 36 px à la souris, 44 px au doigt (voir pointer: coarse plus bas) */
+  --control-h: 36px;
+  --control-h-sm: 32px;
+  --control-h-lg: 40px;
+  --control-px: 16px;
+  --card-p: 24px;
+
+  /* Ombres (Tailwind v4) */
+  --shadow-xs: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+  --shadow-sm: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);
+  --shadow-md: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
+  --shadow-lg: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
+
+  /* Mouvement */
+  --duree: 150ms;
+  --ease: cubic-bezier(0.4, 0, 0.2, 1);
+
+  /* Couleurs, thème clair (shadcn neutral ; muted-foreground et input foncés pour l'AA) */
+  /* Couleur de la barre du navigateur (meta theme-color), en hexadécimal : le fond ci-dessous */
+  --theme-color: #ffffff;
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.145 0 0);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.145 0 0);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.145 0 0);
+  --primary: var(--marque);
+  --primary-foreground: oklch(0.985 0 0);
+  --secondary: oklch(0.97 0 0);
+  --secondary-foreground: oklch(0.205 0 0);
+  --muted: oklch(0.97 0 0);
+  --muted-foreground: oklch(0.52 0 0);
+  --accent: oklch(0.97 0 0);
+  --accent-foreground: oklch(0.205 0 0);
+  /* red-700 plutôt que red-600 de shadcn : 4,5:1 aussi sur les fonds doux (bouton destructif) */
+  --destructive: oklch(0.505 0.213 27.518);
+  --success: oklch(0.5 0.12 150);
+  --warning: oklch(0.52 0.11 65);
+  --border: oklch(0.922 0 0);
+  --input: oklch(0.64 0 0);
+  --ring: var(--primary);
+  --overlay: rgb(0 0 0 / 0.5);
+  --sidebar: oklch(0.985 0 0);
+  --sidebar-foreground: oklch(0.145 0 0);
+  --sidebar-accent: oklch(0.955 0 0);
+  --sidebar-accent-foreground: oklch(0.205 0 0);
+  --sidebar-border: oklch(0.922 0 0);
+
+  /* Teintes douces dérivées (fond 10 à 12 %) */
+  --primary-soft: color-mix(in oklab, var(--primary) 12%, var(--background));
+  --destructive-soft: color-mix(in oklab, var(--destructive) 10%, var(--background));
+  --success-soft: color-mix(in oklab, var(--success) 12%, var(--background));
+  --warning-soft: color-mix(in oklab, var(--warning) 14%, var(--background));
+}
+
+/* Thème sombre : système (sauf clair choisi) ou choisi */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --theme-color: #0a0a0a;
+    --background: oklch(0.145 0 0);
+    --foreground: oklch(0.985 0 0);
+    --card: oklch(0.205 0 0);
+    --card-foreground: oklch(0.985 0 0);
+    --popover: oklch(0.205 0 0);
+    --popover-foreground: oklch(0.985 0 0);
+    --primary: var(--marque-sombre);
+    --primary-foreground: oklch(0.205 0 0);
+    --secondary: oklch(0.269 0 0);
+    --secondary-foreground: oklch(0.985 0 0);
+    --muted: oklch(0.269 0 0);
+    --muted-foreground: oklch(0.708 0 0);
+    --accent: oklch(0.269 0 0);
+    --accent-foreground: oklch(0.985 0 0);
+    --destructive: oklch(0.704 0.191 22.216);
+    --success: oklch(0.78 0.13 150);
+    --warning: oklch(0.82 0.12 75);
+    --border: oklch(1 0 0 / 10%);
+    --input: oklch(0.52 0 0);
+    --overlay: rgb(0 0 0 / 0.6);
+    --sidebar: oklch(0.175 0 0);
+    --sidebar-foreground: oklch(0.985 0 0);
+    --sidebar-accent: oklch(0.269 0 0);
+    --sidebar-accent-foreground: oklch(0.985 0 0);
+    --sidebar-border: oklch(1 0 0 / 10%);
+    --shadow-xs: 0 1px 2px 0 rgb(0 0 0 / 0.3);
+    --shadow-sm: 0 1px 3px 0 rgb(0 0 0 / 0.4), 0 1px 2px -1px rgb(0 0 0 / 0.4);
+    --primary-soft: color-mix(in oklab, var(--primary) 16%, var(--background));
+    --destructive-soft: color-mix(in oklab, var(--destructive) 16%, var(--background));
+    --success-soft: color-mix(in oklab, var(--success) 16%, var(--background));
+    --warning-soft: color-mix(in oklab, var(--warning) 16%, var(--background));
+  }
+}
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --theme-color: #0a0a0a;
+  --background: oklch(0.145 0 0);
+  --foreground: oklch(0.985 0 0);
+  --card: oklch(0.205 0 0);
+  --card-foreground: oklch(0.985 0 0);
+  --popover: oklch(0.205 0 0);
+  --popover-foreground: oklch(0.985 0 0);
+  --primary: var(--marque-sombre);
+  --primary-foreground: oklch(0.205 0 0);
+  --secondary: oklch(0.269 0 0);
+  --secondary-foreground: oklch(0.985 0 0);
+  --muted: oklch(0.269 0 0);
+  --muted-foreground: oklch(0.708 0 0);
+  --accent: oklch(0.269 0 0);
+  --accent-foreground: oklch(0.985 0 0);
+  --destructive: oklch(0.704 0.191 22.216);
+  --success: oklch(0.78 0.13 150);
+  --warning: oklch(0.82 0.12 75);
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(0.52 0 0);
+  --overlay: rgb(0 0 0 / 0.6);
+  --sidebar: oklch(0.175 0 0);
+  --sidebar-foreground: oklch(0.985 0 0);
+  --sidebar-accent: oklch(0.269 0 0);
+  --sidebar-accent-foreground: oklch(0.985 0 0);
+  --sidebar-border: oklch(1 0 0 / 10%);
+  --shadow-xs: 0 1px 2px 0 rgb(0 0 0 / 0.3);
+  --shadow-sm: 0 1px 3px 0 rgb(0 0 0 / 0.4), 0 1px 2px -1px rgb(0 0 0 / 0.4);
+  --primary-soft: color-mix(in oklab, var(--primary) 16%, var(--background));
+  --destructive-soft: color-mix(in oklab, var(--destructive) 16%, var(--background));
+  --success-soft: color-mix(in oklab, var(--success) 16%, var(--background));
+  --warning-soft: color-mix(in oklab, var(--warning) 16%, var(--background));
+}
+/* Clair choisi : le mode sombre forcé du navigateur ne l'inverse pas */
+:root[data-theme='light'] {
+  color-scheme: only light;
+}
+
+/* Au doigt : cibles de 44 px, champs en 16 px (pas de zoom iOS) */
+@media (pointer: coarse) {
+  :root {
+    --control-h: 44px;
+    --control-h-sm: 44px;
+    --control-h-lg: 48px;
+  }
+}
+@media (max-width: 640px) {
+  :root {
+    --card-p: 16px;
+  }
+}
+
+/* ---------- Base ---------- */
+html {
+  -webkit-text-size-adjust: 100%;
+}
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+  font-weight: 400;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+::selection {
+  background: color-mix(in oklab, var(--primary) 25%, transparent);
+}
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  :where(.ui-btn, .ui-input, .ui-switch, .ui-tabs__trigger) {
+    transition: none;
+  }
+}
+
+/* ---------- Bouton ---------- */
+.ui-btn {
+  display: inline-flex;
+  flex-shrink: 0;
+  /* Jamais plus large que son conteneur : un libellé long passe sur deux lignes (320 px). */
+  max-width: 100%;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: var(--control-h);
+  padding: 6px var(--control-px);
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font: 500 var(--text-sm) / 1.25 var(--font-sans);
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+  user-select: none;
+  transition:
+    background-color var(--duree) var(--ease),
+    color var(--duree) var(--ease),
+    border-color var(--duree) var(--ease);
+}
+.ui-btn:hover {
+  background: color-mix(in oklab, var(--primary) 90%, var(--background));
+}
+.ui-btn:disabled,
+.ui-btn[aria-disabled='true'] {
+  opacity: 0.5;
+  pointer-events: none;
+}
+.ui-btn svg {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  pointer-events: none;
+}
+.ui-btn--secondary {
+  background: var(--secondary);
+  color: var(--secondary-foreground);
+}
+.ui-btn--secondary:hover {
+  background: color-mix(in oklab, var(--secondary), var(--foreground) 5%);
+}
+.ui-btn--outline {
+  background: var(--background);
+  color: var(--foreground);
+  border-color: var(--input);
+  box-shadow: var(--shadow-xs);
+}
+.ui-btn--outline:hover {
+  background: var(--accent);
+  color: var(--accent-foreground);
+}
+.ui-btn--ghost {
+  background: transparent;
+  color: var(--foreground);
+}
+.ui-btn--ghost:hover {
+  background: var(--accent);
+  color: var(--accent-foreground);
+}
+.ui-btn--destructive {
+  background: var(--destructive-soft);
+  color: var(--destructive);
+}
+.ui-btn--destructive:hover {
+  background: color-mix(in oklab, var(--destructive) 20%, var(--background));
+}
+.ui-btn--link {
+  background: transparent;
+  color: var(--primary);
+  padding-inline: 0;
+  text-underline-offset: 4px;
+}
+.ui-btn--link:hover {
+  background: transparent;
+  text-decoration: underline;
+}
+.ui-btn--sm {
+  min-height: var(--control-h-sm);
+  padding-inline: 12px;
+  gap: 6px;
+}
+.ui-btn--lg {
+  min-height: var(--control-h-lg);
+  padding-inline: 24px;
+}
+.ui-btn--icon {
+  width: var(--control-h);
+  min-width: var(--control-h);
+  padding: 0;
+}
+.ui-btn--block {
+  width: 100%;
+}
+
+/* ---------- Champs ---------- */
+.ui-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font: 500 var(--text-sm) / 1 var(--font-sans);
+  color: var(--foreground);
+}
+.ui-input,
+.ui-select,
+.ui-textarea {
+  width: 100%;
+  min-width: 0;
+  min-height: var(--control-h);
+  padding: 4px 12px;
+  border: 1px solid var(--input);
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--foreground);
+  font: 400 var(--text-base) / 1.4 var(--font-sans);
+  box-shadow: var(--shadow-xs);
+  transition:
+    border-color var(--duree) var(--ease),
+    box-shadow var(--duree) var(--ease);
+}
+@media (pointer: fine) {
+  .ui-input,
+  .ui-select,
+  .ui-textarea {
+    font-size: var(--text-sm);
+  }
+}
+.ui-textarea {
+  min-height: 64px;
+  padding-block: 8px;
+}
+.ui-input::placeholder,
+.ui-textarea::placeholder {
+  color: var(--muted-foreground);
+}
+.ui-input:focus-visible,
+.ui-select:focus-visible,
+.ui-textarea:focus-visible {
+  outline: none;
+  border-color: var(--ring);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 50%, transparent);
+}
+.ui-input[aria-invalid='true'],
+.ui-select[aria-invalid='true'],
+.ui-textarea[aria-invalid='true'] {
+  border-color: var(--destructive);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--destructive) 20%, transparent);
+}
+.ui-input:disabled,
+.ui-select:disabled,
+.ui-textarea:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+:root[data-theme='dark'] :is(.ui-input, .ui-select, .ui-textarea) {
+  background-color: color-mix(in oklab, var(--input) 30%, transparent);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) :is(.ui-input, .ui-select, .ui-textarea) {
+    background-color: color-mix(in oklab, var(--input) 30%, transparent);
+  }
+}
+.ui-select {
+  appearance: none;
+  padding-right: 36px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23737373' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+}
+.ui-field {
+  display: grid;
+  gap: 8px;
+}
+.ui-field__description {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--muted-foreground);
+}
+
+/* ---------- Carte ---------- */
+.ui-card {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: var(--card-p);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  background: var(--card);
+  color: var(--card-foreground);
+  box-shadow: var(--shadow-sm);
+}
+.ui-card__header {
+  display: grid;
+  gap: 6px;
+}
+.ui-card__title {
+  margin: 0;
+  font: 600 var(--text-base) / 1.25 var(--font-sans);
+}
+.ui-card__description {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--muted-foreground);
+}
+
+/* ---------- Badge ---------- */
+.ui-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  width: fit-content;
+  padding: 2px 8px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-pastille);
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font: 500 var(--text-xs) / 1.33 var(--font-sans);
+}
+.ui-badge svg {
+  width: 12px;
+  height: 12px;
+}
+.ui-badge--secondary {
+  background: var(--secondary);
+  color: var(--secondary-foreground);
+}
+.ui-badge--outline {
+  background: transparent;
+  color: var(--foreground);
+  border-color: var(--border);
+}
+.ui-badge--success {
+  background: var(--success-soft);
+  color: var(--success);
+}
+.ui-badge--warning {
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+.ui-badge--destructive {
+  background: var(--destructive-soft);
+  color: var(--destructive);
+}
+
+/* ---------- Onglets / choix exclusif (TabsList shadcn) ---------- */
+.ui-tabs {
+  display: inline-flex;
+  align-items: stretch;
+  gap: 0;
+  padding: 3px;
+  border-radius: var(--radius-lg);
+  background: var(--muted);
+  color: var(--muted-foreground);
+}
+.ui-tabs--block {
+  display: flex;
+  width: 100%;
+}
+.ui-tabs__trigger {
+  display: inline-flex;
+  flex: 1 1 0;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: calc(var(--control-h) - 6px);
+  padding: 4px 12px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: color-mix(in oklab, var(--foreground) 65%, transparent);
+  font: 500 var(--text-sm) / 1.25 var(--font-sans);
+  cursor: pointer;
+  transition:
+    background-color var(--duree) var(--ease),
+    color var(--duree) var(--ease);
+}
+.ui-tabs__trigger:hover {
+  color: var(--foreground);
+}
+.ui-tabs__trigger:is(
+  [aria-selected='true'],
+  [aria-pressed='true'],
+  [aria-checked='true'],
+  [aria-current='true'],
+  .est-actif
+),
+.ui-tabs__trigger:has(input:checked) {
+  background: var(--background);
+  color: var(--foreground);
+  box-shadow: var(--shadow-sm);
+}
+:root[data-theme='dark']
+  .ui-tabs__trigger:is(
+    [aria-selected='true'],
+    [aria-pressed='true'],
+    [aria-checked='true'],
+    [aria-current='true'],
+    .est-actif
+  ),
+:root[data-theme='dark'] .ui-tabs__trigger:has(input:checked) {
+  background: color-mix(in oklab, var(--input) 30%, var(--muted));
+  border-color: var(--input);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light'])
+    .ui-tabs__trigger:is(
+      [aria-selected='true'],
+      [aria-pressed='true'],
+      [aria-checked='true'],
+      [aria-current='true'],
+      .est-actif
+    ),
+  :root:not([data-theme='light']) .ui-tabs__trigger:has(input:checked) {
+    background: color-mix(in oklab, var(--input) 30%, var(--muted));
+    border-color: var(--input);
+  }
+}
+
+/* ---------- Interrupteur (input type=checkbox role=switch) ---------- */
+.ui-switch {
+  appearance: none;
+  position: relative;
+  flex-shrink: 0;
+  width: 32px;
+  height: 18px;
+  margin: 0;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: var(--input);
+  cursor: pointer;
+  transition: background-color var(--duree) var(--ease);
+}
+.ui-switch::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--background);
+  transition: transform var(--duree) var(--ease);
+}
+.ui-switch:checked {
+  background: var(--primary);
+}
+.ui-switch:checked::before {
+  transform: translateX(14px);
+  background: var(--primary-foreground);
+}
+.ui-switch:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+@media (pointer: coarse) {
+  .ui-switch {
+    width: 44px;
+    height: 26px;
+    border-radius: 13px;
+  }
+  .ui-switch::before {
+    width: 22px;
+    height: 22px;
+    top: 1px;
+    left: 1px;
+  }
+  .ui-switch:checked::before {
+    transform: translateX(18px);
+  }
+}
+
+/* ---------- Alerte ---------- */
+.ui-alert {
+  display: grid;
+  grid-template-columns: 16px 1fr;
+  gap: 2px 12px;
+  align-items: start;
+  padding: 12px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--card);
+  color: var(--card-foreground);
+  font-size: var(--text-sm);
+}
+.ui-alert > svg {
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+}
+.ui-alert__title {
+  grid-column: 2;
+  margin: 0;
+  font-weight: 500;
+}
+.ui-alert__description {
+  grid-column: 2;
+  margin: 0;
+  color: var(--muted-foreground);
+}
+.ui-alert--destructive {
+  color: var(--destructive);
+}
+.ui-alert--destructive .ui-alert__description {
+  color: color-mix(in oklab, var(--destructive) 90%, var(--foreground));
+}
+
+/* ---------- Coque ---------- */
+.ui-appbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+}
+.ui-appbar__brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  font: 600 var(--text-base) / 1.2 var(--font-sans);
+  color: var(--foreground);
+  text-decoration: none;
+}
+.ui-appbar__icon {
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-md);
+  flex-shrink: 0;
+}
+.ui-appbar__actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+.ui-note {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--muted-foreground);
+}
+.ui-separator {
+  height: 1px;
+  border: 0;
+  margin: 0;
+  background: var(--border);
+}
+
+/* ---------- Lien vers la page perso : le logo « gh. » (socle/icones/gh.svg) ---------- */
+/* <a class="… ui-gh" href="https://gharel.github.io/perso/" aria-label="Projets perso de Guillaume Harel">
+     <svg viewBox="0 0 100 100"><rect class="ui-gh__tuile" …/><path class="ui-gh__lettres" …/><circle class="ui-gh__point" …/></svg></a> */
+a.ui-gh svg {
+  width: 24px;
+  height: 24px;
+  flex: none;
+  stroke: none;
+}
+.ui-gh .ui-gh__tuile {
+  fill: var(--foreground);
+}
+.ui-gh .ui-gh__lettres {
+  fill: var(--background);
+}
+.ui-gh .ui-gh__point {
+  fill: var(--gh);
+  transition: transform var(--duree) var(--ease);
+}
+.ui-gh:hover .ui-gh__point {
+  transform: translateY(-4px);
+}
+@media (prefers-reduced-motion: reduce) {
+  .ui-gh .ui-gh__point {
+    transition: none;
+  }
+}

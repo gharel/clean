@@ -1,0 +1,30 @@
+// Le vrai cœur, par les commandes Tauri. En mode « essai », Vite remplace ce module par
+// api-simulee.ts (voir vite.config.ts).
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import type { Api, Avancement, LigneMesure, MesureSauvee, RapportVue } from "./types";
+
+async function avecEvenement<T, E>(nom: string, rappel: (e: E) => void, action: () => Promise<T>): Promise<T> {
+  const arreter = await listen<E>(nom, (e) => rappel(e.payload));
+  try {
+    return await action();
+  } finally {
+    arreter();
+  }
+}
+
+export const api: Api = {
+  catalogue: () => invoke("catalogue"),
+  derniereMesure: () => invoke("derniere_mesure"),
+  mesurer: (surLigne) =>
+    avecEvenement<MesureSauvee, LigneMesure>("mesure-ligne", surLigne, () => invoke("mesurer")),
+  espace: () => invoke("espace"),
+  etatCorbeille: () => invoke("etat_corbeille"),
+  preparer: (regles) => invoke("preparer", { regles }),
+  executer: (id, surAvancement) =>
+    avecEvenement<RapportVue, Avancement>("avancement", surAvancement, () => invoke("executer", { id })),
+  journal: () => invoke("journal"),
+  demanderVidage: () => invoke("demander_vidage"),
+  viderCorbeille: (jeton) => invoke("vider_corbeille", { jeton }),
+  ouvrirCorbeille: () => invoke("ouvrir_corbeille"),
+};

@@ -6,7 +6,7 @@ Les demandes explicites de l'utilisateur priment sur ce document.
 
 ## État du projet
 
-**Cadrage validé le 3 décembre 2026** : nom Clean, dépôt public `gharel/clean` (licence MIT), Tauri 2 et Rust (ADR 0001), Windows 11 x64 seulement, tout passe par la corbeille (ADR 0002), scan rapide en administrateur demandé au clic (ADR 0003), catalogue écrit en données (ADR 0004), couleur de marque **olive**. La maquette de référence est `maquette/index.html`. **Spec 001 livrée le 4 décembre 2026** (`docs/specs/001-coeur-et-corbeille.md`) : le cœur et la ligne de commande mesurent, prévisualisent et mettent à la corbeille, testés et éprouvés sur un vrai vidage. Prochaine étape : l'écran « Ce qui se vide » (spec 002, pas encore écrite).
+**Cadrage validé le 3 décembre 2026** : nom Clean, dépôt public `gharel/clean` (licence MIT), Tauri 2 et Rust (ADR 0001), Windows 11 x64 seulement, tout passe par la corbeille (ADR 0002), scan rapide en administrateur demandé au clic (ADR 0003), catalogue écrit en données (ADR 0004), couleur de marque **olive**. La maquette de référence est `maquette/index.html`. **Spec 001 livrée le 4 décembre 2026** (`docs/specs/001-coeur-et-corbeille.md`) : le cœur et la ligne de commande mesurent, prévisualisent et mettent à la corbeille, testés et éprouvés sur un vrai vidage. **Spec 002 codée le 4 décembre 2026** (l'application : écrans « Ce qui se vide » et « Journal et corbeille ») ; reste sa vérification à la main avec l'utilisateur. Proposées : 003 (catalogue complet), 004 (première version), 005 (tout le disque).
 
 ## Le produit
 
@@ -18,8 +18,9 @@ Un petit logiciel Windows qui répond en quelques secondes à « qu'est-ce qui r
 crates/clean-core/   Bibliothèque sans interface : chemins et interdits, catalogue, mesure, aperçu, corbeille, journal
                      (src/win/ : seuls appels Windows `unsafe` ; tests/ : garde-fous, mesure, catalogue, propriétés, vraie corbeille)
 crates/clean-cli/    Ligne de commande : clean caches [--json], clean vider <cible> (aperçu), --oui pour agir
-src-tauri/           (à venir, spec 002) L'application : commandes et événements de progression, rien d'autre que de la colle
-src/                 (à venir, spec 002) Interface (Vite + TypeScript sans framework), socle shadcn, un module par écran
+src-tauri/           L'application : src/service.rs (logique testable sans fenêtre), src/lib.rs (commandes, simple colle)
+src/                 Interface (Vite + TypeScript sans framework), socle shadcn, un module par écran ;
+                     api-simulee.ts : faux cœur anonymisé du mode « essai » (tests-ui/ : Playwright)
 catalogue/           Une règle TOML par cible (famille, emplacements, niveau, conséquence, méthode)
 maquette/            Maquette HTML autonome, avec les mesures réelles et anonymisées du 3 décembre 2026 (disque.js)
 docs/                PLAN.md, BENCHMARK.md, adr/, specs/, captures/
@@ -37,8 +38,10 @@ docs/                PLAN.md, BENCHMARK.md, adr/, specs/, captures/
 | `cargo run --release -p clean-cli -- vider <cible>` | Aperçu seulement ; `--oui` met à la corbeille : jamais sans l'accord de l'utilisateur |
 | `cargo run --release -p clean-core --example chrono -- <dossier>…` | Chronomètre la mesure exacte de dossiers |
 | `cargo run --release -p clean-core --example chrono_catalogue` | Chronomètre chaque règle du catalogue (mesure rapide) |
-| `npm ci` puis `npm run tauri dev` | (spec 002) Développement de l'application |
-| `npm run tauri build` | (spec 002) Installateur NSIS et exécutable portable |
+| `npm ci` puis `npm run tauri dev` | Développement de l'application (vraies mesures, lecture seule tant qu'on ne valide rien) |
+| `npm run essai` | La fenêtre dans le navigateur avec le faux cœur (`?scenario=premier`, `programme`, `trop-gros`, `refus`) |
+| `npm test` puis `npm run test:ui` | Tests unitaires de l'interface, puis Playwright (axe-core, largeurs, thèmes) |
+| `npm run tauri build` | Installateur NSIS et exécutable portable (`@tauri-apps/api` de la même version mineure que la crate `tauri`) |
 
 Les tests destructifs ne touchent que leur bac à sable (`%TEMP%\clean-essai\…`) : les corbeilles d'essai refusent tout autre chemin. Le test qui règle la corbeille trop petite ne tourne qu'avec `CLEAN_ESSAI_REGLER_CORBEILLE=1` (intégration continue).
 

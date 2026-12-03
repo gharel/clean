@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="darkreader-lock">
+<meta name="theme-color" content="#ffffff">
+<title>Clean</title>
+<link rel="icon" href="/icone.svg" type="image/svg+xml">
+<script src="/theme.js"></script>
+<script type="module" src="/src/main.ts"></script>
+</head>
+<body>
+<div class="app">
+  <aside class="laterale" aria-label="Navigation">
+    <div class="marque"><img class="marque__icone" src="/icone.svg" alt="">Clean</div>
+    <nav class="nav" aria-label="Écrans">
+      <a href="#vider" data-ecran="vider"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/><path d="M13 6h8"/><path d="M13 12h8"/><path d="M13 18h8"/></svg>Ce qui se vide<span class="nav__compte" id="nav-recuperable"></span></a>
+      <a aria-disabled="true" role="link"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/></svg>Tout le disque<span class="bientot">Bientôt</span></a>
+      <a href="#journal" data-ecran="journal"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg>Journal et corbeille</a>
+      <a aria-disabled="true" role="link"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7h-9"/><path d="M14 17H5"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/></svg>Réglages<span class="bientot">Bientôt</span></a>
+    </nav>
+    <div class="laterale__bas">
+      <div class="mini-corbeille">
+        <div class="mini-corbeille__ligne">Corbeille<span class="chiffre" data-corbeille></span></div>
+        <button type="button" class="ui-btn ui-btn--outline ui-btn--sm" data-action="vider-corbeille" disabled>Vider la corbeille</button>
+      </div>
+      <p class="ui-note">Rien ne quitte ce PC.</p>
+    </div>
+  </aside>
+
+  <div class="contenu">
+    <header class="ui-appbar entete">
+      <div class="marque"><img class="marque__icone" src="/icone.svg" alt="">Clean</div>
+      <div class="ui-appbar__actions">
+        <button type="button" class="ui-btn ui-btn--ghost ui-btn--sm" data-aller="journal" id="bouton-corbeille" aria-label="Corbeille, ouvrir le journal"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg><span class="chiffre" data-corbeille></span></button>
+        <button type="button" id="bouton-theme" class="ui-btn ui-btn--ghost ui-btn--icon" aria-label="Thème&nbsp;: celui du système. Changer de thème"></button>
+      </div>
+    </header>
+
+    <main>
+      <section class="ecran" id="ecran-vider" aria-labelledby="titre-vider">
+        <div class="ecran__tete">
+          <div>
+            <h1 id="titre-vider">Ce qui se vide</h1>
+            <p class="ui-note" id="note-vider">Emplacements connus du catalogue.</p>
+          </div>
+          <div class="ecran__actions">
+            <button type="button" class="ui-btn ui-btn--outline ui-btn--sm" data-action="relancer"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg>Relancer l’analyse</button>
+          </div>
+        </div>
+
+        <div id="statut-vider" role="status" aria-live="polite"></div>
+
+        <section class="ui-card" aria-labelledby="titre-disque">
+          <div class="disque__tete">
+            <h2 class="ui-card__title" id="titre-disque">Disque</h2>
+            <p class="disque__libre" id="disque-libre"></p>
+          </div>
+          <div class="barre" id="disque-barre" role="img"></div>
+          <ul class="legende" id="disque-legende"></ul>
+        </section>
+
+        <div class="niveaux" id="niveaux"></div>
+
+        <div class="filtres">
+          <div class="defile">
+            <div class="ui-tabs" role="tablist" aria-label="Familles" id="filtre-familles"></div>
+          </div>
+          <button type="button" class="ui-btn ui-btn--outline ui-btn--sm" data-action="tout-vert">Cocher tout ce qui se recrée seul</button>
+        </div>
+
+        <div class="familles" id="familles"></div>
+      </section>
+
+      <section class="ecran" id="ecran-journal" aria-labelledby="titre-journal" hidden>
+        <div class="ecran__tete"><div><h1 id="titre-journal">Journal et corbeille</h1><p class="ui-note">Tout ce que Clean a mis à la corbeille.</p></div></div>
+        <div id="statut-journal" role="status" aria-live="polite"></div>
+        <section class="ui-card" aria-labelledby="titre-corbeille">
+          <div class="corbeille-carte">
+            <div class="corbeille-carte__texte">
+              <h2 class="ui-card__title" id="titre-corbeille">Corbeille</h2>
+              <span class="chiffre" data-corbeille></span>
+              <div class="jauge" aria-hidden="true"><i id="jauge-corbeille" style="width:0"></i></div>
+              <p class="ui-note" id="capacite-corbeille"></p>
+            </div>
+            <div class="ecran__actions">
+              <button type="button" class="ui-btn ui-btn--outline" data-action="ouvrir-corbeille">Ouvrir la corbeille</button>
+              <button type="button" class="ui-btn ui-btn--destructive" data-action="vider-corbeille" disabled>Vider la corbeille</button>
+            </div>
+          </div>
+        </section>
+        <section class="ui-card" aria-labelledby="titre-historique">
+          <div class="ui-card__header">
+            <h2 class="ui-card__title" id="titre-historique">Historique</h2>
+            <p class="ui-card__description" id="total-libere"></p>
+          </div>
+          <div id="historique"></div>
+        </section>
+      </section>
+    </main>
+  </div>
+</div>
+
+<div class="action" id="barre-action" role="region" aria-label="Sélection" hidden>
+  <p class="action__texte" id="action-texte"></p>
+  <button type="button" class="ui-btn ui-btn--ghost ui-btn--sm" data-action="deselectionner">Tout décocher</button>
+  <button type="button" class="ui-btn" data-action="apercu"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.06 12.35a1 1 0 0 1 0-.7 10.75 10.75 0 0 1 19.88 0 1 1 0 0 1 0 .7 10.75 10.75 0 0 1-19.88 0"/><circle cx="12" cy="12" r="3"/></svg>Voir ce qui part</button>
+</div>
+
+<nav class="onglets-bas" aria-label="Écrans">
+  <a href="#vider" data-ecran="vider"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/><path d="M13 6h8"/><path d="M13 12h8"/><path d="M13 18h8"/></svg>À vider</a>
+  <a aria-disabled="true" role="link"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/></svg>Disque</a>
+  <a href="#journal" data-ecran="journal"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg>Journal</a>
+  <a aria-disabled="true" role="link"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7h-9"/><path d="M14 17H5"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/></svg>Réglages</a>
+</nav>
+
+<dialog class="dialogue" id="dlg-apercu" aria-labelledby="apercu-titre">
+  <div class="dialogue__corps">
+    <h2 id="apercu-titre">Préparation de l’aperçu…</h2>
+    <p>Rien n’est perdu tant que la corbeille n’est pas vidée. La place se libère au moment du vidage.</p>
+    <div id="apercu-groupes" style="display:grid;gap:16px"></div>
+    <div id="apercu-alertes" style="display:grid;gap:12px"></div>
+    <div id="apercu-progression" hidden><div class="progression"><i></i></div><p class="ui-note" role="status"></p></div>
+  </div>
+  <div class="dialogue__pied">
+    <button type="button" class="ui-btn ui-btn--outline" data-fermer>Annuler</button>
+    <button type="button" class="ui-btn" id="apercu-valider" disabled>Mettre à la corbeille</button>
+  </div>
+</dialog>
+
+<dialog class="dialogue" id="dlg-vider" aria-labelledby="vider-titre">
+  <div class="dialogue__corps">
+    <h2 id="vider-titre">Vider la corbeille&nbsp;?</h2>
+    <p id="vider-texte"></p>
+  </div>
+  <div class="dialogue__pied">
+    <button type="button" class="ui-btn ui-btn--outline" data-fermer>Annuler</button>
+    <button type="button" class="ui-btn ui-btn--destructive" id="vider-valider">Vider la corbeille</button>
+  </div>
+</dialog>
+</body>
+</html>

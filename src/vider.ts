@@ -1,0 +1,433 @@
+// Écran « Ce qui se vide » : mesure au fil de l'eau, cases, aperçu exact, mise à la corbeille.
+import { api } from "./api";
+import { $, etat, FAMILLES, NIVEAUX, tailleDe } from "./etat";
+import { age, date, depuis, duree, echapper, nombre, pluriel, taille } from "./format";
+import { I } from "./icones";
+import type { ApercuVue, LigneMesure, RegleVue } from "./types";
+
+// ---------------------------------------------------------------------------------------------
+// Mesure
+// ---------------------------------------------------------------------------------------------
+
+export async function chargerDerniereMesure(): Promise<void> {
+  const mesure = await api.derniereMesure().catch(() => null);
+  if (!mesure) return;
+  etat.lignes = new Map(mesure.lignes.map((l) => [l.id, l]));
+  etat.horodatage = mesure.horodatage;
+  etat.dureeMs = mesure.duree_ms;
+}
+
+export async function mesurer(): Promise<void> {
+  if (etat.mesureEnCours) return;
+  etat.mesureEnCours = true;
+  etat.erreurMesure = null;
+  etat.enAttente = new Set(etat.regles.map((r) => r.id));
+  rendreVider();
+  try {
+    const mesure = await api.mesurer((ligne: LigneMesure) => {
+      etat.lignes.set(ligne.id, ligne);
+      etat.enAttente.delete(ligne.id);
+      rendreVider();
+    });
+    etat.lignes = new Map(mesure.lignes.map((l) => [l.id, l]));
+    etat.horodatage = mesure.horodatage;
+    etat.dureeMs = mesure.duree_ms;
+  } catch (e) {
+    etat.erreurMesure = String(e);
+  } finally {
+    etat.mesureEnCours = false;
+    etat.enAttente.clear();
+    rendreVider();
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Affichage
+// ---------------------------------------------------------------------------------------------
+
+const visibles = () => etat.regles.filter((r) => etat.lignes.has(r.id) || etat.enAttente.has(r.id));
+const sansDonnees = () => etat.lignes.size === 0;
+
+function rendreNote() {
+  const n = etat.regles.length;
+  const volume = etat.espace?.volume.replace(/\\$/, "") ?? "C:";
+  let quand: string;
+  if (etat.mesureEnCours) {
+    const faites = n - etat.enAttente.size;
+    quand = `analyse en cours, ${faites} sur ${n}`;
+  } else if (etat.horodatage) {
+    quand = `mesuré ${depuis(etat.horodatage)}${etat.dureeMs !== null ? ` en ${duree(etat.dureeMs)}` : ""}`;
+  } else {
+    quand = "pas encore mesuré";
+  }
+  $("#note-vider").textContent = `Disque ${volume}, ${n} emplacements connus\u00a0: ${quand}.`;
+  const bouton = $<HTMLButtonElement>('[data-action="relancer"]');
+  bouton.disabled = etat.mesureEnCours;
+  const statut = $("#statut-vider");
+  if (etat.erreurMesure && !statut.dataset.message) {
+    statut.innerHTML = `<div class="ui-alert ui-alert--attention">${I.alerte}<p class="ui-alert__title">La mesure a échoué</p><p class="ui-alert__description">${echapper(etat.erreurMesure)}</p></div>`;
+  } else if (!etat.erreurMesure && !statut.dataset.message) {
+    statut.innerHTML = "";
+  }
+}
+
+function rendreDisque() {
+  const espace = etat.espace;
+  $("#titre-disque").textContent = `Disque ${espace?.volume.replace(/\\$/, "") ?? ""}`.trim();
+  if (!espace) {
+    $("#disque-libre").textContent = "";
+    $("#disque-barre").innerHTML = "";
+    $("#disque-legende").innerHTML = "";
+    return;
+  }
+  const utilise = espace.total - espace.libre;
+  const parFamille = FAMILLES.map((f) => ({
+    ...f,
+    t: etat.regles.filter((r) => r.famille === f.id).reduce((s, r) => s + tailleDe(r.id), 0),
+  })).filter((f) => f.t > 0);
+  const connu = parFamille.reduce((s, f) => s + f.t, 0);
+  const segments = [
+    ...parFamille.map((f) => ({ nom: f.nom, t: f.t, c: `var(--f-${f.id})` })),
+    { nom: "Autres fichiers", t: Math.max(0, utilise - connu), c: "var(--f-autres)" },
+  ];
+  $("#disque-libre").innerHTML = `<span class="chiffre">${taille(espace.libre)}</span>libres sur ${taille(espace.total)}`;
+  const barre = $("#disque-barre");
+  barre.innerHTML = segments
+    .map((s) => `<span style="width:${(s.t / espace.total) * 100}%;background:${s.c}"></span>`)
+    .join("");
+  barre.setAttribute(
+    "aria-label",
+    `${taille(utilise)} utilisés sur ${taille(espace.total)}, dont ${segments.map((s) => `${s.nom} ${taille(s.t)}`).join(", ")}`,
+  );
+  $("#disque-legende").innerHTML =
+    segments
+      .map(
+        (s) =>
+          `<li><span class="pastille" style="--c:${s.c}"></span>${s.nom} <span class="chiffre">${taille(s.t)}</span></li>`,
+      )
+      .join("") +
+    `<li><span class="pastille" style="--c:var(--muted);outline:1px solid var(--border)"></span>Libre <span class="chiffre">${taille(espace.libre)}</span></li>`;
+}
+
+function rendreNiveaux() {
+  $("#niveaux").innerHTML = (Object.entries(NIVEAUX) as [keyof typeof NIVEAUX, (typeof NIVEAUX)[keyof typeof NIVEAUX]][])
+    .map(([id, n]) => {
+      const t = etat.regles.filter((r) => r.niveau === id).reduce((s, r) => s + tailleDe(r.id), 0);
+      return `<button type="button" class="niveau" data-niveau="${id}" aria-pressed="${etat.niveau === id}">
+      <span class="niveau__titre"><i style="--c:${n.c}"></i>${n.nom}</span>
+      <span class="chiffre">${sansDonnees() ? "…" : taille(t)}</span><p>${n.texte}</p></button>`;
+    })
+    .join("");
+  const vert = etat.regles.filter((r) => r.niveau === "se-recree").reduce((s, r) => s + tailleDe(r.id), 0);
+  $("#nav-recuperable").textContent = sansDonnees() ? "" : taille(vert);
+}
+
+function rendreFiltres() {
+  const presentes = FAMILLES.filter((f) => etat.regles.some((r) => r.famille === f.id));
+  const onglets = [{ id: "tout", court: "Tout" }, ...presentes];
+  $("#filtre-familles").innerHTML = onglets
+    .map(
+      (f) =>
+        `<button type="button" role="tab" class="ui-tabs__trigger" data-famille="${f.id}" aria-selected="${etat.famille === f.id}">${f.court}</button>`,
+    )
+    .join("");
+}
+
+function ligneHTML(r: RegleVue): string {
+  const mesure = etat.lignes.get(r.id);
+  const attente = etat.enAttente.has(r.id);
+  const info = r.niveau === "information";
+  const n = NIVEAUX[r.niveau];
+  const vide = !!mesure && mesure.taille === 0;
+  const coche = etat.coches.has(r.id);
+  const caseHTML = info
+    ? `<span class="ligne__case ligne__case--info" title="Information seulement">${I.info}</span>`
+    : `<label class="ligne__case"><input type="checkbox" class="case" data-regle="${r.id}" ${coche ? "checked" : ""} ${vide || !mesure ? "disabled" : ""} aria-label="Cocher ${echapper(r.nom)}"></label>`;
+  const emplacements = mesure?.emplacements ?? [];
+  const ouvert = etat.ouverts.has(r.id);
+  const vieux = mesure?.modifie ? age(mesure.modifie) : null;
+  const meta = [
+    mesure ? `<span>${nombre(mesure.fichiers)} ${pluriel(mesure.fichiers, "fichier", "fichiers")}</span>` : "",
+    mesure?.modifie ? `<span>Modifié le ${date(mesure.modifie)}</span>` : "",
+    vieux ? `<span class="ancien">${vieux}</span>` : "",
+    mesure && emplacements.length === 0 ? "<span>Absent de ce PC</span>" : "",
+  ].join("");
+  const deplier = emplacements.length
+    ? `<button type="button" class="deplier" data-deplier="${r.id}" aria-expanded="${ouvert}">${I.chevron}${emplacements.length} ${pluriel(emplacements.length, "emplacement", "emplacements")}</button>`
+    : "";
+  const liste =
+    ouvert && emplacements.length
+      ? `<ul class="ligne__emplacements">${emplacements
+          .map((e) => `<li><span class="mono">${echapper(e.chemin)}</span><span class="chiffre">${taille(e.taille)}</span></li>`)
+          .join("")}</ul>`
+      : "";
+  const tailleTexte = mesure ? taille(mesure.taille) : "…";
+  return `<li class="ligne" data-attente="${attente}" data-id="${r.id}">
+    ${caseHTML}
+    <div class="ligne__corps">
+      <div class="ligne__titre"><span class="ligne__nom">${echapper(r.nom)}</span><span class="ui-badge ui-badge--${n.badge}">${n.nom}</span></div>
+      <p class="ligne__desc">${echapper(r.consequence)}</p>
+      <p class="ligne__meta">${meta}</p>
+      ${deplier}${liste}
+    </div>
+    <div class="ligne__droite"><span class="chiffre ligne__taille" ${attente ? 'aria-label="En cours de mesure"' : ""}>${tailleTexte}</span></div>
+  </li>`;
+}
+
+function rendreFamilles() {
+  const familles = FAMILLES.filter((f) => etat.famille === "tout" || etat.famille === f.id);
+  const html = familles
+    .map((f) => {
+      const regles = visibles()
+        .filter((r) => r.famille === f.id && (!etat.niveau || r.niveau === etat.niveau))
+        .sort((a, b) => tailleDe(b.id) - tailleDe(a.id));
+      if (!regles.length) return "";
+      const total = regles.reduce((s, r) => s + tailleDe(r.id), 0);
+      return `<section class="famille" aria-labelledby="fam-${f.id}">
+      <div class="famille__tete"><span class="famille__icone" style="--c:var(--f-${f.id})">${I[f.id]}</span><h2 id="fam-${f.id}">${f.nom}</h2><span class="chiffre famille__total">${taille(total)}</span></div>
+      <ul class="liste ui-card">${regles.map(ligneHTML).join("")}</ul></section>`;
+    })
+    .join("");
+  const zone = $("#familles");
+  // Garder le focus sur la case ou le bouton qu'on vient d'utiliser.
+  const actif = document.activeElement as HTMLElement | null;
+  const cle = actif?.dataset.regle ? `[data-regle="${actif.dataset.regle}"]` : actif?.dataset.deplier ? `[data-deplier="${actif.dataset.deplier}"]` : null;
+  zone.innerHTML =
+    html ||
+    (sansDonnees()
+      ? `<div class="vide">${I.info}<span>Analyse en cours\u00a0: les emplacements apparaissent dès qu’ils sont mesurés.</span></div>`
+      : `<p class="ui-note">Rien dans cette catégorie.</p>`);
+  if (cle && zone.contains(actif) === false) $<HTMLElement>(cle, zone)?.focus();
+}
+
+export function rendreAction() {
+  const barre = $("#barre-action");
+  barre.hidden = etat.ecran !== "vider" || etat.coches.size === 0;
+  const total = [...etat.coches].reduce((s, id) => s + tailleDe(id), 0);
+  const n = etat.coches.size;
+  $("#action-texte").innerHTML = `<strong>${taille(total)}</strong> cochés dans ${n} ${pluriel(n, "emplacement", "emplacements")}`;
+}
+
+export function rendreVider() {
+  rendreNote();
+  rendreDisque();
+  rendreNiveaux();
+  rendreFiltres();
+  rendreFamilles();
+  rendreAction();
+}
+
+// ---------------------------------------------------------------------------------------------
+// Aperçu puis corbeille
+// ---------------------------------------------------------------------------------------------
+
+let apercu: ApercuVue | null = null;
+let enAction = false;
+let rafraichir: () => Promise<void> = async () => {};
+
+function nomCourt(chemin: string) {
+  const morceaux = chemin.split("\\");
+  return morceaux[morceaux.length - 1] || chemin;
+}
+
+function alerte(titre: string, texte: string, type: "attention" | "info" = "attention") {
+  return `<div class="ui-alert ui-alert--${type}">${type === "attention" ? I.alerte : I.info}<p class="ui-alert__title">${titre}</p>${texte ? `<p class="ui-alert__description">${texte}</p>` : ""}</div>`;
+}
+
+function rendreApercu(a: ApercuVue) {
+  $("#apercu-titre").textContent = `Mettre ${taille(a.taille)} à la corbeille\u00a0?`;
+  $("#apercu-groupes").innerHTML = a.groupes
+    .map((g) => {
+      const elements = g.elements
+        .slice()
+        .sort((x, y) => y.taille - x.taille)
+        .map(
+          (e) =>
+            `<li><span>${echapper(nomCourt(e.chemin))}<small>${nombre(e.fichiers)} ${pluriel(e.fichiers, "fichier", "fichiers")}</small></span><span class="chiffre">${taille(e.taille)}</span></li>`,
+        );
+      const laisses = g.laisses.map(
+        (l) =>
+          `<li class="laisse"><span>${echapper(nomCourt(l.chemin))}<small>Laissé en place\u00a0: ${echapper(l.raison)}</small></span><span></span></li>`,
+      );
+      const corps = g.refus
+        ? `<p class="ui-note">Refusé\u00a0: ${echapper(g.refus)}</p>`
+        : elements.length + laisses.length
+          ? `<ul class="dialogue__liste" tabindex="0" aria-label="${echapper(g.nom)} : ce qui part">${[...elements, ...laisses].join("")}</ul>`
+          : `<p class="ui-note">Rien à mettre à la corbeille ici.</p>`;
+      return `<section class="groupe-apercu"><h3><span>${echapper(g.nom)}</span><span class="chiffre">${taille(g.taille)}</span></h3>
+        <p class="ui-note mono">${echapper(g.emplacement)}</p>${corps}</section>`;
+    })
+    .join("");
+  const alertes = [
+    ...a.blocages.map((b) => alerte("Clean ne peut pas agir maintenant", echapper(b))),
+    ...a.avertissements.map((t) => alerte(echapper(t), "", "info")),
+  ];
+  if (a.corbeille && !a.blocages.length) {
+    const c = a.corbeille;
+    alertes.push(
+      `<p class="ui-note">Corbeille de ${echapper(c.volume.replace(/\\$/, ""))} : ${taille(c.max)} au plus${c.max_par_defaut ? " (valeur par défaut de Windows)" : ""}, ${taille(c.occupee)} déjà dedans.</p>`,
+    );
+  }
+  $("#apercu-alertes").innerHTML = alertes.join("");
+  const valider = $<HTMLButtonElement>("#apercu-valider");
+  valider.innerHTML = `${I.corbeille}Mettre ${taille(a.taille)} à la corbeille`;
+  valider.disabled = a.blocages.length > 0;
+  valider.dataset.mode = "agir";
+}
+
+export async function ouvrirApercu() {
+  const dialogue = $<HTMLDialogElement>("#dlg-apercu");
+  apercu = null;
+  $("#apercu-titre").textContent = "Préparation de l’aperçu…";
+  $("#apercu-groupes").innerHTML = `<p class="ui-note">Clean mesure exactement ce qui partirait. Rien ne bouge.</p>`;
+  $("#apercu-alertes").innerHTML = "";
+  $("#apercu-progression").hidden = true;
+  const valider = $<HTMLButtonElement>("#apercu-valider");
+  valider.disabled = true;
+  valider.textContent = "Mettre à la corbeille";
+  const annuler = $<HTMLButtonElement>("#dlg-apercu [data-fermer]");
+  annuler.textContent = "Annuler";
+  annuler.hidden = false;
+  if (!dialogue.open) dialogue.showModal();
+  try {
+    apercu = await api.preparer([...etat.coches]);
+    if (dialogue.open) rendreApercu(apercu);
+  } catch (e) {
+    $("#apercu-titre").textContent = "Aperçu impossible";
+    $("#apercu-groupes").innerHTML = alerte("Rien n’a été déplacé", echapper(String(e)));
+  }
+}
+
+async function agir() {
+  if (!apercu || enAction) return;
+  enAction = true;
+  const id = apercu.id;
+  apercu = null;
+  const valider = $<HTMLButtonElement>("#apercu-valider");
+  const annuler = $<HTMLButtonElement>("#dlg-apercu [data-fermer]");
+  valider.disabled = true;
+  annuler.disabled = true;
+  const zone = $("#apercu-progression");
+  zone.hidden = false;
+  const barre = $<HTMLElement>(".progression i", zone);
+  const texte = $(".ui-note", zone);
+  barre.style.width = "0";
+  texte.textContent = "Mise à la corbeille…";
+  try {
+    const rapport = await api.executer(id, (a) => {
+      barre.style.width = `${a.total ? (a.fait / a.total) * 100 : 100}%`;
+      texte.textContent = a.nom ? `${a.nom}…` : "Terminé.";
+    });
+    $("#apercu-titre").textContent = `${taille(rapport.deplace)} dans la corbeille`;
+    const morceaux: string[] = [];
+    if (rapport.definitifs.length) {
+      morceaux.push(
+        alerte(
+          "Windows a supprimé sans passer par la corbeille",
+          `Clean s’est arrêté aussitôt. Concerné\u00a0: ${rapport.definitifs.map((c) => echapper(c)).join(", ")}.`,
+        ),
+      );
+    }
+    morceaux.push(
+      `<p>${nombre(rapport.deplaces)} ${pluriel(rapport.deplaces, "élément mis", "éléments mis")} à la corbeille. Pour les récupérer\u00a0: ouvrez la corbeille de Windows et restaurez-les.</p>`,
+    );
+    if (rapport.sautes.length) {
+      morceaux.push(
+        alerte(
+          `${taille(rapport.saute)} non retirés`,
+          rapport.sautes.map((s) => `${echapper(nomCourt(s.chemin))} : ${echapper(s.raison)}`).join("<br>"),
+          "info",
+        ),
+      );
+    }
+    for (const err of rapport.erreurs) morceaux.push(alerte("Incident", echapper(err)));
+    $("#apercu-groupes").innerHTML = morceaux.join("");
+    $("#apercu-alertes").innerHTML = "";
+    zone.hidden = true;
+    etat.coches.clear();
+    valider.textContent = "Fermer";
+    valider.dataset.mode = "fermer";
+    valider.disabled = false;
+    annuler.hidden = true;
+    valider.focus();
+    void rafraichir();
+  } catch (e) {
+    zone.hidden = true;
+    $("#apercu-alertes").innerHTML = alerte("Rien n’a été déplacé", echapper(String(e)));
+    valider.textContent = "Revoir l’aperçu";
+    valider.dataset.mode = "revoir";
+    valider.disabled = false;
+  } finally {
+    annuler.disabled = false;
+    enAction = false;
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Interactions
+// ---------------------------------------------------------------------------------------------
+
+export function brancherVider(apresAction: () => Promise<void>) {
+  rafraichir = apresAction;
+  document.addEventListener("change", (e) => {
+    const c = e.target as HTMLInputElement;
+    if (!c.dataset.regle) return;
+    if (c.checked) etat.coches.add(c.dataset.regle);
+    else etat.coches.delete(c.dataset.regle);
+    rendreFamilles();
+    rendreAction();
+  });
+  document.addEventListener("click", (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>("button");
+    if (!b) return;
+    if (b.dataset.famille) {
+      etat.famille = b.dataset.famille as typeof etat.famille;
+      rendreFiltres();
+      rendreFamilles();
+      $<HTMLElement>(`[data-famille="${etat.famille}"]`)?.focus();
+    } else if (b.dataset.niveau) {
+      const n = b.dataset.niveau as NonNullable<typeof etat.niveau>;
+      etat.niveau = etat.niveau === n ? null : n;
+      rendreNiveaux();
+      rendreFamilles();
+      $<HTMLElement>(`[data-niveau="${n}"]`)?.focus();
+    } else if (b.dataset.deplier) {
+      const id = b.dataset.deplier;
+      if (etat.ouverts.has(id)) etat.ouverts.delete(id);
+      else etat.ouverts.add(id);
+      rendreFamilles();
+      $<HTMLElement>(`[data-deplier="${id}"]`)?.focus();
+    } else if (b.dataset.action === "tout-vert") {
+      for (const r of etat.regles) {
+        if (r.niveau === "se-recree" && tailleDe(r.id) > 0) etat.coches.add(r.id);
+      }
+      rendreFamilles();
+      rendreAction();
+    } else if (b.dataset.action === "deselectionner") {
+      etat.coches.clear();
+      rendreFamilles();
+      rendreAction();
+    } else if (b.dataset.action === "apercu") {
+      void ouvrirApercu();
+    } else if (b.dataset.action === "relancer") {
+      void mesurer();
+    }
+  });
+  $("#apercu-valider").addEventListener("click", (e) => {
+    const mode = (e.currentTarget as HTMLElement).dataset.mode;
+    if (mode === "fermer") $<HTMLDialogElement>("#dlg-apercu").close();
+    else if (mode === "revoir") void ouvrirApercu();
+    else void agir();
+  });
+  const dialogue = $<HTMLDialogElement>("#dlg-apercu");
+  // Pendant le déplacement, la fenêtre ne se ferme pas (Échap compris).
+  dialogue.addEventListener("cancel", (e) => {
+    if (enAction) e.preventDefault();
+  });
+  dialogue.addEventListener("close", () => {
+    $<HTMLButtonElement>("#dlg-apercu [data-fermer]").hidden = false;
+    apercu = null;
+    rendreFamilles();
+    rendreAction();
+  });
+}

@@ -41,6 +41,17 @@ pub trait Corbeille {
     /// Confie les éléments à la corbeille ; un résultat par élément, dans l'ordre reçu.
     /// `garde` est rappelée juste avant chaque déplacement.
     fn recycler(&self, chemins: &[PathBuf], garde: Garde) -> io::Result<Vec<ResultatRecyclage>>;
+    /// Vide définitivement la corbeille du volume : le seul geste sans retour, confirmé à part
+    /// par l'interface.
+    fn vider(&self, volume: &str) -> io::Result<()> {
+        let _ = volume;
+        Err(io::Error::new(io::ErrorKind::Unsupported, "cette corbeille ne se vide pas"))
+    }
+}
+
+/// Place libre et totale d'un volume (« C:\ »), en octets.
+pub fn espace_volume(volume: &str) -> io::Result<(u64, u64)> {
+    win::espace_volume(volume)
 }
 
 /// La corbeille de Windows (IFileOperation).
@@ -61,6 +72,10 @@ impl Corbeille for CorbeilleWindows {
 
     fn recycler(&self, chemins: &[PathBuf], garde: Garde) -> io::Result<Vec<ResultatRecyclage>> {
         win::recycler(chemins, garde)
+    }
+
+    fn vider(&self, volume: &str) -> io::Result<()> {
+        win::vider_corbeille(volume)
     }
 }
 

@@ -1,0 +1,29 @@
+[package]
+name = "clean-app"
+description = "Application Clean : ce qui remplit le disque, et ce qui se vide"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[lib]
+name = "clean_app"
+path = "src/lib.rs"
+
+[[bin]]
+name = "clean-app"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = { version = "2.6", features = [] }
+
+[dependencies]
+clean-core.workspace = true
+rayon.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tauri = { version = "2.11", features = [] }
+
+[lints]
+workspace = true

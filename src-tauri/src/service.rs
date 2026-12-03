@@ -1,0 +1,531 @@
+//! Ce que la fenêtre peut demander au cœur, sans rien savoir de Tauri : testable avec une
+//! corbeille factice.
+//!
+//! Règle d'or : la fenêtre ne transmet jamais un chemin. Elle nomme des règles, reçoit un
+//! aperçu identifié, et ne peut faire exécuter que cet aperçu, une seule fois.
+
+use std::collections::HashMap;
+use std::fs;
+use std::io;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant, SystemTime};
+
+use rayon::prelude::*;
+use serde::{Deserialize, Serialize};
+
+use clean_core::apercu::{self, Apercu};
+use clean_core::catalogue::{self, Catalogue, Famille, Niveau};
+use clean_core::chemins::Interdits;
+use clean_core::corbeille::{self, Corbeille, EtatCorbeille};
+use clean_core::journal::Journal;
+use clean_core::mesure::mesurer_rapide_sauf;
+
+/// Un aperçu sert une fois, et dans les dix minutes.
+pub const VALIDITE_APERCU: Duration = Duration::from_secs(10 * 60);
+/// La confirmation du vidage de la corbeille vaut deux minutes.
+pub const VALIDITE_JETON: Duration = Duration::from_secs(2 * 60);
+
+pub type Env = Box<dyn Fn(&str) -> Option<String> + Send + Sync>;
+
+// ---------------------------------------------------------------------------------------------
+// Ce que reçoit la fenêtre
+// ---------------------------------------------------------------------------------------------
+
+#[derive(Debug, Clone, Serialize)]
+pub struct RegleVue {
+    pub id: String,
+    pub nom: String,
+    pub famille: Famille,
+    pub niveau: Niveau,
+    pub consequence: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct EmplacementMesure {
+    pub chemin: String,
+    pub taille: u64,
+    pub fichiers: u64,
+    pub modifie: Option<u64>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct LigneMesure {
+    pub id: String,
+    pub taille: u64,
+    pub fichiers: u64,
+    pub modifie: Option<u64>,
+    pub emplacements: Vec<EmplacementMesure>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct MesureSauvee {
+    /// Secondes depuis 1970.
+    pub horodatage: u64,
+    pub duree_ms: u64,
+    pub lignes: Vec<LigneMesure>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Espace {
+    pub volume: String,
+    pub libre: u64,
+    pub total: u64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ElementVue {
+    pub chemin: String,
+    pub taille: u64,
+    pub fichiers: u64,
+    pub dossier: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct LaisseVue {
+    pub chemin: String,
+    pub raison: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct GroupeApercu {
+    pub regle: String,
+    pub nom: String,
+    pub emplacement: String,
+    pub elements: Vec<ElementVue>,
+    pub laisses: Vec<LaisseVue>,
+    pub taille: u64,
+    /// L'emplacement n'a pas pu être préparé (dossier interdit, disparu…).
+    pub refus: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ApercuVue {
+    pub id: u64,
+    pub groupes: Vec<GroupeApercu>,
+    pub taille: u64,
+    pub fichiers: u64,
+    pub elements: usize,
+    pub programmes: Vec<String>,
+    pub corbeille: Option<EtatCorbeille>,
+    /// Ce qui empêche d'agir (programme ouvert, corbeille trop petite ou désactivée).
+    pub blocages: Vec<String>,
+    /// Ce qui mérite d'être su sans empêcher d'agir.
+    pub avertissements: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct SauteVue {
+    pub chemin: String,
+    pub taille: u64,
+    pub raison: String,
+}
+
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct RapportVue {
+    pub deplace: u64,
+    pub deplaces: usize,
+    pub saute: u64,
+    pub sautes: Vec<SauteVue>,
+    /// Supprimés définitivement par Windows malgré tout : alerte.
+    pub definitifs: Vec<String>,
+    pub erreurs: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct EntreeJournal {
+    pub horodatage: u64,
+    pub regle: String,
+    pub nom: String,
+    pub deplace: u64,
+    pub saute: u64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct DemandeVidage {
+    pub jeton: u64,
+    pub volume: String,
+    pub taille: u64,
+}
+
+/// Avancement d'une mise à la corbeille, groupe par groupe.
+#[derive(Debug, Clone, Serialize)]
+pub struct Avancement {
+    pub fait: usize,
+    pub total: usize,
+    pub nom: String,
+}
+
+// ---------------------------------------------------------------------------------------------
+// Le service
+// ---------------------------------------------------------------------------------------------
+
+struct ApercuGarde {
+    cree: Instant,
+    regles: Vec<(String, Apercu)>,
+    programmes_regles: Vec<String>,
+}
+
+pub struct Service {
+    pub interdits: Arc<Interdits>,
+    pub catalogue: Catalogue,
+    pub env: Env,
+    pub corbeille: Box<dyn Corbeille + Send + Sync>,
+    pub journal: Journal,
+    /// `%LOCALAPPDATA%\Clean\derniere-mesure.json`.
+    pub fichier_mesure: PathBuf,
+    /// Volume du catalogue (« C:\ »).
+    pub volume: String,
+    apercus: Mutex<HashMap<u64, ApercuGarde>>,
+    jetons: Mutex<HashMap<u64, Instant>>,
+    compteur: AtomicU64,
+    mesure_en_cours: AtomicBool,
+}
+
+fn erreur(message: impl Into<String>) -> String {
+    message.into()
+}
+
+fn maintenant() -> u64 {
+    SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+}
+
+fn affichable(chemin: &std::path::Path) -> String {
+    let texte = chemin.display().to_string();
+    texte.strip_prefix(r"\\?\").map(str::to_string).unwrap_or(texte)
+}
+
+impl Service {
+    pub fn nouveau(
+        interdits: Interdits,
+        catalogue: Catalogue,
+        env: Env,
+        corbeille: Box<dyn Corbeille + Send + Sync>,
+        journal: Journal,
+        fichier_mesure: PathBuf,
+        volume: String,
+    ) -> Service {
+        Service {
+            interdits: Arc::new(interdits),
+            catalogue,
+            env,
+            corbeille,
+            journal,
+            fichier_mesure,
+            volume,
+            apercus: Mutex::new(HashMap::new()),
+            jetons: Mutex::new(HashMap::new()),
+            compteur: AtomicU64::new(1),
+            mesure_en_cours: AtomicBool::new(false),
+        }
+    }
+
+    fn prochain_id(&self) -> u64 {
+        // Mélangé à l'heure pour qu'un identifiant d'une session précédente ne serve pas.
+        (maintenant() << 20) ^ self.compteur.fetch_add(1, Ordering::SeqCst)
+    }
+
+    pub fn catalogue(&self) -> Vec<RegleVue> {
+        self.catalogue
+            .regles
+            .iter()
+            .map(|r| RegleVue {
+                id: r.id.clone(),
+                nom: r.nom.clone(),
+                famille: r.famille,
+                niveau: r.niveau,
+                consequence: r.consequence.clone(),
+            })
+            .collect()
+    }
+
+    pub fn derniere_mesure(&self) -> Option<MesureSauvee> {
+        let texte = fs::read_to_string(&self.fichier_mesure).ok()?;
+        serde_json::from_str(&texte).ok()
+    }
+
+    /// Mesure tout le catalogue ; `rappel` reçoit chaque règle dès qu'elle est mesurée.
+    /// Une seule mesure à la fois.
+    pub fn mesurer(&self, rappel: &(dyn Fn(&LigneMesure) + Sync)) -> Result<MesureSauvee, String> {
+        if self.mesure_en_cours.swap(true, Ordering::SeqCst) {
+            return Err(erreur("Une mesure est déjà en cours."));
+        }
+        let debut = Instant::now();
+        let env: &(dyn Fn(&str) -> Option<String> + Sync) = &*self.env;
+        let mut lignes: Vec<LigneMesure> = self
+            .catalogue
+            .regles
+            .par_iter()
+            .map(|regle| {
+                let emplacements: Vec<EmplacementMesure> = catalogue::resoudre(regle, env)
+                    .into_iter()
+                    .map(|e| {
+                        let m = mesurer_rapide_sauf(&e.chemin, &regle.exclure);
+                        EmplacementMesure {
+                            chemin: affichable(&e.chemin),
+                            taille: m.taille,
+                            fichiers: m.fichiers,
+                            modifie: m.modifie,
+                        }
+                    })
+                    .collect();
+                let ligne = LigneMesure {
+                    id: regle.id.clone(),
+                    taille: emplacements.iter().map(|e| e.taille).sum(),
+                    fichiers: emplacements.iter().map(|e| e.fichiers).sum(),
+                    modifie: emplacements.iter().filter_map(|e| e.modifie).max(),
+                    emplacements,
+                };
+                rappel(&ligne);
+                ligne
+            })
+            .collect();
+        lignes.sort_by_key(|l| std::cmp::Reverse(l.taille));
+        let mesure = MesureSauvee { horodatage: maintenant(), duree_ms: debut.elapsed().as_millis() as u64, lignes };
+        self.mesure_en_cours.store(false, Ordering::SeqCst);
+        if let Some(dossier) = self.fichier_mesure.parent() {
+            let _ = fs::create_dir_all(dossier);
+        }
+        if let Ok(texte) = serde_json::to_string(&mesure) {
+            let _ = fs::write(&self.fichier_mesure, texte);
+        }
+        Ok(mesure)
+    }
+
+    pub fn espace(&self) -> Result<Espace, String> {
+        let (libre, total) = corbeille::espace_volume(&self.volume).map_err(|e| e.to_string())?;
+        Ok(Espace { volume: self.volume.clone(), libre, total })
+    }
+
+    pub fn etat_corbeille(&self) -> Result<EtatCorbeille, String> {
+        self.corbeille.etat(&self.volume).map_err(|e| e.to_string())
+    }
+
+    /// Prépare l'aperçu exact des règles cochées. Ne modifie rien.
+    pub fn preparer(&self, regles: &[String]) -> Result<ApercuVue, String> {
+        if regles.is_empty() {
+            return Err(erreur("Aucune règle cochée."));
+        }
+        let mut gardes: Vec<(String, Apercu)> = Vec::new();
+        let mut groupes = Vec::new();
+        let mut programmes_regles: Vec<String> = Vec::new();
+        for id in regles {
+            let Some(regle) = self.catalogue.regle(id) else {
+                return Err(format!("Règle inconnue : {id}."));
+            };
+            if regle.niveau == Niveau::Information {
+                return Err(format!("{} est en information seulement : Clean n’y touche pas.", regle.nom));
+            }
+            if gardes.iter().any(|(r, _)| r == id) || groupes.iter().any(|g: &GroupeApercu| &g.regle == id) {
+                continue;
+            }
+            programmes_regles.extend(regle.programmes.iter().cloned());
+            for emplacement in catalogue::resoudre(regle, &*self.env) {
+                match apercu::preparer(&emplacement, &regle.exclure, &self.interdits) {
+                    Ok(a) => {
+                        groupes.push(GroupeApercu {
+                            regle: regle.id.clone(),
+                            nom: regle.nom.clone(),
+                            emplacement: affichable(&a.emplacement),
+                            elements: a
+                                .elements
+                                .iter()
+                                .map(|e| ElementVue {
+                                    chemin: affichable(&e.chemin),
+                                    taille: e.mesure.taille,
+                                    fichiers: e.mesure.fichiers,
+                                    dossier: e.dossier,
+                                })
+                                .collect(),
+                            laisses: a
+                                .laisses
+                                .iter()
+                                .map(|l| LaisseVue { chemin: affichable(&l.chemin), raison: l.raison.clone() })
+                                .collect(),
+                            taille: a.taille,
+                            refus: None,
+                        });
+                        gardes.push((regle.id.clone(), a));
+                    }
+                    Err(refus) => groupes.push(GroupeApercu {
+                        regle: regle.id.clone(),
+                        nom: regle.nom.clone(),
+                        emplacement: affichable(&emplacement.chemin),
+                        elements: Vec::new(),
+                        laisses: Vec::new(),
+                        taille: 0,
+                        refus: Some(refus.to_string()),
+                    }),
+                }
+            }
+        }
+        let apercus: Vec<Apercu> = gardes.iter().map(|(_, a)| a.clone()).collect();
+        let programmes = programmes_bloquants(&programmes_regles, &apercus);
+        let taille: u64 = apercus.iter().map(|a| a.taille).sum();
+        let fichiers: u64 = apercus.iter().map(|a| a.fichiers).sum();
+        let elements: usize = apercus.iter().map(|a| a.elements.len()).sum();
+
+        let mut blocages = Vec::new();
+        let mut avertissements = Vec::new();
+        if !programmes.is_empty() {
+            blocages.push(format!("Fermez d’abord : {}.", programmes.join(", ")));
+        }
+        let corbeille = self.corbeille.etat(&self.volume).ok();
+        match &corbeille {
+            Some(etat) if etat.desactivee => {
+                blocages.push("La corbeille de ce disque est désactivée : Windows supprimerait définitivement.".into());
+            }
+            Some(etat) if taille > etat.max => blocages.push(format!(
+                "Tout ne tient pas dans la corbeille : {} au plus pour {} à déplacer. Agrandissez-la ou cochez moins à la fois.",
+                clean_core::format::taille(etat.max),
+                clean_core::format::taille(taille)
+            )),
+            Some(etat) if taille + etat.occupee > etat.max => avertissements
+                .push("Pour faire de la place, Windows retirera de la corbeille ses éléments les plus anciens.".into()),
+            Some(_) => {}
+            None => blocages.push("L’état de la corbeille n’a pas pu être lu.".into()),
+        }
+        if elements == 0 {
+            blocages.push("Rien à mettre à la corbeille.".into());
+        }
+
+        let id = self.prochain_id();
+        if let Ok(mut table) = self.apercus.lock() {
+            table.retain(|_, g| g.cree.elapsed() < VALIDITE_APERCU);
+            table.insert(id, ApercuGarde { cree: Instant::now(), regles: gardes, programmes_regles });
+        }
+        Ok(ApercuVue { id, groupes, taille, fichiers, elements, programmes, corbeille, blocages, avertissements })
+    }
+
+    /// Met à la corbeille exactement ce que l'aperçu `id` listait. L'aperçu est consommé, même
+    /// en cas de refus : il faut en préparer un nouveau.
+    pub fn executer(&self, id: u64, avancement: &dyn Fn(Avancement)) -> Result<RapportVue, String> {
+        let garde = self
+            .apercus
+            .lock()
+            .map_err(|_| erreur("État interne illisible."))?
+            .remove(&id)
+            .ok_or_else(|| erreur("Cet aperçu n’existe pas ou a déjà servi. Revoyez ce qui part."))?;
+        if garde.cree.elapsed() >= VALIDITE_APERCU {
+            return Err(erreur("Cet aperçu a plus de dix minutes. Revoyez ce qui part."));
+        }
+        let apercus: Vec<Apercu> = garde.regles.iter().map(|(_, a)| a.clone()).collect();
+        let programmes = programmes_bloquants(&garde.programmes_regles, &apercus);
+        if !programmes.is_empty() {
+            return Err(format!("Rien n’a été déplacé : fermez d’abord {}.", programmes.join(", ")));
+        }
+        let mut rapport = RapportVue::default();
+        let total = garde.regles.len();
+        for (i, (regle, apercu)) in garde.regles.iter().enumerate() {
+            let nom = self.catalogue.regle(regle).map(|r| r.nom.clone()).unwrap_or_else(|| regle.clone());
+            avancement(Avancement { fait: i, total, nom: nom.clone() });
+            if apercu.elements.is_empty() {
+                continue;
+            }
+            match corbeille::executer(apercu, &self.interdits, self.corbeille.as_ref()) {
+                Ok(r) => {
+                    if let Err(e) = self.journal.ecrire(regle, &apercu.emplacement, &r) {
+                        rapport.erreurs.push(format!("Journal non écrit : {e}"));
+                    }
+                    rapport.deplace += r.total_deplace;
+                    rapport.deplaces += r.deplaces.len();
+                    rapport.saute += r.total_saute;
+                    rapport.sautes.extend(r.sautes.iter().map(|s| SauteVue {
+                        chemin: affichable(&s.chemin),
+                        taille: s.taille,
+                        raison: s.raison.clone(),
+                    }));
+                    rapport.definitifs.extend(r.definitifs.iter().map(|c| affichable(c)));
+                    if !r.definitifs.is_empty() {
+                        // Windows a supprimé sans corbeille : on s'arrête aussitôt.
+                        break;
+                    }
+                }
+                Err(e) => rapport.erreurs.push(format!("{nom} : {e}")),
+            }
+        }
+        avancement(Avancement { fait: total, total, nom: String::new() });
+        Ok(rapport)
+    }
+
+    pub fn journal(&self) -> Vec<EntreeJournal> {
+        let lignes = self.journal.lire().unwrap_or_default();
+        let mut entrees: Vec<EntreeJournal> = lignes
+            .iter()
+            .map(|l| {
+                let regle = l["regle"].as_str().unwrap_or_default().to_string();
+                EntreeJournal {
+                    horodatage: l["horodatage"].as_u64().unwrap_or(0),
+                    nom: self.catalogue.regle(&regle).map(|r| r.nom.clone()).unwrap_or_else(|| regle.clone()),
+                    regle,
+                    deplace: l["rapport"]["total_deplace"].as_u64().unwrap_or(0),
+                    saute: l["rapport"]["total_saute"].as_u64().unwrap_or(0),
+                }
+            })
+            .collect();
+        entrees.reverse();
+        entrees
+    }
+
+    /// Première moitié du vidage : la fenêtre de confirmation reçoit un jeton.
+    pub fn demander_vidage(&self) -> Result<DemandeVidage, String> {
+        let etat = self.etat_corbeille()?;
+        let jeton = self.prochain_id();
+        if let Ok(mut jetons) = self.jetons.lock() {
+            jetons.retain(|_, cree| cree.elapsed() < VALIDITE_JETON);
+            jetons.insert(jeton, Instant::now());
+        }
+        Ok(DemandeVidage { jeton, volume: self.volume.clone(), taille: etat.occupee })
+    }
+
+    /// Seconde moitié : vide la corbeille, seulement avec un jeton valide, une fois.
+    pub fn vider_corbeille(&self, jeton: u64) -> Result<u64, String> {
+        let cree = self
+            .jetons
+            .lock()
+            .map_err(|_| erreur("État interne illisible."))?
+            .remove(&jeton)
+            .ok_or_else(|| erreur("Confirmation absente ou déjà utilisée : rien n’a été vidé."))?;
+        if cree.elapsed() >= VALIDITE_JETON {
+            return Err(erreur("Confirmation trop ancienne : rien n’a été vidé."));
+        }
+        let avant = self.etat_corbeille()?.occupee;
+        self.corbeille.vider(&self.volume).map_err(|e| format!("La corbeille n’a pas été vidée : {e}"))?;
+        Ok(avant)
+    }
+}
+
+impl Service {
+    /// Pour les tests : fait vieillir les aperçus et jetons en cours.
+    #[doc(hidden)]
+    pub fn vieillir_pour_essai(&self, de: Duration) {
+        if let Ok(mut table) = self.apercus.lock() {
+            for g in table.values_mut() {
+                g.cree = g.cree.checked_sub(de).unwrap_or(g.cree);
+            }
+        }
+        if let Ok(mut jetons) = self.jetons.lock() {
+            for cree in jetons.values_mut() {
+                *cree = cree.checked_sub(de).unwrap_or(*cree);
+            }
+        }
+    }
+}
+
+fn programmes_bloquants(programmes_regles: &[String], apercus: &[Apercu]) -> Vec<String> {
+    let mut ouverts = apercu::programmes_ouverts(programmes_regles);
+    for lance in apercu::programmes_dans(apercus) {
+        if !ouverts.iter().any(|o| lance.starts_with(o.as_str())) {
+            ouverts.push(lance);
+        }
+    }
+    ouverts
+}
+
+/// Chemins par défaut : `%LOCALAPPDATA%\Clean\…`.
+pub fn dossier_donnees() -> io::Result<PathBuf> {
+    std::env::var_os("LOCALAPPDATA")
+        .map(|d| PathBuf::from(d).join("Clean"))
+        .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "LOCALAPPDATA absent"))
+}

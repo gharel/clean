@@ -1,0 +1,352 @@
+//! Couche de commandes de la fenêtre : la fenêtre ne peut faire déplacer que ce qu'un aperçu a
+//! listé, une fois ; la corbeille ne se vide qu'avec la confirmation ; aucun accès direct au
+//! disque ni au réseau n'est ouvert à la fenêtre.
+
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+use std::collections::{BTreeMap, HashMap};
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use clean_app::service::{Service, VALIDITE_APERCU, VALIDITE_JETON};
+use clean_core::catalogue::{Catalogue, INTEGRE};
+use clean_core::chemins::{self, Interdits};
+use clean_core::corbeille::{Corbeille, EtatCorbeille, Garde, Issue, ResultatRecyclage};
+use clean_core::journal::Journal;
+
+static COMPTEUR: AtomicU64 = AtomicU64::new(0);
+
+struct Bac(PathBuf);
+
+impl Bac {
+    fn nouveau(nom: &str) -> Bac {
+        let n = COMPTEUR.fetch_add(1, Ordering::SeqCst);
+        let racine = std::env::temp_dir().join("clean-essai").join(format!("app-{nom}-{}-{n}", std::process::id()));
+        let _ = fs::remove_dir_all(&racine);
+        fs::create_dir_all(&racine).unwrap();
+        Bac(fs::canonicalize(racine).unwrap())
+    }
+    fn fichier(&self, relatif: &str, contenu: &[u8]) {
+        let chemin = self.0.join(relatif);
+        fs::create_dir_all(chemin.parent().unwrap()).unwrap();
+        fs::write(chemin, contenu).unwrap();
+    }
+    fn sans_prefixe(&self, relatif: &str) -> String {
+        let texte = self.0.join(relatif).display().to_string();
+        texte.strip_prefix(r"\\?\").unwrap_or(&texte).to_string()
+    }
+}
+
+impl Drop for Bac {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+fn empreinte(dossier: &Path) -> BTreeMap<String, Vec<u8>> {
+    let mut carte = BTreeMap::new();
+    let mut pile = vec![dossier.to_path_buf()];
+    while let Some(courant) = pile.pop() {
+        for entree in fs::read_dir(&courant).unwrap().flatten() {
+            let chemin = entree.path();
+            let relatif = chemin.strip_prefix(dossier).unwrap().display().to_string();
+            if chemin.is_dir() {
+                carte.insert(format!("{relatif}\\"), Vec::new());
+                pile.push(chemin);
+            } else {
+                carte.insert(relatif, fs::read(&chemin).unwrap());
+            }
+        }
+    }
+    carte
+}
+
+/// Corbeille d'essai : un dossier du bac à sable ; refuse tout chemin hors du bac.
+struct CorbeilleFactice {
+    bac: PathBuf,
+    dossier: PathBuf,
+    n: AtomicU64,
+    vidages: Arc<Mutex<u32>>,
+}
+
+impl Corbeille for CorbeilleFactice {
+    fn etat(&self, volume: &str) -> io::Result<EtatCorbeille> {
+        let occupee = fs::read_dir(&self.dossier)?.count() as u64;
+        Ok(EtatCorbeille {
+            volume: volume.into(),
+            max: u64::MAX / 2,
+            occupee,
+            desactivee: false,
+            max_par_defaut: false,
+        })
+    }
+    fn recycler(&self, chemins: &[PathBuf], garde: Garde) -> io::Result<Vec<ResultatRecyclage>> {
+        Ok(chemins
+            .iter()
+            .map(|chemin| {
+                assert!(
+                    chemins::est_strictement_dans(chemin, &self.bac),
+                    "BANC D’ESSAI : hors du bac ({})",
+                    chemin.display()
+                );
+                let issue = if garde(chemin) {
+                    let destination = self.dossier.join(format!("$R{}", self.n.fetch_add(1, Ordering::SeqCst)));
+                    fs::rename(chemin, &destination).map(|_| Issue::Corbeille(destination)).unwrap_or(Issue::Echec(-1))
+                } else {
+                    Issue::Refuse
+                };
+                ResultatRecyclage { chemin: chemin.clone(), issue }
+            })
+            .collect())
+    }
+    fn vider(&self, _volume: &str) -> io::Result<()> {
+        for entree in fs::read_dir(&self.dossier)?.flatten() {
+            let chemin = entree.path();
+            if chemin.is_dir() { fs::remove_dir_all(chemin)? } else { fs::remove_file(chemin)? }
+        }
+        *self.vidages.lock().unwrap() += 1;
+        Ok(())
+    }
+}
+
+struct Monde {
+    bac: Bac,
+    service: Service,
+    corbeille: PathBuf,
+    vidages: Arc<Mutex<u32>>,
+}
+
+fn monde(nom: &str) -> Monde {
+    let bac = Bac::nouveau(nom);
+    bac.fichier(r"Utilisateur\AppData\Local\npm-cache\_cacache\index\a", &[1u8; 30_000]);
+    bac.fichier(r"Utilisateur\AppData\Local\npm-cache\_logs\b.log", b"journal npm");
+    bac.fichier(r"Utilisateur\AppData\Local\Temp\vieux.tmp", &[2u8; 10_000]);
+    bac.fichier(r"Utilisateur\AppData\Local\Temp\claude\sortie.txt", &[3u8; 500_000]);
+    let corbeille = bac.0.join("$corbeille");
+    fs::create_dir_all(&corbeille).unwrap();
+    let env: HashMap<String, String> = HashMap::from([
+        ("USERPROFILE".to_string(), bac.sans_prefixe("Utilisateur")),
+        ("LOCALAPPDATA".to_string(), bac.sans_prefixe(r"Utilisateur\AppData\Local")),
+        ("TEMP".to_string(), bac.sans_prefixe(r"Utilisateur\AppData\Local\Temp")),
+    ]);
+    let lire = move |n: &str| env.get(n).cloned();
+    let interdits = Interdits::du_systeme();
+    let catalogue = Catalogue::charger(INTEGRE, &interdits, &lire).unwrap();
+    let vidages = Arc::new(Mutex::new(0));
+    let service = Service::nouveau(
+        interdits,
+        catalogue,
+        Box::new(lire),
+        Box::new(CorbeilleFactice {
+            bac: bac.0.clone(),
+            dossier: corbeille.clone(),
+            n: AtomicU64::new(0),
+            vidages: Arc::clone(&vidages),
+        }),
+        Journal { chemin: bac.0.join(r"donnees\journal.jsonl") },
+        bac.0.join(r"donnees\derniere-mesure.json"),
+        "C:\\".to_string(),
+    );
+    Monde { bac, service, corbeille, vidages }
+}
+
+fn npm(m: &Monde) -> PathBuf {
+    m.bac.0.join(r"Utilisateur\AppData\Local\npm-cache")
+}
+
+#[test]
+fn preparer_ne_bouge_rien_et_refuse_l_inconnu() {
+    let m = monde("preparer");
+    let avant = empreinte(&m.bac.0);
+    let apercu = m.service.preparer(&["npm".to_string()]).unwrap();
+    assert_eq!(apercu.elements, 2, "{apercu:?}");
+    assert!(apercu.blocages.is_empty(), "{:?}", apercu.blocages);
+    assert!(apercu.groupes[0].elements.iter().any(|e| e.chemin.ends_with("_cacache")));
+    assert_eq!(empreinte(&m.bac.0), avant, "préparer un aperçu a modifié le disque");
+
+    assert!(m.service.preparer(&[]).is_err());
+    assert!(m.service.preparer(&["windows".to_string()]).is_err());
+    assert!(m.service.preparer(&["..\\..\\Windows".to_string()]).is_err());
+}
+
+#[test]
+fn un_apercu_sert_une_seule_fois() {
+    let m = monde("une-fois");
+    let apercu = m.service.preparer(&["npm".to_string()]).unwrap();
+    let rapport = m.service.executer(apercu.id, &|_| {}).unwrap();
+    assert_eq!(rapport.deplaces, 2);
+    assert_eq!(fs::read_dir(&m.corbeille).unwrap().count(), 2);
+    assert!(npm(&m).exists(), "le dossier du cache reste, seul son contenu part");
+
+    let second = m.service.executer(apercu.id, &|_| {});
+    assert!(second.is_err(), "un double clic ne doit rien refaire");
+    assert!(m.service.executer(123_456_789, &|_| {}).is_err(), "aperçu inconnu");
+    assert_eq!(m.service.journal().len(), 1);
+}
+
+#[test]
+fn seul_ce_que_l_apercu_listait_part() {
+    let m = monde("liste");
+    let apercu = m.service.preparer(&["npm".to_string()]).unwrap();
+    m.bac.fichier(r"Utilisateur\AppData\Local\npm-cache\nouveau.bin", b"apparu apres l'apercu");
+    m.service.executer(apercu.id, &|_| {}).unwrap();
+    assert!(npm(&m).join("nouveau.bin").exists(), "un fichier apparu après l’aperçu doit rester");
+    assert!(!npm(&m).join("_cacache").exists());
+}
+
+#[test]
+fn un_apercu_perime_est_refuse() {
+    let m = monde("perime");
+    let apercu = m.service.preparer(&["npm".to_string()]).unwrap();
+    m.service.vieillir_pour_essai(VALIDITE_APERCU + Duration::from_secs(1));
+    let avant = empreinte(&m.bac.0);
+    assert!(m.service.executer(apercu.id, &|_| {}).is_err());
+    assert_eq!(empreinte(&m.bac.0), avant);
+}
+
+#[test]
+fn information_jamais_preparee() {
+    // Aucune règle « information » dans le catalogue de la V1 : on vérifie la règle elle-même
+    // sur un catalogue d'essai.
+    let toml = r#"
+id = "drive"
+famille = "sync"
+nom = "Google Drive"
+niveau = "information"
+consequence = "Clean n’y touche pas."
+methode = "contenu"
+emplacements = ['%LOCALAPPDATA%\Google\DriveFS']
+"#;
+    let bac = Bac::nouveau("info");
+    let env = HashMap::from([("LOCALAPPDATA".to_string(), bac.sans_prefixe("Local"))]);
+    let lire = move |n: &str| env.get(n).cloned();
+    let interdits = Interdits::du_systeme();
+    let Ok(catalogue) = Catalogue::charger(&[("drive.toml", toml)], &interdits, &lire) else {
+        // Une règle qui vise DriveFS est refusée dès le chargement : encore mieux.
+        return;
+    };
+    let service = Service::nouveau(
+        interdits,
+        catalogue,
+        Box::new(lire),
+        Box::new(clean_core::corbeille::CorbeilleWindows),
+        Journal { chemin: bac.0.join("j.jsonl") },
+        bac.0.join("m.json"),
+        "C:\\".into(),
+    );
+    let erreur = service.preparer(&["drive".to_string()]).unwrap_err();
+    assert!(erreur.contains("information"), "{erreur}");
+}
+
+#[test]
+fn vider_la_corbeille_exige_la_confirmation() {
+    let m = monde("vidage");
+    let apercu = m.service.preparer(&["npm".to_string()]).unwrap();
+    m.service.executer(apercu.id, &|_| {}).unwrap();
+    assert_eq!(fs::read_dir(&m.corbeille).unwrap().count(), 2);
+
+    assert!(m.service.vider_corbeille(42).is_err(), "sans jeton : refus");
+    assert_eq!(*m.vidages.lock().unwrap(), 0);
+    assert_eq!(fs::read_dir(&m.corbeille).unwrap().count(), 2);
+
+    let demande = m.service.demander_vidage().unwrap();
+    m.service.vieillir_pour_essai(VALIDITE_JETON + Duration::from_secs(1));
+    assert!(m.service.vider_corbeille(demande.jeton).is_err(), "jeton trop ancien : refus");
+
+    let demande = m.service.demander_vidage().unwrap();
+    m.service.vider_corbeille(demande.jeton).unwrap();
+    assert_eq!(*m.vidages.lock().unwrap(), 1);
+    assert_eq!(fs::read_dir(&m.corbeille).unwrap().count(), 0);
+    assert!(m.service.vider_corbeille(demande.jeton).is_err(), "un jeton sert une fois");
+}
+
+#[test]
+fn mesure_au_fil_de_l_eau_puis_enregistree() {
+    let m = monde("mesure");
+    assert!(m.service.derniere_mesure().is_none());
+    let recues = Mutex::new(Vec::new());
+    let mesure = m.service.mesurer(&|l| recues.lock().unwrap().push(l.id.clone())).unwrap();
+    let recues = recues.into_inner().unwrap();
+    assert_eq!(recues.len(), m.service.catalogue().len(), "une ligne par règle");
+    let npm = mesure.lignes.iter().find(|l| l.id == "npm").unwrap();
+    assert!(npm.taille >= 30_000);
+    let temp = mesure.lignes.iter().find(|l| l.id == "temp").unwrap();
+    assert!(temp.taille < 100_000, "Temp ne compte pas claude : {}", temp.taille);
+    assert_eq!(m.service.derniere_mesure(), Some(mesure), "la dernière mesure est relue à l’ouverture");
+}
+
+#[test]
+fn programme_lance_depuis_la_cible_bloque() {
+    let m = monde("programme");
+    let outil = npm(&m).join(r"_cacache\outil");
+    fs::create_dir_all(&outil).unwrap();
+    fs::copy(r"C:\Windows\System32\PING.EXE", outil.join("ping-essai.exe")).unwrap();
+    let mut enfant = std::process::Command::new(outil.join("ping-essai.exe"))
+        .args(["-n", "30", "127.0.0.1"])
+        .stdout(std::process::Stdio::null())
+        .spawn()
+        .unwrap();
+    std::thread::sleep(Duration::from_millis(500));
+    let avant = empreinte(&m.bac.0);
+    let apercu = m.service.preparer(&["npm".to_string()]).unwrap();
+    let bloque = apercu.blocages.iter().any(|b| b.contains("ping-essai.exe"));
+    let resultat = m.service.executer(apercu.id, &|_| {});
+    let _ = enfant.kill();
+    let _ = enfant.wait();
+    assert!(bloque, "{:?}", apercu.blocages);
+    assert!(resultat.is_err());
+    assert_eq!(empreinte(&m.bac.0), avant);
+}
+
+/// Les commandes ouvertes à la fenêtre ne prennent jamais de chemin.
+#[test]
+fn aucune_commande_ne_prend_de_chemin() {
+    let source = fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/src/lib.rs")).unwrap();
+    let mut commandes = 0;
+    for bloc in source.split("#[tauri::command]").skip(1) {
+        commandes += 1;
+        let signature = bloc.split('{').next().unwrap();
+        let parametres =
+            signature.split('(').nth(1).unwrap().split(')').next().unwrap().replace("State<'_, Etat>", "State");
+        for parametre in parametres.split(',').map(str::trim).filter(|p| !p.is_empty()) {
+            let permis = parametre.starts_with("etat: State")
+                || parametre.starts_with("app: AppHandle")
+                || parametre == "id: u64"
+                || parametre == "jeton: u64"
+                || parametre == "regles: Vec<String>";
+            assert!(permis, "paramètre non prévu dans une commande : {parametre}");
+        }
+    }
+    assert!(commandes >= 10, "{commandes} commandes trouvées");
+}
+
+/// La fenêtre n'a ni fichiers, ni shell, ni réseau.
+#[test]
+fn aucune_permission_dangereuse() {
+    let racine = env!("CARGO_MANIFEST_DIR");
+    let cargo = fs::read_to_string(format!("{racine}/Cargo.toml")).unwrap();
+    assert!(!cargo.contains("tauri-plugin-"), "aucun greffon Tauri dans cette version");
+    let conf = fs::read_to_string(format!("{racine}/tauri.conf.json")).unwrap();
+    let conf: serde_json::Value = serde_json::from_str(&conf).unwrap();
+    let csp = conf["app"]["security"]["csp"].as_str().unwrap();
+    assert!(csp.contains("default-src 'self'"), "{csp}");
+    for interdit in ["https:", "http://localhost", "*", "unsafe-eval"] {
+        assert!(!csp.contains(interdit), "CSP trop large ({interdit}) : {csp}");
+    }
+    assert_eq!(conf["app"]["withGlobalTauri"], false);
+    for entree in fs::read_dir(format!("{racine}/capabilities")).unwrap().flatten() {
+        let texte = fs::read_to_string(entree.path()).unwrap();
+        let capacite: serde_json::Value = serde_json::from_str(&texte).unwrap();
+        for permission in capacite["permissions"].as_array().unwrap() {
+            let nom = permission.as_str().unwrap_or_default();
+            assert!(nom.starts_with("core:"), "permission non prévue : {nom}");
+            for interdit in ["fs:", "shell:", "http:", "opener:", "process:"] {
+                assert!(!nom.contains(interdit), "permission dangereuse : {nom}");
+            }
+        }
+    }
+}

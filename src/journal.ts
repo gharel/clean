@@ -1,0 +1,106 @@
+// Écran « Journal et corbeille », rappel de la corbeille et son vidage (seul geste définitif).
+import { api } from "./api";
+import { $, $$, etat } from "./etat";
+import { date, echapper, taille } from "./format";
+import { I } from "./icones";
+import type { EntreeJournal } from "./types";
+
+let entrees: EntreeJournal[] = [];
+let jeton: number | null = null;
+let apresVidage: () => Promise<void> = async () => {};
+
+export async function chargerCorbeille() {
+  etat.corbeille = await api.etatCorbeille().catch(() => null);
+  rendreCorbeille();
+}
+
+export async function chargerJournal() {
+  entrees = await api.journal().catch(() => []);
+  rendreJournal();
+}
+
+export function rendreCorbeille() {
+  const c = etat.corbeille;
+  const occupee = c?.occupee ?? 0;
+  for (const e of $$("[data-corbeille]")) e.textContent = c ? taille(occupee) : "";
+  // Le nom accessible commence par le texte visible (WCAG 2.5.3).
+  $("#bouton-corbeille").setAttribute(
+    "aria-label",
+    c ? `${taille(occupee)} dans la corbeille, ouvrir le journal` : "Corbeille, ouvrir le journal",
+  );
+  for (const b of $$<HTMLButtonElement>('[data-action="vider-corbeille"]')) b.disabled = !c || occupee === 0;
+  $("#jauge-corbeille").style.width = c && c.max ? `${Math.min(100, (occupee / c.max) * 100)}%` : "0";
+  $("#capacite-corbeille").textContent = c
+    ? `Sur ${taille(c.max)} au plus${c.max_par_defaut ? " (valeur par défaut de Windows)" : ""}. La place ne se libère qu’au vidage.${c.desactivee ? " Attention\u00a0: cette corbeille est désactivée." : ""}`
+    : "État de la corbeille illisible.";
+  $("#titre-corbeille").textContent = c ? `Corbeille de ${c.volume.replace(/\\$/, "")}` : "Corbeille";
+}
+
+function heure(secondes: number) {
+  const d = new Date(secondes * 1000);
+  return `${date(secondes)}, ${String(d.getHours()).padStart(2, "0")} h ${String(d.getMinutes()).padStart(2, "0")}`;
+}
+
+export function rendreJournal() {
+  const total = entrees.reduce((s, e) => s + e.deplace, 0);
+  $("#total-libere").textContent = entrees.length
+    ? `${taille(total)} mis à la corbeille par Clean en ${entrees.length} fois.`
+    : "Rien n’a encore été mis à la corbeille.";
+  $("#historique").innerHTML = entrees.length
+    ? `<div class="defile-tableau"><table class="tableau"><thead><tr><th scope="col">Quand</th><th scope="col">Emplacement</th><th scope="col">À la corbeille</th></tr></thead><tbody>${entrees
+        .map(
+          (e) =>
+            `<tr><td>${heure(e.horodatage)}</td><td>${echapper(e.nom)}${e.saute ? `<br><small class="ui-note">${taille(e.saute)} laissés\u00a0: fichiers en cours d’utilisation</small>` : ""}</td><td class="chiffre">${taille(e.deplace)}</td></tr>`,
+        )
+        .join("")}</tbody></table></div>`
+    : `<div class="vide">${I.info}<span>Aucun nettoyage pour l’instant. Cochez des emplacements dans «\u00a0Ce qui se vide\u00a0».</span></div>`;
+}
+
+async function ouvrirVidage() {
+  const dialogue = $<HTMLDialogElement>("#dlg-vider");
+  const valider = $<HTMLButtonElement>("#vider-valider");
+  jeton = null;
+  valider.disabled = true;
+  try {
+    const demande = await api.demanderVidage();
+    jeton = demande.jeton;
+    $("#vider-titre").textContent = `Vider la corbeille de ${demande.volume.replace(/\\$/, "")} ?`;
+    $("#vider-texte").textContent = `${taille(demande.taille)} seront supprimés définitivement, y compris ce que d’autres programmes y ont mis. C’est le seul geste de Clean qu’on ne peut pas annuler.`;
+    valider.disabled = demande.taille === 0;
+  } catch (e) {
+    $("#vider-texte").textContent = `État de la corbeille illisible\u00a0: ${String(e)}`;
+  }
+  dialogue.showModal();
+  $<HTMLButtonElement>("#dlg-vider [data-fermer]").focus();
+}
+
+async function vider() {
+  if (jeton === null) return;
+  const j = jeton;
+  jeton = null;
+  const valider = $<HTMLButtonElement>("#vider-valider");
+  valider.disabled = true;
+  let message: string;
+  try {
+    const recupere = await api.viderCorbeille(j);
+    message = `<div class="ui-alert ui-alert--info">${I.coche}<p class="ui-alert__title">${taille(recupere)} récupérés</p><p class="ui-alert__description">La corbeille est vide.</p></div>`;
+  } catch (e) {
+    message = `<div class="ui-alert ui-alert--attention">${I.alerte}<p class="ui-alert__title">Corbeille non vidée</p><p class="ui-alert__description">${echapper(String(e))}</p></div>`;
+  }
+  $<HTMLDialogElement>("#dlg-vider").close();
+  const zone = etat.ecran === "journal" ? $("#statut-journal") : $("#statut-vider");
+  zone.innerHTML = message;
+  zone.dataset.message = "1";
+  await apresVidage();
+}
+
+export function brancherJournal(rafraichir: () => Promise<void>) {
+  apresVidage = rafraichir;
+  document.addEventListener("click", (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>("button");
+    if (!b) return;
+    if (b.dataset.action === "vider-corbeille") void ouvrirVidage();
+    else if (b.dataset.action === "ouvrir-corbeille") void api.ouvrirCorbeille();
+  });
+  $("#vider-valider").addEventListener("click", () => void vider());
+}

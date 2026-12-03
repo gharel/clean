@@ -184,3 +184,26 @@ fn trop_gros_pour_la_corbeille_refuse_avant_windows() {
     assert!(matches!(erreur, corbeille::ErreurNettoyage::CorbeilleTropPetite { .. }), "{erreur}");
     assert_eq!(fs::read(&fichier).unwrap().len(), 8 * 1024 * 1024, "le fichier doit être intact");
 }
+
+/// Vider la corbeille la vide vraiment, sans fenêtre de Windows. Vide **toute** la corbeille du
+/// volume : seulement sur la machine jetable de l'intégration continue.
+#[test]
+#[ignore = "vide toute la corbeille : CLEAN_ESSAI_VIDER_CORBEILLE=1 et --include-ignored"]
+fn vider_la_corbeille_la_vide() {
+    if std::env::var("CLEAN_ESSAI_VIDER_CORBEILLE").as_deref() != Ok("1") {
+        eprintln!("CLEAN_ESSAI_VIDER_CORBEILLE absent : test sauté");
+        return;
+    }
+    let bac = BacASable::nouveau("vraie-corbeille-vidage");
+    let fichier = bac.fichier("cache/a-vider.bin", &[5u8; 200_000]);
+    let fichier = chemins::canonique_ou_absolu(&fichier);
+    let volume = corbeille::volume_de(&bac.racine).unwrap();
+    let resultats = CorbeilleWindows.recycler(std::slice::from_ref(&fichier), Arc::new(|_| true)).unwrap();
+    let Issue::Corbeille(dans) = &resultats[0].issue else { panic!("{:?}", resultats[0].issue) };
+    assert!(dans.exists());
+    assert!(CorbeilleWindows.etat(&volume).unwrap().occupee > 0);
+    CorbeilleWindows.vider(&volume).unwrap();
+    assert!(!dans.exists(), "toujours dans la corbeille");
+    assert_eq!(CorbeilleWindows.etat(&volume).unwrap().occupee, 0);
+    CorbeilleWindows.vider(&volume).unwrap();
+}

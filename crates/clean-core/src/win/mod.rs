@@ -329,6 +329,29 @@ pub(crate) fn taille_volume(racine: &str) -> io::Result<u64> {
     Ok(total)
 }
 
+/// Place libre et totale du volume, en octets.
+pub(crate) fn espace_volume(racine: &str) -> io::Result<(u64, u64)> {
+    let nom = large(OsStr::new(racine));
+    let (mut libre, mut total) = (0u64, 0u64);
+    // SÛRETÉ : `nom` terminé par zéro, `libre` et `total` vivent pendant l'appel.
+    unsafe { GetDiskFreeSpaceExW(PCWSTR(nom.as_ptr()), Some(&raw mut libre), Some(&raw mut total), None) }
+        .map_err(erreur_io)?;
+    Ok((libre, total))
+}
+
+/// Vide définitivement la corbeille du volume, sans fenêtre de Windows : la confirmation est
+/// celle de Clean. Une corbeille déjà vide n'est pas une erreur.
+pub(crate) fn vider_corbeille(racine: &str) -> io::Result<()> {
+    use windows::Win32::UI::Shell::{SHERB_NOCONFIRMATION, SHERB_NOPROGRESSUI, SHERB_NOSOUND, SHEmptyRecycleBinW};
+    if corbeille_occupee(racine)? == 0 {
+        return Ok(());
+    }
+    let nom = large(OsStr::new(racine));
+    // SÛRETÉ : `nom` terminé par zéro, vivant pendant l'appel ; pas de fenêtre parente.
+    unsafe { SHEmptyRecycleBinW(None, PCWSTR(nom.as_ptr()), SHERB_NOCONFIRMATION | SHERB_NOPROGRESSUI | SHERB_NOSOUND) }
+        .map_err(erreur_io)
+}
+
 /// Octets déjà dans la corbeille du volume.
 pub(crate) fn corbeille_occupee(racine: &str) -> io::Result<u64> {
     let nom = large(OsStr::new(racine));
