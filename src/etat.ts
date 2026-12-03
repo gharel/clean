@@ -82,7 +82,8 @@ export const tailleDe = (id: string) => etat.lignes.get(id)?.taille ?? 0;
 /** Ce qu'on peut cocher dans une règle : ses emplacements mesurés, non vides, hors information. */
 export function choisissables(id: string): EmplacementMesure[] {
   const r = regle(id);
-  if (!r || r.niveau === "information") return [];
+  // Un disque virtuel se compacte par son bouton : jamais coché, jamais à la corbeille.
+  if (!r || r.niveau === "information" || r.compacter) return [];
   return (etat.lignes.get(id)?.emplacements ?? []).filter((e) => !e.information && e.taille > 0);
 }
 

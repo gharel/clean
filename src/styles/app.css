@@ -259,6 +259,53 @@ dialog.dialogue::backdrop { background: var(--overlay); }
 .choix-theme__options { display: flex; flex-wrap: wrap; gap: 8px 24px; }
 .choix-theme__options label { display: inline-flex; align-items: center; gap: 8px; min-height: 32px; font-size: var(--text-sm); cursor: pointer; }
 .radio { width: 16px; height: 16px; margin: 0; accent-color: var(--primary); }
+/* Disques virtuels (spec 008) */
+.virtuel-chiffres {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 12px;
+  margin: 0;
+}
+.virtuel-chiffres div {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 10px 12px;
+}
+.virtuel-chiffres dt {
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+}
+.virtuel-chiffres dd {
+  margin: 2px 0 0;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.virtuel-section h3 {
+  font-size: 0.875rem;
+  margin: 0 0 6px;
+}
+.virtuel-section ul {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 4px;
+}
+.virtuel-commandes code {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.progression--indeterminee i {
+  width: 30%;
+  animation: va-et-vient 1.4s ease-in-out infinite;
+}
+@keyframes va-et-vient {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(340%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .progression--indeterminee i { animation: none; width: 100%; opacity: 0.5; }
+}
+
 .agrandir { display: grid; gap: 8px; justify-items: start; }
 .onglets-bas a[aria-disabled='true'] { opacity: 0.55; }
 .marque__icone { width: 28px; height: 28px; flex: none; }

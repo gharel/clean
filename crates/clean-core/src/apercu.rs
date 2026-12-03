@@ -77,6 +77,8 @@ pub fn preparer(emplacement: &Emplacement, exclure: &[String], interdits: &Inter
             }
             racine
         }
+        // Un disque virtuel se compacte : il ne part jamais à la corbeille.
+        Methode::Compacter => return Err(Refus::Compacter),
         Methode::Dossier => {
             let element = verifier_element(&emplacement.chemin, &emplacement.chemin, Methode::Dossier, interdits)?;
             let racine = element.chemin.clone();
@@ -122,6 +124,7 @@ pub fn autoriser(chemin: &Path, emplacement: &Path, methode: Methode, interdits:
     let dedans = match methode {
         Methode::Contenu | Methode::Fichiers => chemins::est_strictement_dans(&canonique, emplacement),
         Methode::Dossier => chemins::est_dans(&canonique, emplacement),
+        Methode::Compacter => false,
     };
     if dedans { Ok(canonique) } else { Err(Refus::HorsEmplacement) }
 }

@@ -28,6 +28,8 @@ pub enum Refus {
     Illisible(String),
     #[error("chemin relatif refusé")]
     Relatif,
+    #[error("disque virtuel : il se compacte, il ne part jamais à la corbeille")]
+    Compacter,
 }
 
 /// Forme de comparaison d'un chemin : sans préfixe `\\?\`, barres inverses, minuscules,

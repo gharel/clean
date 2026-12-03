@@ -2,7 +2,16 @@
 // api-simulee.ts (voir vite.config.ts).
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import type { Api, AvanceeDisque, Avancement, LigneMesure, MesureSauvee, RapportVue, ResumeDisque } from "./types";
+import type {
+  Api,
+  AvanceeDisque,
+  Avancement,
+  LigneMesure,
+  MesureSauvee,
+  RapportCompactage,
+  RapportVue,
+  ResumeDisque,
+} from "./types";
 
 async function avecEvenement<T, E>(nom: string, rappel: (e: E) => void, action: () => Promise<T>): Promise<T> {
   const arreter = await listen<E>(nom, (e) => rappel(e.payload));
@@ -42,4 +51,9 @@ export const api: Api = {
   reglerDelai: (jours) => invoke("regler_delai", { jours }),
   reglerScanOuverture: (actif) => invoke("regler_scan_ouverture", { actif }),
   agrandirCorbeille: (go) => invoke("agrandir_corbeille", { go }),
+  preparerCompactage: (disque) => invoke("preparer_compactage", { disque }),
+  compacter: (id, surEtape) =>
+    avecEvenement<RapportCompactage, string>("compactage", surEtape, () => invoke("compacter", { id })),
+  preparerDocker: () => invoke("preparer_docker"),
+  nettoyerDocker: (id) => invoke("nettoyer_docker", { id }),
 };

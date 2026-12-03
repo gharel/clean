@@ -24,6 +24,7 @@ pub(crate) fn resoudre(source: Source, regle: &Regle, env: Environnement<'_>) ->
         }
         Source::AnciennesVersions => racines.iter().flat_map(|r| anciennes_versions(r)).collect(),
         Source::Rustup => racines.first().map(|r| rustup(r)).unwrap_or_default(),
+        Source::Wsl | Source::Docker => crate::virtuels::emplacements(source, env),
     }
 }
 

@@ -32,6 +32,7 @@ use windows::core::{HRESULT, PCWSTR, Ref};
 use windows_core::implement;
 
 pub(crate) mod eleve;
+pub(crate) mod vhd;
 pub(crate) mod volume;
 
 /// Drapeaux de l'opération de mise à la corbeille : annulable (corbeille), sans fenêtre,

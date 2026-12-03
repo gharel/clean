@@ -11,6 +11,17 @@ export interface RegleVue {
   consequence: string;
   /** Texte du bouton qui ouvre l’outil concerné (lanceur de jeux), s’il y en a un. */
   lien_texte: string | null;
+  /** Disques virtuels (WSL, Docker) : pas de case, un bouton « Compacter… » par disque. */
+  compacter: boolean;
+}
+
+/** Un disque virtuel au moment de la mesure. */
+export interface VirtuelMesure {
+  /** `wsl:{GUID}` ou `docker` : ce que la fenêtre renvoie, jamais un chemin. */
+  id: string;
+  /** Lu seulement si la distribution (ou Docker) tourne déjà. */
+  utilise: number | null;
+  en_cours: boolean;
 }
 
 export interface EmplacementMesure {
@@ -31,6 +42,8 @@ export interface EmplacementMesure {
   date: number | null;
   /** Un bouton ouvre l’outil concerné (désinstaller ce jeu avec Steam). */
   lien: boolean;
+  /** Disque virtuel (spec 008). */
+  virtuel?: VirtuelMesure | null;
 }
 
 export interface LigneMesure {
@@ -105,8 +118,55 @@ export interface EntreeJournal {
   horodatage: number;
   regle: string;
   nom: string;
+  /** « corbeille », « compacte » (aucune donnée retirée) ou « definitif » (Docker). */
+  action: "corbeille" | "compacte" | "definitif";
   deplace: number;
   saute: number;
+  /** Compactage : place rendue à Windows ; Docker : ce qu’il dit avoir retiré. */
+  libere: number;
+}
+
+/** Aperçu d’un compactage : rien n’est encore arrêté. */
+export interface CompactageVue {
+  id: number;
+  disque: string;
+  chemin: string;
+  taille: number;
+  utilise: number | null;
+  methode: "creux" | "classique";
+  arrets: string[];
+  programmes: string[];
+  duree: string;
+  blocages: string[];
+  avertissements: string[];
+}
+
+export interface RapportCompactage {
+  disque: string;
+  avant: number;
+  apres: number;
+  methode: string;
+  notes: string[];
+}
+
+export interface LigneDocker {
+  /** `Images`, `Containers`, `Build Cache` (jamais les volumes). */
+  genre: string;
+  taille: number;
+  recuperable: number;
+}
+
+export interface DockerVue {
+  id: number;
+  lignes: LigneDocker[];
+  recuperable: number;
+  commandes: string[];
+  blocages: string[];
+}
+
+export interface RapportDocker {
+  recupere: number;
+  note: string;
 }
 
 export interface DemandeVidage {
@@ -252,4 +312,10 @@ export interface Api {
   reglerScanOuverture(actif: boolean): Promise<void>;
   /** Une taille proposée (48, 100 ou 250 Go), bornée par le cœur. */
   agrandirCorbeille(go: number): Promise<CorbeilleReglee>;
+  /** Aperçu du compactage d’un disque virtuel (`wsl:{GUID}` ou `docker`) ; n’arrête rien. */
+  preparerCompactage(disque: string): Promise<CompactageVue>;
+  compacter(id: number, surEtape: (etape: string) => void): Promise<RapportCompactage>;
+  preparerDocker(): Promise<DockerVue>;
+  /** Définitif : `docker system prune` et `docker builder prune`, jamais les volumes. */
+  nettoyerDocker(id: number): Promise<RapportDocker>;
 }

@@ -6,6 +6,7 @@
 pub mod service;
 pub mod vue_disque;
 pub mod vue_reglages;
+pub mod vue_virtuels;
 
 use std::sync::Arc;
 
@@ -21,6 +22,7 @@ use service::{
 };
 use vue_disque::{Cible, NiveauDisque, ResumeDisque, VolumeDisque};
 use vue_reglages::{CorbeilleReglee, Liste, ReglagesVue};
+use vue_virtuels::{CompactageVue, DockerVue, RapportCompactage, RapportDocker};
 
 struct Etat(Arc<Service>);
 
@@ -200,6 +202,35 @@ async fn agrandir_corbeille(go: u32, etat: State<'_, Etat>) -> Result<CorbeilleR
     a_part(&etat, move |s| s.agrandir_corbeille(go)).await
 }
 
+/// Aperçu du compactage d'un disque virtuel (`wsl:{GUID}` ou `docker`, jamais un chemin).
+/// N'arrête rien.
+#[tauri::command]
+async fn preparer_compactage(disque: String, etat: State<'_, Etat>) -> Result<CompactageVue, String> {
+    a_part(&etat, move |s| s.preparer_compactage(&disque)).await
+}
+
+/// Compacte le disque de l'aperçu `id` ; chaque étape arrive par l'événement `compactage`.
+#[tauri::command]
+async fn compacter(id: u64, app: AppHandle, etat: State<'_, Etat>) -> Result<RapportCompactage, String> {
+    a_part(&etat, move |s| {
+        s.compacter(id, &|e| {
+            let _ = app.emit("compactage", e);
+        })
+    })
+    .await
+}
+
+#[tauri::command]
+async fn preparer_docker(etat: State<'_, Etat>) -> Result<DockerVue, String> {
+    a_part(&etat, |s| s.preparer_docker()).await
+}
+
+/// Retire ce que Docker n'utilise plus (définitif, jamais les volumes), pour l'aperçu `id`.
+#[tauri::command]
+async fn nettoyer_docker(id: u64, etat: State<'_, Etat>) -> Result<RapportDocker, String> {
+    a_part(&etat, move |s| s.nettoyer_docker(id)).await
+}
+
 fn service() -> Result<Service, String> {
     let interdits = Interdits::du_systeme();
     let catalogue = Catalogue::integre(&interdits).map_err(|e| e.to_string())?;
@@ -251,7 +282,11 @@ pub fn lancer() {
             retirer_dossier,
             regler_delai,
             regler_scan_ouverture,
-            agrandir_corbeille
+            agrandir_corbeille,
+            preparer_compactage,
+            compacter,
+            preparer_docker,
+            nettoyer_docker
         ])
         .run(tauri::generate_context!());
     if let Err(e) = resultat {

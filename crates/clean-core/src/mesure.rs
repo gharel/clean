@@ -286,7 +286,7 @@ fn parcourir_rapide<'a>(dossier: &Path, exclure: &[String], etat: &'a EtatRapide
 pub fn mesurer_emplacement_rapide(emplacement: &crate::catalogue::Emplacement, exclure: &[String]) -> Mesure {
     use crate::catalogue::Methode;
     match emplacement.methode {
-        Methode::Fichiers => {
+        Methode::Fichiers | Methode::Compacter => {
             let mut total = Mesure::vide(false);
             for fichier in &emplacement.fichiers {
                 total.ajouter(&mesurer_rapide(fichier));

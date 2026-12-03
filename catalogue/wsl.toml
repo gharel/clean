@@ -2,7 +2,7 @@
 id = "wsl"
 famille = "dev"
 nom = "WSL : disques virtuels"
-niveau = "information"
-consequence = "Ils grossissent sans jamais rétrécir seuls : supprimer des fichiers dans Linux ne rend rien à Windows."
-methode = "contenu"
-emplacements = ['%LOCALAPPDATA%\wsl', '%LOCALAPPDATA%\Packages\CanonicalGroupLimited.*\LocalState']
+niveau = "a-verifier"
+consequence = "Ils grossissent sans jamais rétrécir seuls : supprimer des fichiers dans Linux ne rend rien à Windows. Compacter rend l’espace libre sans retirer aucune donnée, mais arrête WSL le temps de l’opération."
+methode = "compacter"
+source = "wsl"

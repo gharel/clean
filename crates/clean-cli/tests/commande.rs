@@ -175,6 +175,17 @@ fn cibles_et_commandes_inconnues() {
     assert_eq!(empreinte(&monde.bac.0), avant);
 }
 
+/// Un disque virtuel (spec 008) ne passe jamais par la corbeille, même avec --oui.
+#[test]
+fn un_disque_virtuel_ne_se_vide_pas() {
+    let monde = monde("virtuel");
+    for cible in ["wsl", "docker"] {
+        let (code, sortie) = executer(&monde, &["vider", cible, "--oui"]);
+        assert_eq!(code, REFUS, "{sortie}");
+        assert!(sortie.contains("se compacte"), "{sortie}");
+    }
+}
+
 #[test]
 fn caches_en_json() {
     let monde = monde("json");

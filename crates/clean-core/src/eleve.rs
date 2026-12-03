@@ -40,7 +40,7 @@ pub struct Demande {
     pub canal: String,
 }
 
-fn canal_valide(canal: &str) -> bool {
+pub(crate) fn canal_valide(canal: &str) -> bool {
     canal
         .strip_prefix(PREFIXE_CANAL)
         .is_some_and(|h| h.len() == 32 && h.bytes().all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c)))
@@ -76,7 +76,7 @@ pub fn analyser_arguments(arguments: &[String]) -> Result<Demande, String> {
 
 /// Ouvre le tube du principal en écriture : seul fichier que l'aide ouvre, et ce n'est pas un
 /// fichier du disque.
-fn ouvrir_tube_client(canal: &str) -> io::Result<std::fs::File> {
+pub(crate) fn ouvrir_tube_client(canal: &str) -> io::Result<std::fs::File> {
     std::fs::OpenOptions::new().write(true).open(format!("{TUBES}{canal}"))
 }
 
@@ -111,7 +111,7 @@ fn ecrire_avancee(w: &mut impl Write, p: &Progression) -> io::Result<()> {
     w.flush()
 }
 
-fn ecrire_erreur(w: &mut impl Write, texte: &str) -> io::Result<()> {
+pub(crate) fn ecrire_erreur(w: &mut impl Write, texte: &str) -> io::Result<()> {
     let texte = &texte.as_bytes()[..texte.len().min(4096)];
     w.write_all(&[MSG_ERREUR])?;
     w.write_all(&(texte.len() as u32).to_le_bytes())?;
@@ -123,7 +123,12 @@ fn ecrire_erreur(w: &mut impl Write, texte: &str) -> io::Result<()> {
 pub fn lire_message(r: &mut impl Read) -> io::Result<Message> {
     let mut genre = [0u8; 1];
     r.read_exact(&mut genre)?;
-    match genre[0] {
+    lire_message_apres(genre[0], r)
+}
+
+/// Lit la suite d'un message dont le genre vient d'être lu.
+pub(crate) fn lire_message_apres(genre: u8, r: &mut impl Read) -> io::Result<Message> {
+    match genre {
         MSG_AVANCEE => {
             let mut m = [0u8; 24];
             r.read_exact(&mut m)?;

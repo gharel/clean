@@ -2,6 +2,11 @@
 
 Ce qui change pour vous, version par version. Les versions sont publiées sur la page [Releases](https://github.com/gharel/clean/releases) du dépôt.
 
+## À venir (0.3.0)
+
+- **Compacter WSL et Docker** : les disques virtuels de WSL et de Docker Desktop grossissent sans jamais rétrécir seuls. Clean montre leur taille, l'espace utilisé à l'intérieur quand il peut le lire sans rien démarrer, et les compacte sans retirer aucune donnée, après un aperçu qui dit tout ce qui sera arrêté. Si Docker Desktop tourne, Clean demande de le quitter.
+- **Docker : retirer ce qui ne sert plus** : images sans nom, conteneurs arrêtés et cache de construction, marqués « Définitif ». Les volumes, qui contiennent des données, n'en font jamais partie.
+
 ## 0.2.0 (4 décembre 2026)
 
 - **Tout le disque** : la carte de tout ce qui occupe un disque, dossier par dossier, avec le classement des plus gros. Sans droits administrateur, Clean lit la liste de chaque dossier sans rien ouvrir ni modifier ; un dossier du catalogue y est reconnu et mène à « Ce qui se vide ».

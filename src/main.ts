@@ -6,6 +6,7 @@ import { brancherDisque, chargerVolumes, rendreDisque, scanRapideOuverture } fro
 import { brancherJournal, chargerCorbeille, chargerJournal } from "./journal";
 import { brancherReglages, chargerReglages } from "./reglages";
 import { brancherTheme } from "./theme";
+import { brancherVirtuels } from "./virtuels";
 import { brancherVider, chargerDerniereMesure, mesurer, montrerRegle, rendreAction, rendreVider } from "./vider";
 
 for (const v of $$("[data-version]")) v.textContent = __VERSION__;
@@ -67,6 +68,7 @@ async function apresVidage() {
 async function demarrer() {
   brancherTheme();
   brancherVider(apresAction);
+  brancherVirtuels(apresAction);
   brancherReglages(() => {
     remesurer = true;
   });

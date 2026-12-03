@@ -2,7 +2,7 @@
 id = "docker"
 famille = "dev"
 nom = "Docker Desktop : disque virtuel"
-niveau = "information"
-consequence = "Il grossit sans jamais rétrécir seul. « docker system prune » retire les images inutilisées, sans passer par la corbeille."
-methode = "contenu"
-emplacements = ['%LOCALAPPDATA%\Docker\wsl']
+niveau = "a-verifier"
+consequence = "Il grossit sans jamais rétrécir seul. Compacter rend l’espace libre sans rien retirer (Docker Desktop doit être quitté) ; retirer ce qui ne sert plus (images sans nom, conteneurs arrêtés, cache de construction) est définitif, et les volumes n’en font jamais partie."
+methode = "compacter"
+source = "docker"

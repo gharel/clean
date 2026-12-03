@@ -157,7 +157,8 @@ function rendreFiltres() {
 function grouper(liste: EmplacementMesure[]): EmplacementMesure[][] {
   const groupes = new Map<string, EmplacementMesure[]>();
   for (const e of liste) {
-    const nom = e.libelle && !e.lien && !e.projet_modifie ? `n:${e.libelle}${e.information ? ":i" : ""}` : `c:${e.cle}`;
+    const nom =
+      e.libelle && !e.lien && !e.projet_modifie && !e.virtuel ? `n:${e.libelle}${e.information ? ":i" : ""}` : `c:${e.cle}`;
     groupes.set(nom, [...(groupes.get(nom) ?? []), e]);
   }
   return [...groupes.values()].sort((a, b) => somme(b) - somme(a));
@@ -174,7 +175,10 @@ function emplacementHTML(r: RegleVue, groupe: EmplacementMesure[]): string {
   const peut = r.niveau !== "information" && !e.information;
   const cles = groupe.filter((x) => x.taille > 0).map((x) => cleDe(r.id, x));
   const cochees = cles.filter((c) => etat.coches.has(c)).length;
-  const caseHTML = peut
+  const v = e.virtuel ?? null;
+  const caseHTML = r.compacter
+    ? `<span class="ligne__case ligne__case--info" title="Se compacte, ne passe pas par la corbeille">${I.info}</span>`
+    : peut
     ? `<label class="ligne__case"><input type="checkbox" class="case" data-cles="${echapper(cles.join(" "))}" ${cles.length && cochees === cles.length ? "checked" : ""} ${cochees > 0 && cochees < cles.length ? "data-partiel" : ""} ${cles.length === 0 ? "disabled" : ""} aria-label="Cocher ${echapper(nom)}"></label>`
     : `<span class="ligne__case ligne__case--info" title="Information seulement">${I.info}</span>`;
   const meta = [
@@ -187,7 +191,26 @@ function emplacementHTML(r: RegleVue, groupe: EmplacementMesure[]): string {
     e.dormant ? `<span class="ui-badge ui-badge--warning">Projet dormant, coché d’office</span>` : "",
     e.date ? `<span>Dernière partie le ${date(e.date)}</span>` : "",
     e.information && r.niveau !== "information" ? "<span>Gardé\u00a0: partagé ou en usage</span>" : "",
+    v
+      ? `<span>Utilisé à l’intérieur\u00a0: ${
+          v.utilise !== null
+            ? taille(v.utilise)
+            : v.id === "docker"
+              ? "inconnu tant que Docker Desktop est quitté"
+              : "inconnu tant que la distribution est arrêtée"
+        }</span>`
+      : "",
+    v && v.utilise !== null && e.taille > v.utilise
+      ? `<span class="ui-badge ui-badge--warning">Environ ${taille(e.taille - v.utilise)} récupérables (estimation)</span>`
+      : "",
   ].join("");
+  const virtuel = v
+    ? `<button type="button" class="ui-btn ui-btn--outline ui-btn--sm" data-compacter="${echapper(v.id)}" aria-label="Compacter ${echapper(nom)}">Compacter…</button>${
+        v.id === "docker"
+          ? `<button type="button" class="ui-btn ui-btn--outline ui-btn--sm" data-docker aria-label="Retirer ce que Docker n’utilise plus">Retirer ce qui ne sert plus…</button>`
+          : ""
+      }`
+    : "";
   const lien =
     e.lien && r.lien_texte
       ? `<button type="button" class="ui-btn ui-btn--outline ui-btn--sm" data-lien="${r.id}" data-lien-cle="${echapper(e.cle)}" aria-label="${echapper(r.lien_texte)} : ${echapper(nom)}">${echapper(r.lien_texte)}</button>`
@@ -195,7 +218,7 @@ function emplacementHTML(r: RegleVue, groupe: EmplacementMesure[]): string {
   return `<li class="enfant">
     ${caseHTML}
     <div class="enfant__corps"><span class="enfant__nom">${echapper(nom)}</span>${meta ? `<span class="enfant__meta">${meta}</span>` : ""}</div>
-    <div class="enfant__droite"><span class="chiffre">${taille(somme(groupe))}</span>${lien}</div>
+    <div class="enfant__droite"><span class="chiffre">${taille(somme(groupe))}</span>${lien}${virtuel}</div>
   </li>`;
 }
 
@@ -207,6 +230,8 @@ function ligneHTML(r: RegleVue): string {
   const { n: cochees, sur } = cochesDe(r.id);
   const caseHTML = info
     ? `<span class="ligne__case ligne__case--info" title="Information seulement">${I.info}</span>`
+    : r.compacter
+    ? `<span class="ligne__case ligne__case--info" title="Se compacte, ne passe pas par la corbeille">${I.info}</span>`
     : `<label class="ligne__case"><input type="checkbox" class="case" data-regle="${r.id}" ${cochees > 0 && cochees === sur ? "checked" : ""} ${cochees > 0 && cochees < sur ? "data-partiel" : ""} ${sur === 0 ? "disabled" : ""} aria-label="Cocher ${echapper(r.nom)}"></label>`;
   const emplacements = mesure?.emplacements ?? [];
   const ouvert = etat.ouverts.has(r.id);
@@ -221,6 +246,7 @@ function ligneHTML(r: RegleVue): string {
       : "",
     cochees > 0 && cochees < sur ? `<span>${cochees} sur ${sur} cochés</span>` : "",
     mesure && emplacements.length === 0 ? "<span>Absent de ce PC</span>" : "",
+    r.compacter && emplacements.length ? "<span>Se compacte\u00a0: aucune donnée retirée</span>" : "",
   ].join("");
   const groupes = grouper(emplacements);
   const deplier = groupes.length

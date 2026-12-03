@@ -18,6 +18,7 @@ pub mod mesure;
 pub mod mft;
 pub mod reglages;
 mod sources;
+pub mod virtuels;
 
 #[allow(unsafe_code)]
 mod win;

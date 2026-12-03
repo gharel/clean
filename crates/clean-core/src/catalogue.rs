@@ -53,6 +53,9 @@ pub enum Methode {
     /// Des fichiers précis, tous dans le dossier de l'emplacement (un modèle d'Ollama : son
     /// manifeste et ses couches propres). Jamais écrit dans un fichier TOML.
     Fichiers,
+    /// Un disque virtuel (WSL, Docker) qui se compacte : rien ne part à la corbeille, aucune
+    /// donnée n'est retirée (spec 008). Seulement avec `source = "wsl"` ou `"docker"`.
+    Compacter,
 }
 
 /// Emplacements lus dans les fichiers d'un outil.
@@ -70,6 +73,10 @@ pub enum Source {
     AnciennesVersions,
     /// Chaînes d'outils de rustup autres que celle par défaut.
     Rustup,
+    /// Disques virtuels des distributions WSL (registre de l'utilisateur).
+    Wsl,
+    /// Disque virtuel de Docker Desktop (d'après ses réglages).
+    Docker,
 }
 
 /// Recherche de dossiers nommés sous des racines (`target` à côté d'un `Cargo.toml`…).
@@ -246,7 +253,8 @@ impl Catalogue {
         if !perimetre.exclus.is_empty() {
             liste.retain(|e| !perimetre.touche_un_exclu(&e.chemin));
         }
-        if regle.niveau != Niveau::Information {
+        // Un disque virtuel ne passe jamais par la corbeille : il se compacte en place.
+        if regle.niveau != Niveau::Information && regle.methode != Methode::Compacter {
             liste.retain(|e| match e.methode {
                 Methode::Fichiers => self.interdits.verifier_hors_arbres(&e.chemin).is_ok(),
                 _ => self.interdits.verifier_emplacement(&e.chemin).is_ok(),
@@ -302,6 +310,13 @@ fn valider(regle: &Regle, fichier: &str, interdits: &Interdits, env: Environneme
     }
     if regle.methode == Methode::Fichiers {
         return Err("methode = \"fichiers\" est réservée aux sources".into());
+    }
+    let virtuel = regle.source.is_some_and(|s| matches!(s, Source::Wsl | Source::Docker));
+    if virtuel != (regle.methode == Methode::Compacter) {
+        return Err("methode = \"compacter\" va avec source = \"wsl\" ou \"docker\", et seulement elle".into());
+    }
+    if virtuel && regle.niveau != Niveau::AVerifier {
+        return Err("un disque virtuel se compacte après vérification : niveau = \"a-verifier\"".into());
     }
     let jeu = regle.source.is_some_and(|s| matches!(s, Source::Steam | Source::Epic | Source::Gog | Source::Ubisoft));
     if (jeu || (regle.famille == Famille::Jeux && regle.methode == Methode::Dossier))
@@ -425,6 +440,8 @@ pub struct Emplacement {
     pub date: Option<u64>,
     /// Lien propre à l'emplacement (désinstaller ce jeu avec son lanceur).
     pub lien: Option<String>,
+    /// Disque virtuel (`wsl:{GUID}` ou `docker`), pour la méthode « compacter ».
+    pub virtuel: Option<String>,
 }
 
 impl Emplacement {
@@ -438,6 +455,7 @@ impl Emplacement {
             projet_modifie: None,
             date: None,
             lien: None,
+            virtuel: None,
         }
     }
 

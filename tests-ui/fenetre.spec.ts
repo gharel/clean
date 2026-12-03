@@ -41,7 +41,7 @@ test("premier lancement : l’analyse remplit l’écran", async ({ page }) => {
   await page.goto("/?scenario=premier");
   await expect(page.locator("#note-vider")).toContainText(/analyse en cours|mesuré à l’instant/);
   await finDeMesure(page);
-  await expect(page.locator(".ligne")).toHaveCount(16);
+  await expect(page.locator(".ligne")).toHaveCount(18);
 });
 
 test("parcours complet : cocher, voir ce qui part, corbeille, journal, vidage", async ({ page }) => {
@@ -507,6 +507,121 @@ test.describe("Réglages", () => {
         const axe = await new AxeBuilder({ page }).analyze();
         expect(axe.violations.map((v) => `${v.id} : ${v.nodes.map((n) => n.target).join(" | ")}`)).toEqual([]);
         expect(erreurs).toEqual([]);
+      });
+    }
+  }
+});
+
+test.describe("Disques virtuels (WSL, Docker)", () => {
+  test("WSL : pas de case, estimation dite, aperçu complet, compacté une seule fois", async ({ page }) => {
+    const erreurs = erreursConsole(page);
+    await page.goto("/");
+    await finDeMesure(page);
+    const ligne = page.locator('.ligne[data-id="wsl"]');
+    await expect(ligne.locator(".case")).toHaveCount(0);
+    await expect(ligne.locator(".ligne__meta")).toContainText("aucune donnée retirée");
+    await page.locator('[data-deplier="wsl"]').click();
+    await expect(ligne).toContainText("Utilisé à l’intérieur");
+    await expect(ligne).toContainText("récupérables (estimation)");
+
+    await page.getByRole("button", { name: "Compacter Ubuntu" }).click();
+    const dlg = page.locator("#dlg-virtuel");
+    await expect(dlg.locator("#virtuel-titre")).toHaveText("Compacter Ubuntu ?");
+    await expect(dlg).toContainText("Aucune donnée retirée");
+    await expect(dlg).toContainText("Toutes les distributions WSL");
+    await expect(dlg).toContainText("python3 (Ubuntu)");
+    await expect(dlg).toContainText("Durée probable");
+    await expect(dlg).toContainText("secteur");
+    // Préparer n'a rien lancé d'autre.
+    expect((await appels(page)).some((a) => a.commande === "compacter")).toBe(false);
+
+    await page.getByRole("button", { name: "Arrêter WSL et compacter" }).click();
+    await expect(dlg.locator("#virtuel-titre")).toContainText("rendus à Windows");
+    await expect(dlg).toContainText("Après (mesuré)");
+    await expect(dlg).toContainText("mode creux");
+    for (const a of await appels(page)) {
+      if (["preparer_compactage", "compacter"].includes(a.commande)) {
+        expect(JSON.stringify(a.args)).not.toMatch(/[A-Za-z]:\\/);
+      }
+    }
+    await page.getByRole("button", { name: "Fermer" }).click();
+    await expect(dlg).toBeHidden();
+
+    // Jamais deux fois de suite (la ligne est restée dépliée).
+    await page.getByRole("button", { name: "Compacter Ubuntu" }).click();
+    await expect(dlg).toContainText("déjà été compacté");
+    await expect(page.locator("#virtuel-valider")).toBeDisabled();
+    await page.locator("#dlg-virtuel [data-fermer]").click();
+
+    // Le journal garde une ligne « compacté », à part.
+    await page.getByRole("link", { name: "Journal" }).first().click();
+    await expect(page.locator("#historique")).toContainText("compacté, aucune donnée retirée");
+    await expect(page.locator("#total-libere")).toContainText("rendus à Windows");
+    expect(erreurs).toEqual([]);
+  });
+
+  test("mode creux refusé : compactage classique, dit dans le rapport", async ({ page }) => {
+    await page.goto("/?scenario=creux-refuse");
+    await finDeMesure(page);
+    await page.locator('[data-deplier="wsl"]').click();
+    await page.getByRole("button", { name: "Compacter Ubuntu" }).click();
+    await page.getByRole("button", { name: "Arrêter WSL et compacter" }).click();
+    await expect(page.locator("#dlg-virtuel")).toContainText("compactage classique");
+  });
+
+  test("Docker Desktop ouvert : compactage bloqué ; retrait définitif, jamais les volumes", async ({ page }) => {
+    const erreurs = erreursConsole(page);
+    await page.goto("/?scenario=docker-ouvert");
+    await finDeMesure(page);
+    await page.locator('[data-deplier="docker"]').click();
+    await page.getByRole("button", { name: "Compacter Docker Desktop" }).click();
+    const dlg = page.locator("#dlg-virtuel");
+    await expect(dlg).toContainText("Quit Docker Desktop");
+    await expect(page.locator("#virtuel-valider")).toBeDisabled();
+    await page.locator("#dlg-virtuel [data-fermer]").click();
+
+    await page.getByRole("button", { name: "Retirer ce que Docker n’utilise plus" }).click();
+    await expect(dlg).toContainText("Définitif");
+    await expect(dlg).toContainText("Les volumes, qui contiennent des données, n’en font jamais partie.");
+    await expect(dlg.locator("code")).toHaveText(["docker system prune --force", "docker builder prune --force"]);
+    await expect(dlg).not.toContainText("--volumes");
+    await page.locator("#virtuel-valider").click();
+    await expect(dlg.locator("#virtuel-titre")).toContainText("retirés par Docker");
+    await expect(dlg).toContainText("qu’après un compactage");
+    await expect(dlg.getByRole("button", { name: "Compacter Docker Desktop…" })).toBeVisible();
+    expect(erreurs).toEqual([]);
+  });
+
+  test("Docker arrêté : rien à retirer, le bouton reste désactivé", async ({ page }) => {
+    await page.goto("/");
+    await finDeMesure(page);
+    await page.locator('[data-deplier="docker"]').click();
+    await expect(page.locator('.ligne[data-id="docker"]')).toContainText("inconnu tant que Docker Desktop est quitté");
+    await page.getByRole("button", { name: "Retirer ce que Docker n’utilise plus" }).click();
+    await expect(page.locator("#dlg-virtuel")).toContainText("Docker ne répond pas");
+    await expect(page.locator("#virtuel-valider")).toBeDisabled();
+  });
+
+  for (const largeur of [320, 1440]) {
+    for (const theme of ["light", "dark"] as const) {
+      test(`dialogue de compactage, ${largeur} px, thème ${theme === "light" ? "clair" : "sombre"} : accessible, sans débordement`, async ({ page }) => {
+        await page.setViewportSize({ width: largeur, height: 900 });
+        await page.emulateMedia({ colorScheme: theme });
+        await page.goto("/?scenario=docker-ouvert");
+        await finDeMesure(page);
+        await page.locator('[data-deplier="wsl"]').click();
+        await page.locator('[data-deplier="docker"]').click();
+        const deborde = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
+        expect(deborde).toBe(false);
+        await page.getByRole("button", { name: "Compacter Ubuntu" }).click();
+        await expect(page.locator("#dlg-virtuel")).toContainText("Quit Docker Desktop");
+        const axe = await new AxeBuilder({ page }).analyze();
+        expect(axe.violations.map((v) => `${v.id} : ${v.nodes.map((n) => n.target).join(" | ")}`)).toEqual([]);
+        await page.locator("#dlg-virtuel [data-fermer]").click();
+        await page.getByRole("button", { name: "Retirer ce que Docker n’utilise plus" }).click();
+        await expect(page.locator("#dlg-virtuel")).toContainText("Définitif");
+        const axe2 = await new AxeBuilder({ page }).analyze();
+        expect(axe2.violations.map((v) => `${v.id} : ${v.nodes.map((n) => n.target).join(" | ")}`)).toEqual([]);
       });
     }
   }

@@ -22,6 +22,7 @@ use clean_core::corbeille::{self, Corbeille, EtatCorbeille};
 use clean_core::journal::Journal;
 use clean_core::mesure::mesurer_emplacement_rapide;
 use clean_core::reglages::{self, Reglages};
+use clean_core::virtuels::{self, Outils};
 
 /// Un aperçu sert une fois, et dans les dix minutes.
 pub const VALIDITE_APERCU: Duration = Duration::from_secs(10 * 60);
@@ -45,6 +46,18 @@ pub struct RegleVue {
     pub consequence: String,
     /// Texte du bouton qui ouvre l'outil concerné (lanceur de jeux), s'il y en a un.
     pub lien_texte: Option<String>,
+    /// Disques virtuels (spec 008) : pas de case, un bouton « Compacter… » par disque.
+    pub compacter: bool,
+}
+
+/// Ce qu'on sait d'un disque virtuel au moment de la mesure.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct VirtuelMesure {
+    /// `wsl:{GUID}` ou `docker` : ce que la fenêtre renvoie pour préparer le compactage.
+    pub id: String,
+    /// Espace utilisé à l'intérieur, lu seulement si la distribution (ou Docker) tourne déjà.
+    pub utilise: Option<u64>,
+    pub en_cours: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -72,6 +85,9 @@ pub struct EmplacementMesure {
     /// Un lien ouvre l'outil concerné pour cet emplacement (désinstaller ce jeu avec Steam).
     #[serde(default)]
     pub lien: bool,
+    /// Disque virtuel (spec 008).
+    #[serde(default)]
+    pub virtuel: Option<VirtuelMesure>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -164,8 +180,12 @@ pub struct EntreeJournal {
     pub horodatage: u64,
     pub regle: String,
     pub nom: String,
+    /// « corbeille », « compacte » (spec 008) ou « definitif » (Docker).
+    pub action: String,
     pub deplace: u64,
     pub saute: u64,
+    /// Compactage : place rendue à Windows ; Docker : ce qu'il dit avoir retiré.
+    pub libere: u64,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -216,6 +236,9 @@ pub struct Service {
     pub(crate) reglages: Mutex<Reglages>,
     /// Le sélecteur de dossiers de Windows ; un faux dans les tests.
     pub selecteur: Selecteur,
+    /// WSL et Docker (spec 008) ; des faux dans les tests.
+    pub outils: Box<dyn Outils>,
+    pub(crate) apercus_virtuels: Mutex<HashMap<u64, crate::vue_virtuels::GardeVirtuel>>,
 }
 
 /// Délai par défaut avant qu'un projet soit dit « dormant ».
@@ -263,10 +286,12 @@ impl Service {
             fichier_reglages,
             reglages: Mutex::new(lus),
             selecteur: Box::new(reglages::choisir_dossier),
+            outils: Box::new(virtuels::OutilsReels { exe: std::env::current_exe().unwrap_or_default() }),
+            apercus_virtuels: Mutex::new(HashMap::new()),
         }
     }
 
-    fn prochain_id(&self) -> u64 {
+    pub(crate) fn prochain_id(&self) -> u64 {
         // Mélangé à l'heure pour qu'un identifiant d'une session précédente ne serve pas.
         (maintenant() << 20) ^ self.compteur.fetch_add(1, Ordering::SeqCst)
     }
@@ -288,6 +313,7 @@ impl Service {
                 niveau: r.niveau,
                 consequence: r.consequence.clone(),
                 lien_texte: r.lien_texte.clone(),
+                compacter: r.methode == catalogue::Methode::Compacter,
             })
             .collect()
     }
@@ -312,9 +338,9 @@ impl Service {
             .regles
             .par_iter()
             .map(|regle| {
-                let mut emplacements: Vec<EmplacementMesure> = self
-                    .catalogue
-                    .emplacements_dans(regle, env, &perimetre)
+                let trouves = self.catalogue.emplacements_dans(regle, env, &perimetre);
+                let virtuels = self.etat_virtuels(regle, &trouves);
+                let mut emplacements: Vec<EmplacementMesure> = trouves
                     .into_iter()
                     .map(|e| {
                         let m = mesurer_emplacement_rapide(&e, &regle.exclure);
@@ -330,6 +356,7 @@ impl Service {
                             dormant: e.projet_modifie.is_some_and(|d| d < limite),
                             date: e.date,
                             lien: e.lien.is_some() || regle.lien.is_some(),
+                            virtuel: e.virtuel.as_ref().and_then(|id| virtuels.iter().find(|v| &v.id == id).cloned()),
                         }
                     })
                     .collect();
@@ -380,6 +407,12 @@ impl Service {
             };
             if regle.niveau == Niveau::Information {
                 return Err(format!("{} est en information seulement : Clean n’y touche pas.", regle.nom));
+            }
+            if regle.methode == catalogue::Methode::Compacter {
+                return Err(format!(
+                    "{} ne passe jamais par la corbeille : il se compacte, par son bouton « Compacter… ».",
+                    regle.nom
+                ));
             }
             let tous = self.catalogue.emplacements_dans(regle, &*self.env, &perimetre);
             let choisis: Vec<catalogue::Emplacement> = match cle {
@@ -586,12 +619,20 @@ impl Service {
             .iter()
             .map(|l| {
                 let regle = l["regle"].as_str().unwrap_or_default().to_string();
+                let action = l["action"].as_str().unwrap_or("corbeille").to_string();
+                let libere = match action.as_str() {
+                    "compacte" => l["avant"].as_u64().unwrap_or(0).saturating_sub(l["apres"].as_u64().unwrap_or(0)),
+                    "definitif" => l["recupere"].as_u64().unwrap_or(0),
+                    _ => 0,
+                };
                 EntreeJournal {
                     horodatage: l["horodatage"].as_u64().unwrap_or(0),
                     nom: self.catalogue.regle(&regle).map(|r| r.nom.clone()).unwrap_or_else(|| regle.clone()),
                     regle,
+                    action,
                     deplace: l["rapport"]["total_deplace"].as_u64().unwrap_or(0),
                     saute: l["rapport"]["total_saute"].as_u64().unwrap_or(0),
+                    libere,
                 }
             })
             .collect();

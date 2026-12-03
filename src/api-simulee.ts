@@ -3,10 +3,13 @@
 // normal, premier (aucune mesure enregistrée), programme (un programme bloque),
 // trop-gros (la corbeille est trop petite), refus (le cœur refuse d'agir), lien (le lanceur refuse),
 // selecteur-annule (le sélecteur de dossiers est fermé), dossier-refuse (le dossier choisi est
-// interdit en dossier de projets), rapide-ouverture (le scan rapide se lance à l'ouverture).
+// interdit en dossier de projets), rapide-ouverture (le scan rapide se lance à l'ouverture),
+// docker-ouvert (Docker Desktop tourne : compactage bloqué, retrait possible), creux-refuse (WSL
+// refuse le mode creux : compactage classique).
 import type {
   Api,
   ApercuVue,
+  CompactageVue,
   CorbeilleReglee,
   EmplacementMesure,
   EntreeJournal,
@@ -53,7 +56,8 @@ const r = (
   niveau: RegleVue["niveau"],
   consequence: string,
   lien_texte: string | null = null,
-): RegleVue => ({ id, nom, famille, niveau, consequence, lien_texte });
+  compacter = false,
+): RegleVue => ({ id, nom, famille, niveau, consequence, lien_texte, compacter });
 
 const REGLES: RegleVue[] = [
   r("caches-applis", "Caches des applis (Electron et Chromium)", "nav", "se-recree", "Chaque appli recrée ses caches à sa prochaine ouverture, un peu plus lente. Ses conversations, réglages et sessions ne sont jamais touchés."),
@@ -72,7 +76,12 @@ const REGLES: RegleVue[] = [
   r("steam", "Jeux Steam", "jeux", "information", "Un jeu se désinstalle avec Steam, qui libère aussi ses fichiers ailleurs. Ses sauvegardes dans le nuage restent.", "Désinstaller avec Steam"),
   r("temp", "Fichiers temporaires", "systeme", "se-recree", "Les fichiers en cours d’utilisation sont laissés en place ; le reste n’est plus utile."),
   r("uv", "Cache uv", "dev", "se-recree", "Le prochain uv sync retéléchargera les paquets."),
+  r("wsl", "WSL : disques virtuels", "dev", "a-verifier", "Ils grossissent sans jamais rétrécir seuls : supprimer des fichiers dans Linux ne rend rien à Windows. Compacter rend l’espace libre sans retirer aucune donnée, mais arrête WSL le temps de l’opération.", null, true),
+  r("docker", "Docker Desktop : disque virtuel", "dev", "a-verifier", "Il grossit sans jamais rétrécir seul. Compacter rend l’espace libre sans rien retirer (Docker Desktop doit être quitté) ; retirer ce qui ne sert plus (images sans nom, conteneurs arrêtés, cache de construction) est définitif, et les volumes n’en font jamais partie.", null, true),
 ];
+
+const DOCKER_OUVERT = scenario === "docker-ouvert";
+const ID_WSL = "wsl:{0a1b2c3d-4e5f-6071-8293-a4b5c6d7e8f9}";
 
 /** Un emplacement du faux PC : `jours` depuis la dernière modification. */
 interface Faux {
@@ -85,6 +94,7 @@ interface Faux {
   projet?: number;
   partie?: number;
   lien?: boolean;
+  virtuel?: { id: string; utilise: number | null; en_cours: boolean };
 }
 
 const U = String.raw`C:\Users\Utilisateur`;
@@ -127,7 +137,29 @@ let donnees: Record<string, Faux[]> = {
     { chemin: String.raw`D:\SteamLibrary\steamapps\common\Jeu de stratégie`, libelle: "Jeu de stratégie", taille: 12.5 * GO, fichiers: 3_880, jours: 20, partie: 20, lien: true },
   ],
   "google-drive": un(String.raw`${L}\Google\DriveFS`, 91.3 * GO, 12_400, 0),
+  wsl: [
+    {
+      chemin: String.raw`${L}\Packages\CanonicalGroupLimited.Ubuntu_79rhkp1fndgsc\LocalState\ext4.vhdx`,
+      libelle: "Ubuntu",
+      taille: 11.2 * GO,
+      fichiers: 1,
+      jours: 1,
+      virtuel: { id: ID_WSL, utilise: 4.1 * GO, en_cours: true },
+    },
+  ],
+  docker: [
+    {
+      chemin: String.raw`${L}\Docker\wsl\disk\docker_data.vhdx`,
+      libelle: "Docker Desktop",
+      taille: 10.8 * GO,
+      fichiers: 1,
+      jours: 2,
+      virtuel: { id: "docker", utilise: DOCKER_OUVERT ? 6.2 * GO : null, en_cours: DOCKER_OUVERT },
+    },
+  ],
 };
+/** Disques compactés depuis leur dernière écriture : « jamais deux fois de suite ». */
+const compactes = new Set<string>();
 
 /** Même rôle que la clé du cœur : opaque, stable, jamais un chemin. */
 function cle(chemin: string): string {
@@ -149,6 +181,7 @@ function emplacement(f: Faux): EmplacementMesure {
     dormant: f.projet !== undefined && f.projet > reglages.dormant_jours,
     date: f.partie !== undefined ? il_y_a(f.partie) : null,
     lien: !!f.lien,
+    virtuel: f.virtuel ? { ...f.virtuel, utilise: f.virtuel.utilise === null ? null : Math.floor(f.virtuel.utilise) } : null,
   };
 }
 
@@ -207,6 +240,7 @@ const journal: EntreeJournal[] = [];
 const apercus = new Map<number, [string, string[]][]>();
 let prochain = 1;
 const jetons = new Set<number>();
+const apercusVirtuels = new Map<number, string>();
 
 /** « regle » ou « regle/cle » → la règle et les clés choisies, comme le cœur (service.rs : choisir). */
 function choisir(choix: string[]): [RegleVue, EmplacementMesure[]][] {
@@ -216,6 +250,7 @@ function choisir(choix: string[]): [RegleVue, EmplacementMesure[]][] {
     const regle = REGLES.find((x) => x.id === id);
     if (!regle) throw `Règle inconnue : ${id}.`;
     if (regle.niveau === "information") throw `${regle.nom} est en information seulement : Clean n’y touche pas.`;
+    if (regle.compacter) throw `${regle.nom} ne passe jamais par la corbeille : il se compacte, par son bouton « Compacter… ».`;
     const tous = ligne(id).emplacements;
     let choisis = tous.filter((e) => !e.information);
     if (c !== undefined) {
@@ -326,7 +361,7 @@ export const api: Api = {
         rapport.saute += saute;
         rapport.sautes.push({ chemin: String.raw`${L}\Temp\verrou.tmp`, taille: saute, raison: "fichier en cours d’utilisation" });
       }
-      journal.push({ horodatage: maintenant(), regle: regleId, nom: regle.nom, deplace, saute });
+      journal.push({ horodatage: maintenant(), regle: regleId, nom: regle.nom, action: "corbeille", deplace, saute, libere: 0 });
       corbeille.occupee += deplace;
     }
     surAvancement({ fait: choix.length, total: choix.length, nom: "" });
@@ -416,5 +451,108 @@ export const api: Api = {
     corbeille.max = go * GO;
     corbeille.max_par_defaut = false;
     return corbeilleReglee();
+  },
+  async preparerCompactage(disque) {
+    noter("preparer_compactage", { disque });
+    await attendre(120);
+    const regleId = disque === "docker" ? "docker" : "wsl";
+    const f = (donnees[regleId] ?? []).find((x) => x.virtuel?.id === disque);
+    if (!f || !f.virtuel) throw "Disque virtuel inconnu.";
+    const blocages: string[] = [];
+    if (DOCKER_OUVERT) {
+      blocages.push("Docker Desktop tourne : quittez-le (clic droit sur son icône près de l’horloge, « Quit Docker Desktop »), puis revoyez l’aperçu. Clean ne le ferme jamais lui-même.");
+    }
+    if (compactes.has(disque)) {
+      blocages.push(`${f.libelle} a déjà été compacté et rien n’y a été écrit depuis : un nouveau compactage ne rendrait rien.`);
+    }
+    const creux = disque !== "docker";
+    const vue: CompactageVue = {
+      id: prochain++,
+      disque: f.libelle ?? disque,
+      chemin: f.chemin,
+      taille: Math.floor(f.taille),
+      utilise: f.virtuel.utilise === null ? null : Math.floor(f.virtuel.utilise),
+      methode: creux ? "creux" : "classique",
+      arrets: [
+        "Toutes les distributions WSL (wsl --shutdown), pas seulement celle-ci. En ce moment : Ubuntu.",
+        ...(disque === "docker" && !DOCKER_OUVERT ? ["Docker Desktop est quitté : rien d’autre à arrêter."] : []),
+      ],
+      programmes: ["python3 (Ubuntu)", "node (Ubuntu)"],
+      duree: creux
+        ? "Une à quelques minutes : WSL rend l’espace libre sans recopier le disque."
+        : "Environ 2 min pour 10,8 Go : ne mettez pas le PC en veille.",
+      blocages,
+      avertissements: [
+        "Aucune donnée n’est retirée : seul l’espace libre du disque est rendu à Windows.",
+        "Sur un PC portable, branchez-le sur secteur avant de commencer.",
+        creux
+          ? "Clean active le mode creux de la distribution (il reste actif ensuite), puis lance fstrim dedans, ce qui la démarre un instant. Si WSL refuse le mode creux, Clean passe au compactage classique : Windows demandera alors l’autorisation."
+          : "Windows demandera l’autorisation : seule une petite aide de Clean compacte le disque, puis s’arrête.",
+      ],
+    };
+    apercusVirtuels.set(vue.id, disque);
+    return vue;
+  },
+  async compacter(id, surEtape) {
+    noter("compacter", { id });
+    const disque = apercusVirtuels.get(id);
+    apercusVirtuels.delete(id);
+    if (!disque) throw "Cet aperçu n’existe pas ou a déjà servi. Revoyez-le.";
+    if (DOCKER_OUVERT) throw "Rien n’a été arrêté : Docker Desktop tourne. Quittez-le, puis revoyez l’aperçu.";
+    const regleId = disque === "docker" ? "docker" : "wsl";
+    const f = (donnees[regleId] ?? []).find((x) => x.virtuel?.id === disque) as Faux;
+    const notes: string[] = [];
+    let methode = "classique";
+    for (const etape of ["Arrêt de WSL", ...(disque === "docker" ? [] : ["Mode creux", "Espace libre rendu au disque (fstrim)"])]) {
+      surEtape(etape);
+      await attendre(150);
+    }
+    if (disque !== "docker" && scenario !== "creux-refuse") methode = "creux";
+    else {
+      if (disque !== "docker") notes.push("WSL a refusé le mode creux (Sparse VHD support is currently disabled) : compactage classique.");
+      surEtape("Compactage (autorisation de Windows)");
+      await attendre(200);
+    }
+    const avant = Math.floor(f.taille);
+    const apres = Math.floor((f.virtuel?.utilise ?? f.taille * 0.6) + 0.4 * GO);
+    donnees = {
+      ...donnees,
+      [regleId]: (donnees[regleId] ?? []).map((x) => (x === f ? { ...x, taille: apres, jours: 0 } : x)),
+    };
+    compactes.add(disque);
+    journal.push({ horodatage: maintenant(), regle: regleId, nom: REGLES.find((x) => x.id === regleId)?.nom ?? regleId, action: "compacte", deplace: 0, saute: 0, libere: avant - apres });
+    return { disque: f.libelle ?? disque, avant, apres, methode, notes };
+  },
+  async preparerDocker() {
+    noter("preparer_docker");
+    await attendre(120);
+    const lignes = DOCKER_OUVERT
+      ? [
+          { genre: "Images", taille: 5.2e9, recuperable: 2.1e9 },
+          { genre: "Containers", taille: 1.2e7, recuperable: 1.2e7 },
+          { genre: "Build Cache", taille: 9e8, recuperable: 9e8 },
+        ]
+      : [];
+    const id = prochain++;
+    apercusVirtuels.set(id, "docker-prune");
+    return {
+      id,
+      lignes,
+      recuperable: lignes.reduce((s, l) => s + l.recuperable, 0),
+      commandes: ["docker system prune --force", "docker builder prune --force"],
+      blocages: DOCKER_OUVERT ? [] : ["Docker ne répond pas : lancez Docker Desktop pour voir et retirer ce qui ne sert plus."],
+    };
+  },
+  async nettoyerDocker(id) {
+    noter("nettoyer_docker", { id });
+    if (apercusVirtuels.get(id) !== "docker-prune") throw "Cet aperçu n’existe pas ou a déjà servi. Revoyez-le.";
+    apercusVirtuels.delete(id);
+    if (!DOCKER_OUVERT) throw "Docker ne répond plus : rien n’a été retiré.";
+    await attendre(200);
+    journal.push({ horodatage: maintenant(), regle: "docker", nom: "Docker Desktop : disque virtuel", action: "definitif", deplace: 0, saute: 0, libere: 2.5e9 });
+    return {
+      recupere: 2.5e9,
+      note: "Cette place reste dans le disque virtuel de Docker : elle ne revient à Windows qu’après un compactage. Quittez Docker Desktop, puis « Compacter… ».",
+    };
   },
 };

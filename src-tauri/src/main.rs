@@ -11,5 +11,10 @@ fn main() {
     if arguments.first().map(String::as_str) == Some(clean_core::eleve::ARG_MFT) {
         std::process::exit(clean_core::eleve::servir(&arguments));
     }
+    // Aide élevée du compactage (spec 008) : `clean-app.exe --compacter <wsl:{GUID}|docker>
+    // --canal …` ; elle relit le chemin du disque elle-même, le compacte, répond, et s'arrête.
+    if arguments.first().map(String::as_str) == Some(clean_core::virtuels::ARG_COMPACTER) {
+        std::process::exit(clean_core::virtuels::servir_compactage(&arguments));
+    }
     clean_app::lancer();
 }

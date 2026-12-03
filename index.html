@@ -237,6 +237,19 @@
   </div>
 </dialog>
 
+<dialog class="dialogue" id="dlg-virtuel" aria-labelledby="virtuel-titre">
+  <div class="dialogue__corps">
+    <h2 id="virtuel-titre">Préparation de l’aperçu…</h2>
+    <div id="virtuel-corps" style="display:grid;gap:16px"></div>
+    <div id="virtuel-alertes" style="display:grid;gap:12px"></div>
+    <div id="virtuel-progression" hidden><div class="progression progression--indeterminee"><i></i></div><p class="ui-note" role="status"></p></div>
+  </div>
+  <div class="dialogue__pied">
+    <button type="button" class="ui-btn ui-btn--outline" data-fermer>Annuler</button>
+    <button type="button" class="ui-btn" id="virtuel-valider" disabled>Compacter</button>
+  </div>
+</dialog>
+
 <dialog class="dialogue" id="dlg-vider" aria-labelledby="vider-titre">
   <div class="dialogue__corps">
     <h2 id="vider-titre">Vider la corbeille&nbsp;?</h2>

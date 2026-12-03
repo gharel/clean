@@ -41,16 +41,26 @@ function heure(secondes: number) {
   return `${date(secondes)}, ${String(d.getHours()).padStart(2, "0")} h ${String(d.getMinutes()).padStart(2, "0")}`;
 }
 
+function resultat(e: EntreeJournal): string {
+  if (e.action === "compacte") return `${taille(e.libere)}<br><small class="ui-note">compacté, aucune donnée retirée</small>`;
+  if (e.action === "definitif") return `${taille(e.libere)}<br><small class="ui-note">retiré par Docker, définitif</small>`;
+  return taille(e.deplace);
+}
+
 export function rendreJournal() {
-  const total = entrees.reduce((s, e) => s + e.deplace, 0);
-  $("#total-libere").textContent = entrees.length
-    ? `${taille(total)} mis à la corbeille par Clean en ${entrees.length} fois.`
-    : "Rien n’a encore été mis à la corbeille.";
+  const corbeille = entrees.filter((e) => (e.action ?? "corbeille") === "corbeille");
+  const total = corbeille.reduce((s, e) => s + e.deplace, 0);
+  const compacte = entrees.filter((e) => e.action === "compacte").reduce((s, e) => s + e.libere, 0);
+  $("#total-libere").textContent =
+    (corbeille.length
+      ? `${taille(total)} mis à la corbeille par Clean en ${corbeille.length} fois.`
+      : "Rien n’a encore été mis à la corbeille.") +
+    (compacte ? ` ${taille(compacte)} rendus à Windows en compactant des disques virtuels.` : "");
   $("#historique").innerHTML = entrees.length
-    ? `<div class="defile-tableau"><table class="tableau"><thead><tr><th scope="col">Quand</th><th scope="col">Emplacement</th><th scope="col">À la corbeille</th></tr></thead><tbody>${entrees
+    ? `<div class="defile-tableau"><table class="tableau"><thead><tr><th scope="col">Quand</th><th scope="col">Emplacement</th><th scope="col">À la corbeille ou rendu</th></tr></thead><tbody>${entrees
         .map(
           (e) =>
-            `<tr><td>${heure(e.horodatage)}</td><td>${echapper(e.nom)}${e.saute ? `<br><small class="ui-note">${taille(e.saute)} laissés\u00a0: fichiers en cours d’utilisation</small>` : ""}</td><td class="chiffre">${taille(e.deplace)}</td></tr>`,
+            `<tr><td>${heure(e.horodatage)}</td><td>${echapper(e.nom)}${e.saute ? `<br><small class="ui-note">${taille(e.saute)} laissés\u00a0: fichiers en cours d’utilisation</small>` : ""}</td><td class="chiffre">${resultat(e)}</td></tr>`,
         )
         .join("")}</tbody></table></div>`
     : `<div class="vide">${I.info}<span>Aucun nettoyage pour l’instant. Cochez des emplacements dans «\u00a0Ce qui se vide\u00a0».</span></div>`;

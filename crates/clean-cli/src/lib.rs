@@ -178,6 +178,14 @@ fn vider(ctx: &Contexte<'_>, cible: &str, oui: bool, sortie: &mut dyn Write) -> 
         writeln!(sortie, "{} est en information seulement : Clean n’y touche pas.", regle.nom)?;
         return Ok(REFUS);
     }
+    if regle.methode == Methode::Compacter {
+        writeln!(
+            sortie,
+            "{} ne passe jamais par la corbeille : il se compacte depuis la fenêtre de Clean (« Compacter… »), sans retirer aucune donnée.",
+            regle.nom
+        )?;
+        return Ok(REFUS);
+    }
     let Some(apercus) = preparer_tout(ctx, regle, cle, sortie)? else {
         writeln!(
             sortie,
@@ -282,6 +290,7 @@ fn afficher_apercu(apercu: &Apercu, ctx: &Contexte<'_>, sortie: &mut dyn Write) 
         Methode::Contenu => "contenu de",
         Methode::Dossier => "dossier",
         Methode::Fichiers => "fichiers de",
+        Methode::Compacter => "disque virtuel",
     };
     writeln!(sortie, "\nAperçu, {quoi} {}", affichable(&apercu.emplacement))?;
     for element in &apercu.elements {

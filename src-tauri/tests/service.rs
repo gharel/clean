@@ -353,7 +353,10 @@ fn aucune_commande_ne_prend_de_chemin() {
                 || parametre == "fenetre: WebviewWindow"
                 || parametre == "jours: u32"
                 || parametre == "actif: bool"
-                || parametre == "go: u32";
+                || parametre == "go: u32"
+                // Disques virtuels (spec 008) : `wsl:{GUID}` ou `docker`, vérifié par
+                // clean_core::virtuels::id_valide puis retrouvé dans le catalogue.
+                || parametre == "disque: String";
             assert!(permis, "paramètre non prévu dans une commande : {parametre}");
         }
     }
