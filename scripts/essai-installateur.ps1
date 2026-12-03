@@ -56,6 +56,14 @@ Start-Sleep -Seconds 3
 Get-Process -Name 'msedgewebview2' -ErrorAction SilentlyContinue | Stop-Process -Force
 Start-Sleep -Seconds 2
 
+Write-Host "2 bis. Rappel (spec 009) : vérification sous le seuil, puis tâche planifiée de l'utilisateur"
+$tache = 'Clean - rappel disque plein'
+$verif = Start-Process -FilePath $appli.FullName -ArgumentList '--verifier', '--seuil', '100' -PassThru -Wait
+if ($verif.ExitCode -ne 0) { throw "La vérification du rappel a rendu $($verif.ExitCode)." }
+& schtasks.exe /Create /F /SC DAILY /ST 12:00 /TN $tache /TR "`"$($appli.FullName)`" --verifier" | Out-Null
+& schtasks.exe /Query /TN $tache | Out-Null
+if ($LASTEXITCODE -ne 0) { throw "Tâche du rappel non créée." }
+
 Write-Host "3. Désinstallation : les données de Clean restent"
 Set-Content -Path (Join-Path $dossier 'journal.jsonl') -Value '{"essai":true}'
 Desinstaller @()
@@ -63,6 +71,9 @@ if (Test-Path $appli.FullName) { throw "L'application est restée après la dés
 if (-not (Test-Path (Join-Path $dossier 'journal.jsonl'))) { throw "Le journal a disparu alors que la case n'était pas cochée." }
 if (Test-Path $raccourci) { throw "Le raccourci est resté." }
 if (Test-Path $webview) { throw "Le cache WebView2 est resté : $webview" }
+& schtasks.exe /Query /TN $tache 2>$null | Out-Null
+if ($LASTEXITCODE -eq 0) { throw "La tâche du rappel est restée après la désinstallation." }
+$global:LASTEXITCODE = 0
 
 Write-Host "4. Désinstallation avec « supprimer les données » : rien ne reste"
 Installer

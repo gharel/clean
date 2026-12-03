@@ -6,6 +6,7 @@ import type {
   Api,
   AvanceeDisque,
   Avancement,
+  DoublonsVue,
   LigneMesure,
   MesureSauvee,
   RapportCompactage,
@@ -56,4 +57,10 @@ export const api: Api = {
     avecEvenement<RapportCompactage, string>("compactage", surEtape, () => invoke("compacter", { id })),
   preparerDocker: () => invoke("preparer_docker"),
   nettoyerDocker: (id) => invoke("nettoyer_docker", { id }),
+  chercherDoublons: (generation, surAvancee) =>
+    avecEvenement<DoublonsVue, AvanceeDisque>("doublons-avancee", surAvancee, () => invoke("chercher_doublons", { generation })),
+  annulerDoublons: () => invoke("annuler_doublons"),
+  preparerDoublons: (copies) => invoke("preparer_doublons", { copies }),
+  grosFichiers: (generation, nombre) => invoke("gros_fichiers", { generation, nombre }),
+  reglerRappel: (actif) => invoke("regler_rappel", { actif }),
 };

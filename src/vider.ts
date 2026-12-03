@@ -342,6 +342,18 @@ let apercu: ApercuVue | null = null;
 let enAction = false;
 let rafraichir: () => Promise<void> = async () => {};
 
+/** D’où vient l’aperçu : le catalogue coché, ou les copies cochées des doublons (spec 009). */
+export interface Source {
+  preparer: () => Promise<ApercuVue>;
+  /** Après une mise à la corbeille réussie. */
+  apres: () => void;
+}
+const sourceCatalogue: Source = {
+  preparer: () => api.preparer(choixPourLeCoeur()),
+  apres: () => etat.coches.clear(),
+};
+let source = sourceCatalogue;
+
 function nomCourt(chemin: string) {
   const morceaux = chemin.split("\\");
   return morceaux[morceaux.length - 1] || chemin;
@@ -397,8 +409,9 @@ function rendreApercu(a: ApercuVue) {
   valider.dataset.mode = "agir";
 }
 
-export async function ouvrirApercu() {
+export async function ouvrirApercu(s: Source = source) {
   const dialogue = $<HTMLDialogElement>("#dlg-apercu");
+  source = s;
   apercu = null;
   $("#apercu-titre").textContent = "Préparation de l’aperçu…";
   $("#apercu-groupes").innerHTML = `<p class="ui-note">Clean mesure exactement ce qui partirait. Rien ne bouge.</p>`;
@@ -412,7 +425,7 @@ export async function ouvrirApercu() {
   annuler.hidden = false;
   if (!dialogue.open) dialogue.showModal();
   try {
-    apercu = await api.preparer(choixPourLeCoeur());
+    apercu = await s.preparer();
     if (dialogue.open) rendreApercu(apercu);
   } catch (e) {
     $("#apercu-titre").textContent = "Aperçu impossible";
@@ -479,7 +492,7 @@ async function agir() {
     $("#apercu-groupes").innerHTML = morceaux.join("");
     $("#apercu-alertes").innerHTML = "";
     zone.hidden = true;
-    etat.coches.clear();
+    source.apres();
     valider.textContent = "Fermer";
     valider.dataset.mode = "fermer";
     valider.disabled = false;
@@ -555,7 +568,7 @@ export function brancherVider(apresAction: () => Promise<void>) {
       rendreFamilles();
       rendreAction();
     } else if (b.dataset.action === "apercu") {
-      void ouvrirApercu();
+      void ouvrirApercu(sourceCatalogue);
     } else if (b.dataset.action === "relancer") {
       void mesurer();
     } else if (b.dataset.lien) {

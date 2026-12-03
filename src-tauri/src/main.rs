@@ -16,5 +16,10 @@ fn main() {
     if arguments.first().map(String::as_str) == Some(clean_core::virtuels::ARG_COMPACTER) {
         std::process::exit(clean_core::virtuels::servir_compactage(&arguments));
     }
+    // Rappel du disque plein (spec 009) : `clean-app.exe --verifier`, lancé par la tâche planifiée de
+    // l'utilisateur ; rien sous le seuil, sinon une notification. Puis le processus s'arrête.
+    if arguments.first().map(String::as_str) == Some(clean_core::rappel::ARG_VERIFIER) {
+        std::process::exit(clean_app::vue_rappel::verifier(&arguments));
+    }
     clean_app::lancer();
 }

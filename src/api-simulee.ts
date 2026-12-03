@@ -5,7 +5,8 @@
 // selecteur-annule (le sélecteur de dossiers est fermé), dossier-refuse (le dossier choisi est
 // interdit en dossier de projets), rapide-ouverture (le scan rapide se lance à l'ouverture),
 // docker-ouvert (Docker Desktop tourne : compactage bloqué, retrait possible), creux-refuse (WSL
-// refuse le mode creux : compactage classique).
+// refuse le mode creux : compactage classique), rappel-refuse (la tâche du rappel est refusée),
+// doublons-vide (aucun doublon).
 import type {
   Api,
   ApercuVue,
@@ -20,7 +21,7 @@ import type {
   RegleVue,
   ReglagesVue,
 } from "./types";
-import { disqueSimule } from "./api-simulee-disque";
+import { disqueSimule, doublonsSimules } from "./api-simulee-disque";
 
 const GO = 1024 ** 3;
 const MO = 1024 ** 2;
@@ -35,6 +36,7 @@ const reglages: ReglagesVue = {
   dormant_jours: 90,
   delais: [30, 90, 182, 365],
   scan_rapide_ouverture: scenario === "rapide-ouverture",
+  rappel: false,
   corbeille: null,
   version: "0.2.0",
 };
@@ -340,6 +342,21 @@ export const api: Api = {
     if (scenario === "refus") throw "Rien n’a été déplacé : fermez d’abord node.exe.";
     const rapport: RapportVue = { deplace: 0, deplaces: 0, saute: 0, sautes: [], definitifs: [], erreurs: [] };
     for (const [i, [regleId, cles]] of choix.entries()) {
+      if (regleId === "doublons") {
+        surAvancement({ fait: i, total: choix.length, nom: "Doublons" });
+        await attendre(120);
+        let deplace = 0;
+        for (const c of cles) {
+          const { copie } = doublonsSimules.copie(c);
+          doublonsSimules.retirer(copie);
+          deplace += copie.taille;
+        }
+        rapport.deplace += deplace;
+        rapport.deplaces += cles.length;
+        corbeille.occupee += deplace;
+        journal.push({ horodatage: maintenant(), regle: "doublons", nom: "Doublons", action: "corbeille", deplace, saute: 0, libere: 0 });
+        continue;
+      }
       const regle = REGLES.find((x) => x.id === regleId) as RegleVue;
       surAvancement({ fait: i, total: choix.length, nom: regle.nom });
       await attendre(120);
@@ -522,6 +539,60 @@ export const api: Api = {
     compactes.add(disque);
     journal.push({ horodatage: maintenant(), regle: regleId, nom: REGLES.find((x) => x.id === regleId)?.nom ?? regleId, action: "compacte", deplace: 0, saute: 0, libere: avant - apres });
     return { disque: f.libelle ?? disque, avant, apres, methode, notes };
+  },
+  async chercherDoublons(generation, surAvancee) {
+    noter("chercher_doublons", { generation });
+    return doublonsSimules.chercher(generation, surAvancee);
+  },
+  async annulerDoublons() {
+    noter("annuler_doublons");
+    return doublonsSimules.annuler();
+  },
+  async preparerDoublons(copies) {
+    noter("preparer_doublons", { copies });
+    await attendre(120);
+    if (!copies.length) throw "Aucune copie cochée.";
+    const choisies = copies.map((c) => doublonsSimules.copie(c));
+    for (const { groupe, copie } of choisies) {
+      if (copie.protegee) throw `${copie.nom} : ${copie.protegee}`;
+      if (groupe.copies.every((x) => copies.includes(x.cle))) throw `Gardez au moins une copie de ${copie.nom} : la dernière copie ne part jamais.`;
+    }
+    const groupes = choisies.map(({ copie }) => ({
+      regle: "doublons",
+      nom: `Doublons : ${copie.nom}`,
+      emplacement: copie.dossier,
+      elements: [{ chemin: `${copie.dossier}\\${copie.nom}`, taille: copie.taille, fichiers: 1, dossier: false }],
+      laisses: [],
+      taille: copie.taille,
+      refus: null,
+    }));
+    const taille = groupes.reduce((s, g) => s + g.taille, 0);
+    const blocages: string[] = [];
+    if (taille > corbeille.max) blocages.push(`Tout ne tient pas dans la corbeille : ${Math.round(corbeille.max / GO)} Go au plus. Agrandissez-la ou cochez moins à la fois.`);
+    const id = prochain++;
+    apercus.set(id, [["doublons", copies]]);
+    return {
+      id,
+      groupes,
+      taille,
+      fichiers: groupes.length,
+      elements: groupes.length,
+      programmes: [],
+      corbeille: { ...corbeille },
+      agrandir: taille > corbeille.max ? tailleSuffisante(taille) : null,
+      blocages,
+      avertissements: taille + corbeille.occupee > corbeille.max && !blocages.length ? ["Pour faire de la place, Windows retirera de la corbeille ses éléments les plus anciens."] : [],
+    };
+  },
+  async grosFichiers(generation, nombre) {
+    noter("gros_fichiers", { generation, nombre });
+    return doublonsSimules.gros(generation, nombre);
+  },
+  async reglerRappel(actif) {
+    noter("regler_rappel", { actif });
+    await attendre(100);
+    if (scenario === "rappel-refuse") throw "Le rappel n’a pas pu être programmé : le Planificateur de tâches est désactivé.";
+    reglages.rappel = actif;
   },
   async preparerDocker() {
     noter("preparer_docker");

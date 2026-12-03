@@ -626,3 +626,184 @@ test.describe("Disques virtuels (WSL, Docker)", () => {
     }
   }
 });
+
+test.describe("Plus gros fichiers et doublons (spec 009)", () => {
+  async function analyser(page: Page, scenario = "") {
+    await page.goto(`/${scenario ? `?scenario=${scenario}` : ""}#disque`);
+    await page.locator('[data-action="scanner"]').click();
+    await expect(page.locator("#vue-disque")).toBeVisible({ timeout: 15_000 });
+  }
+  async function chercher(page: Page) {
+    await page.getByRole("button", { name: "Chercher les doublons" }).click();
+    await expect(page.locator("#doublons-resultat .doublon").first()).toBeVisible({ timeout: 10_000 });
+  }
+  const groupe = (page: Page, nom: string) => page.locator(".doublon", { hasText: nom });
+
+  test("les plus gros fichiers suivent l’analyse, renvoient au catalogue et à l’Explorateur", async ({ page }) => {
+    const erreurs = erreursConsole(page);
+    await analyser(page);
+    await expect(page.locator("#titre-gros")).toHaveText(/^Les \d+ plus gros fichiers$/);
+    // Le cache de Google Drive (synchronisation) d'abord, puis le modèle : du plus gros au plus petit.
+    await expect(page.locator("#gros-espace .rang").first()).toContainText("Synchronisation");
+    const modele = page.locator("#gros-espace .rang", { hasText: "modele.gguf" });
+    await expect(modele).toContainText("IA");
+    await modele.locator("[data-explorer]").click();
+    await page.getByRole("button", { name: "Voir modele.gguf dans Ce qui se vide" }).click();
+    await expect(page.locator("#ecran-vider")).toBeVisible();
+    await expect(page.locator('.ligne[data-id="huggingface"] [data-deplier]')).toHaveAttribute("aria-expanded", "true");
+    const liste = await appels(page);
+    expect(Object.keys(liste.find((a) => a.commande === "gros_fichiers")?.args as object)).toEqual(["generation", "nombre"]);
+    expect(liste.find((a) => a.commande === "gros_fichiers")?.args).toMatchObject({ nombre: 100 });
+    expect(erreurs).toEqual([]);
+  });
+
+  test("doublons : copies protégées sans case, ce qui se retélécharge coché, la dernière copie gardée", async ({ page }) => {
+    const erreurs = erreursConsole(page);
+    await analyser(page);
+    await chercher(page);
+    await expect(page.locator("#doublons-resultat .doublon")).toHaveCount(3);
+    await expect(page.locator("#doublons-resultat")).toContainText("récupérables en gardant une copie de chaque fichier, 3 groupes");
+    // Le plus rentable d'abord.
+    await expect(page.locator(".doublon__nom")).toHaveText(["modele.gguf", "export-final.mp4", "data.pak"]);
+    // Synchronisé et jeu : montrés, jamais cochables, avec leur raison.
+    const protegees = page.locator(".copie--protegee");
+    await expect(protegees).toHaveCount(2);
+    await expect(protegees.locator("input")).toHaveCount(0);
+    await expect(groupe(page, "modele.gguf")).toContainText("Dossier synchronisé");
+    await expect(groupe(page, "data.pak")).toContainText("Fichier d’un jeu");
+    // La copie du cache Hugging Face est proposée d'office, pas celle des Documents.
+    const modele = groupe(page, "modele.gguf");
+    await expect(modele.locator("[data-copie]:checked")).toHaveCount(1);
+    await expect(modele.locator(".copie", { hasText: ".cache" })).toContainText("Se retélécharge");
+    await expect(modele.locator(".copie", { hasText: ".cache" }).locator("input")).toBeChecked();
+    await expect(modele.locator(".copie", { hasText: "projet-b" }).locator("input")).not.toBeChecked();
+    // Cocher une copie de la vidéo : l'autre devient la dernière, gardée.
+    const video = groupe(page, "export-final.mp4");
+    await video.locator(".copie", { hasText: "Vidéos" }).locator("input").check();
+    const derniere = video.locator(".copie", { hasText: "Downloads" });
+    await expect(derniere.locator("input")).toBeDisabled();
+    await expect(derniere).toContainText("la dernière copie ne part jamais");
+    await expect(page.locator("#doublons-action-texte")).toContainText("2 copies cochées");
+    expect(erreurs).toEqual([]);
+  });
+
+  test("doublons : aperçu par clés opaques, corbeille, puis liste allégée et recherche à refaire", async ({ page }) => {
+    const erreurs = erreursConsole(page);
+    await analyser(page);
+    await chercher(page);
+    await groupe(page, "export-final.mp4").locator(".copie", { hasText: "Vidéos" }).locator("input").check();
+    await page.locator('[data-action="apercu-doublons"]').click();
+    const dlg = page.locator("#dlg-apercu");
+    await expect(dlg).toContainText("Doublons : modele.gguf");
+    await expect(dlg).toContainText("Doublons : export-final.mp4");
+    await expect(page.locator("#apercu-valider")).toBeEnabled();
+    await page.locator("#apercu-valider").click();
+    await expect(page.locator("#apercu-titre")).toContainText("dans la corbeille");
+    await page.getByRole("button", { name: "Fermer" }).click();
+    await expect(dlg).toBeHidden();
+    // La vidéo n'a plus de doublon ; le modèle garde deux copies.
+    await expect(page.locator("#doublons-resultat .doublon")).toHaveCount(2);
+    await expect(groupe(page, "modele.gguf").locator(".copie")).toHaveCount(2);
+    await expect(page.locator("#doublons-resultat")).toContainText("relancez la recherche");
+    await page.getByRole("button", { name: "Relancer la recherche" }).click();
+    await expect(page.locator(".doublon__nom")).toHaveText(["modele.gguf", "data.pak"]);
+    // Aucun chemin n'est jamais envoyé : des clés seulement.
+    for (const a of await appels(page)) {
+      if (["chercher_doublons", "preparer_doublons", "executer"].includes(a.commande)) {
+        expect(JSON.stringify(a.args)).not.toMatch(/[A-Za-z]:\\|Users|Downloads/);
+      }
+    }
+    const preparer = (await appels(page)).find((a) => a.commande === "preparer_doublons")?.args as { copies: string[] };
+    expect(preparer.copies).toHaveLength(2);
+    expect(erreurs).toEqual([]);
+  });
+
+  test("doublons : clavier seul, la case garde le focus ; une nouvelle analyse remet à zéro", async ({ page }) => {
+    await analyser(page);
+    await page.getByRole("button", { name: "Chercher les doublons" }).focus();
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#doublons-resultat .doublon")).toHaveCount(3, { timeout: 10_000 });
+    const caseVideo = groupe(page, "export-final.mp4").locator(".copie", { hasText: "Downloads" }).locator("input");
+    await caseVideo.focus();
+    await page.keyboard.press("Space");
+    await expect(caseVideo).toBeChecked();
+    await expect(caseVideo).toBeFocused();
+    await page.keyboard.press("Space");
+    await expect(caseVideo).not.toBeChecked();
+    await page.locator('[data-action="scanner"]').click();
+    await expect(page.getByRole("button", { name: "Chercher les doublons" })).toBeVisible({ timeout: 15_000 });
+    await expect(page.locator("#doublons-resultat .doublon")).toHaveCount(0);
+  });
+
+  test("doublons : la recherche arrêtée garde les groupes trouvés ; aucun doublon est dit", async ({ page }) => {
+    // Scénario lent : l'analyse du disque aussi ; arrêtée, sa carte partielle suffit.
+    await page.goto("/?scenario=lent#disque");
+    await page.locator('[data-action="scanner"]').click();
+    await expect(page.locator("#avancee-texte")).toContainText("fichiers lus");
+    await page.locator('[data-action="annuler-disque"]').click();
+    await expect(page.locator("#vue-disque")).toBeVisible();
+    await page.getByRole("button", { name: "Chercher les doublons" }).click();
+    await expect(page.locator("#doublons-avancee")).toBeVisible();
+    await expect(page.locator("#doublons-avancee-texte")).toContainText("lus sur");
+    await expect(page.locator('[data-action="annuler-doublons"]')).toBeFocused();
+    await page.getByRole("button", { name: "Arrêter la recherche" }).click();
+    await expect(page.locator("#statut-doublons")).toContainText("Recherche arrêtée");
+    await expect(page.locator("#doublons-resultat .doublon")).toHaveCount(1);
+
+    await analyser(page, "doublons-vide");
+    await page.getByRole("button", { name: "Chercher les doublons" }).click();
+    await expect(page.locator("#doublons-resultat")).toContainText("Aucun doublon de plus de 100");
+    await expect(page.locator("#doublons-action")).toBeHidden();
+  });
+
+  for (const largeur of [320, 390, 820, 1440]) {
+    for (const theme of ["light", "dark"] as const) {
+      test(`doublons, ${largeur} px, thème ${theme === "light" ? "clair" : "sombre"} : accessible, sans débordement`, async ({ page }) => {
+        const erreurs = erreursConsole(page);
+        await page.setViewportSize({ width: largeur, height: 900 });
+        await page.emulateMedia({ colorScheme: theme });
+        await analyser(page);
+        await chercher(page);
+        await groupe(page, "export-final.mp4").locator(".copie", { hasText: "Vidéos" }).locator("input").check();
+        const deborde = () =>
+          page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
+        expect(await deborde()).toBe(false);
+        const axe = await new AxeBuilder({ page }).analyze();
+        expect(axe.violations.map((v) => `${v.id} : ${v.nodes.map((n) => n.target).join(" | ")}`)).toEqual([]);
+        await page.locator('[data-action="apercu-doublons"]').click();
+        await expect(page.locator("#apercu-valider")).toBeEnabled();
+        expect(await deborde()).toBe(false);
+        const axeDialogue = await new AxeBuilder({ page }).include("#dlg-apercu").analyze();
+        expect(axeDialogue.violations.map((v) => v.id)).toEqual([]);
+        expect(erreurs).toEqual([]);
+      });
+    }
+  }
+});
+
+test.describe("Rappel (spec 009)", () => {
+  test("désactivé par défaut ; l’activer crée la tâche, le retirer l’enlève", async ({ page }) => {
+    const erreurs = erreursConsole(page);
+    await page.goto("/#reglages");
+    const rappel = page.getByLabel("Prévenir quand le disque C: dépasse 90 %");
+    await expect(rappel).not.toBeChecked();
+    await rappel.check();
+    await expect(rappel).toBeChecked();
+    await expect(rappel).toBeEnabled();
+    await expect(rappel).toBeFocused();
+    await rappel.uncheck();
+    await expect(rappel).not.toBeChecked();
+    const liste = (await appels(page)).filter((a) => a.commande === "regler_rappel").map((a) => a.args);
+    expect(liste).toEqual([{ actif: true }, { actif: false }]);
+    expect(erreurs).toEqual([]);
+  });
+
+  test("une tâche refusée est dite, l’interrupteur revient", async ({ page }) => {
+    await page.goto("/?scenario=rappel-refuse#reglages");
+    const rappel = page.getByLabel("Prévenir quand le disque C: dépasse 90 %");
+    await rappel.click();
+    await expect(page.locator("#ecran-reglages")).toContainText("Le rappel n’a pas changé");
+    await expect(page.locator("#ecran-reglages")).toContainText("Planificateur de tâches");
+    await expect(rappel).not.toBeChecked();
+  });
+});

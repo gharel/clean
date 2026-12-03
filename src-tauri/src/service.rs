@@ -211,6 +211,16 @@ struct ApercuGarde {
     cree: Instant,
     regles: Vec<(String, Apercu)>,
     programmes_regles: Vec<String>,
+    /// Doublons (spec 009) : revérifiés juste avant de déplacer quoi que ce soit.
+    controles: Vec<crate::vue_doublons::Controle>,
+}
+
+/// Ce qu'un aperçu doit préparer : une règle (ou les doublons), et ses emplacements.
+pub(crate) struct Choix {
+    pub regle: String,
+    pub nom: String,
+    pub exclure: Vec<String>,
+    pub emplacements: Vec<catalogue::Emplacement>,
 }
 
 pub struct Service {
@@ -239,6 +249,10 @@ pub struct Service {
     /// WSL et Docker (spec 008) ; des faux dans les tests.
     pub outils: Box<dyn Outils>,
     pub(crate) apercus_virtuels: Mutex<HashMap<u64, crate::vue_virtuels::GardeVirtuel>>,
+    /// Doublons (spec 009) : la dernière recherche et celle en cours.
+    pub doublons: crate::vue_doublons::EtatDoublons,
+    /// Tâche planifiée du rappel (spec 009) ; un faux dans les tests.
+    pub planificateur: Box<dyn crate::vue_rappel::Planificateur>,
 }
 
 /// Délai par défaut avant qu'un projet soit dit « dormant ».
@@ -288,6 +302,8 @@ impl Service {
             selecteur: Box::new(reglages::choisir_dossier),
             outils: Box::new(virtuels::OutilsReels { exe: std::env::current_exe().unwrap_or_default() }),
             apercus_virtuels: Mutex::new(HashMap::new()),
+            doublons: crate::vue_doublons::EtatDoublons::default(),
+            planificateur: Box::new(crate::vue_rappel::PlanificateurWindows),
         }
     }
 
@@ -447,16 +463,35 @@ impl Service {
         if regles.is_empty() {
             return Err(erreur("Aucune règle cochée."));
         }
-        let mut gardes: Vec<(String, Apercu)> = Vec::new();
-        let mut groupes = Vec::new();
         let mut programmes_regles: Vec<String> = Vec::new();
+        let mut choix = Vec::new();
         for (regle, emplacements) in self.choisir(regles)? {
             programmes_regles.extend(regle.programmes.iter().cloned());
-            for emplacement in emplacements {
-                match apercu::preparer(&emplacement, &regle.exclure, &self.interdits) {
+            choix.push(Choix {
+                regle: regle.id.clone(),
+                nom: regle.nom.clone(),
+                exclure: regle.exclure.clone(),
+                emplacements,
+            });
+        }
+        self.preparer_choix(choix, programmes_regles, Vec::new())
+    }
+
+    /// L'aperçu exact de ces emplacements, gardé pour une seule exécution. Ne modifie rien.
+    pub(crate) fn preparer_choix(
+        &self,
+        choix: Vec<Choix>,
+        programmes_regles: Vec<String>,
+        controles: Vec<crate::vue_doublons::Controle>,
+    ) -> Result<ApercuVue, String> {
+        let mut gardes: Vec<(String, Apercu)> = Vec::new();
+        let mut groupes = Vec::new();
+        for regle in choix {
+            for emplacement in &regle.emplacements {
+                match apercu::preparer(emplacement, &regle.exclure, &self.interdits) {
                     Ok(a) => {
                         groupes.push(GroupeApercu {
-                            regle: regle.id.clone(),
+                            regle: regle.regle.clone(),
                             nom: regle.nom.clone(),
                             emplacement: affichable(&a.emplacement),
                             elements: a
@@ -477,10 +512,10 @@ impl Service {
                             taille: a.taille,
                             refus: None,
                         });
-                        gardes.push((regle.id.clone(), a));
+                        gardes.push((regle.regle.clone(), a));
                     }
                     Err(refus) => groupes.push(GroupeApercu {
-                        regle: regle.id.clone(),
+                        regle: regle.regle.clone(),
                         nom: regle.nom.clone(),
                         emplacement: affichable(&emplacement.chemin),
                         elements: Vec::new(),
@@ -529,7 +564,7 @@ impl Service {
         let id = self.prochain_id();
         if let Ok(mut table) = self.apercus.lock() {
             table.retain(|_, g| g.cree.elapsed() < VALIDITE_APERCU);
-            table.insert(id, ApercuGarde { cree: Instant::now(), regles: gardes, programmes_regles });
+            table.insert(id, ApercuGarde { cree: Instant::now(), regles: gardes, programmes_regles, controles });
         }
         Ok(ApercuVue {
             id,
@@ -562,10 +597,13 @@ impl Service {
         if !programmes.is_empty() {
             return Err(format!("Rien n’a été déplacé : fermez d’abord {}.", programmes.join(", ")));
         }
+        for controle in &garde.controles {
+            controle.verifier().map_err(|e| format!("Rien n’a été déplacé. {e}"))?;
+        }
         let mut rapport = RapportVue::default();
         let total = garde.regles.len();
         for (i, (regle, apercu)) in garde.regles.iter().enumerate() {
-            let nom = self.catalogue.regle(regle).map(|r| r.nom.clone()).unwrap_or_else(|| regle.clone());
+            let nom = self.nom_regle(regle);
             avancement(Avancement { fait: i, total, nom: nom.clone() });
             if apercu.elements.is_empty() {
                 continue;
@@ -613,6 +651,15 @@ impl Service {
         lien.filter(|l| catalogue::lien_permis(l)).ok_or_else(|| erreur("Aucun lien pour cet emplacement."))
     }
 
+    /// Nom affiché d'une règle du journal (« Doublons » n'est pas une règle du catalogue).
+    fn nom_regle(&self, regle: &str) -> String {
+        match self.catalogue.regle(regle) {
+            Some(r) => r.nom.clone(),
+            None if regle == crate::vue_doublons::REGLE => crate::vue_doublons::NOM.into(),
+            None => regle.to_string(),
+        }
+    }
+
     pub fn journal(&self) -> Vec<EntreeJournal> {
         let lignes = self.journal.lire().unwrap_or_default();
         let mut entrees: Vec<EntreeJournal> = lignes
@@ -627,7 +674,7 @@ impl Service {
                 };
                 EntreeJournal {
                     horodatage: l["horodatage"].as_u64().unwrap_or(0),
-                    nom: self.catalogue.regle(&regle).map(|r| r.nom.clone()).unwrap_or_else(|| regle.clone()),
+                    nom: self.nom_regle(&regle),
                     regle,
                     action,
                     deplace: l["rapport"]["total_deplace"].as_u64().unwrap_or(0),

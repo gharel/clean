@@ -74,6 +74,8 @@ async function scanner(rapide = false) {
     }
     d.resume = resume;
     await ouvrir(0);
+    // Les plus gros fichiers et les doublons (doublons.ts) repartent de ce nouvel arbre.
+    document.dispatchEvent(new CustomEvent("arbre-disque", { detail: resume }));
     if (!resume.complet) {
       statut(alerte("Analyse arrêtée", "La carte montre ce qui avait été lu avant l’arrêt.", "info"));
     }
@@ -328,10 +330,10 @@ function rangHTML(e: ElementDisque, i: number, total: number): string {
     .filter(Boolean)
     .join(" · ");
   const nom = `${ICONES[e.genre]}<span class="rang__texte"><span class="rang__nom">${echapper(e.nom)}</span><span class="rang__meta">${meta}</span></span>`;
-  const famille = e.famille ? `style="--c:var(--f-${e.famille})"` : "";
+  const couleur = e.famille ? `--c:var(--f-${e.famille});` : "";
   return `<div class="rang" role="listitem" aria-posinset="${i + 1}" aria-setsize="${total}" data-index="${i}" style="top:${i * HAUTEUR_RANG}px">
     ${entrer ? `<button type="button" class="rang__principal" data-entrer="${e.noeud}">${nom}</button>` : `<span class="rang__principal" tabindex="0">${nom}</span>`}
-    <span class="rang__part" aria-hidden="true"><i ${famille} style="width:${p}%"></i></span>
+    <span class="rang__part" aria-hidden="true"><i style="${couleur}width:${p}%"></i></span>
     <span class="rang__taille"><span class="chiffre">${taille(e.taille)}</span><span class="rang__pourcent">${pourcent(p)}</span></span>
     <span class="rang__actions">
       ${e.regle ? `<button type="button" class="ui-btn ui-btn--ghost ui-btn--icon" data-voir-regle="${echapper(e.regle)}" aria-label="Voir ${echapper(e.nom)} dans Ce qui se vide" title="Voir dans Ce qui se vide">${ICONES.vider}</button>` : ""}

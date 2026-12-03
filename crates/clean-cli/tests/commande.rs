@@ -331,3 +331,68 @@ fn disque_dossier_et_json() {
         assert!(texte.contains("administrateur"), "{texte}");
     }
 }
+
+/// `clean gros` et `clean doublons` : lecture seule, JSON avec un numéro de format, codes de sortie.
+#[test]
+fn gros_et_doublons_en_json() {
+    let monde = monde("cli-doublons");
+    let a = vec![5u8; 3 << 20];
+    monde.bac.fichier(r"Utilisateur\Documents\projet-b\modele.gguf", &a);
+    monde.bac.fichier(r"Utilisateur\Downloads\modele.gguf", &a);
+    let mut b = a.clone();
+    b[(3 << 20) / 2] = 6;
+    monde.bac.fichier(r"Utilisateur\Downloads\presque.gguf", &b);
+    let cible = monde.bac.sans_prefixe("Utilisateur");
+    let avant = empreinte(&monde.bac.0.join("Utilisateur"));
+
+    let (code, json) = executer(&monde, &["gros", &cible, "--nombre", "2", "--json"]);
+    assert_eq!(code, OK, "{json}");
+    let v: serde_json::Value = serde_json::from_str(&json).unwrap();
+    assert_eq!(v["format"], 1);
+    assert_eq!(v["fichiers"].as_array().unwrap().len(), 2);
+    assert!(v["fichiers"][0]["taille"].as_u64().unwrap() >= 3 << 20);
+    assert!(v["fichiers"][0]["chemin"].as_str().unwrap().ends_with(".gguf"));
+    assert!(v["fichiers"][0]["modifie"].as_u64().unwrap() > 1_700_000_000);
+    let (code, texte) = executer(&monde, &["gros", &cible]);
+    assert_eq!(code, OK, "{texte}");
+    assert!(texte.contains("modele.gguf"), "{texte}");
+
+    let (code, json) = executer(&monde, &["doublons", &cible, "--seuil", "1", "--json"]);
+    assert_eq!(code, OK, "{json}");
+    let v: serde_json::Value = serde_json::from_str(&json).unwrap();
+    assert_eq!(v["format"], 1);
+    assert_eq!(v["seuil"], 1 << 20);
+    assert_eq!(v["candidats"], 3);
+    let groupes = v["groupes"].as_array().unwrap();
+    assert_eq!(groupes.len(), 1, "un octet différent au milieu n'est pas un doublon : {json}");
+    assert_eq!(groupes[0]["copies"].as_array().unwrap().len(), 2);
+    assert_eq!(groupes[0]["empreinte"].as_str().unwrap().len(), 64);
+    assert_eq!(groupes[0]["longueur"], 3 << 20);
+    for champ in ["lus", "ignores", "duree_ms", "recuperable", "racine"] {
+        assert!(!v[champ].is_null(), "champ {champ} absent");
+    }
+    let (code, texte) = executer(&monde, &["doublons", &cible, "--seuil", "1"]);
+    assert_eq!(code, OK, "{texte}");
+    assert!(texte.contains("1 groupe de doublons"), "{texte}");
+    assert!(monde.journal.with_file_name("empreintes.json").exists(), "empreintes gardées à côté du journal");
+    // Deuxième recherche : tout vient du cache.
+    let (_, json) = executer(&monde, &["doublons", &cible, "--seuil", "1", "--json"]);
+    let v: serde_json::Value = serde_json::from_str(&json).unwrap();
+    assert_eq!(v["lus"], 0, "{json}");
+
+    assert_eq!(empreinte(&monde.bac.0.join("Utilisateur")), avant, "gros ou doublons a modifié le disque");
+    for args in [
+        &["gros", &cible, "--nombre", "0"][..],
+        &["gros", &cible, "--nombre", "1001"],
+        &["gros", &cible, "--nombre"],
+        &["doublons", &cible, "--seuil", "x"],
+        &["doublons", &cible, "--inconnu"],
+        &["doublons", &cible, "autre"],
+    ] {
+        assert_eq!(executer(&monde, args).0, USAGE, "{args:?}");
+    }
+    assert_eq!(executer(&monde, &["doublons", r"Q:\pas-un-volume\x"]).0, REFUS);
+    assert_eq!(executer(&monde, &["gros", r"Q:\pas-un-volume\x"]).0, REFUS);
+    let (_, aide) = executer(&monde, &["--help"]);
+    assert!(aide.contains("Codes de sortie") && aide.contains("clean doublons") && aide.contains("clean gros"));
+}

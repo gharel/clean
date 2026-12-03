@@ -5,6 +5,8 @@
 
 pub mod service;
 pub mod vue_disque;
+pub mod vue_doublons;
+pub mod vue_rappel;
 pub mod vue_reglages;
 pub mod vue_virtuels;
 
@@ -21,6 +23,7 @@ use service::{
     ApercuVue, DemandeVidage, EntreeJournal, Espace, MesureSauvee, RapportVue, RegleVue, Service, dossier_donnees,
 };
 use vue_disque::{Cible, NiveauDisque, ResumeDisque, VolumeDisque};
+use vue_doublons::{DoublonsVue, GrosFichier};
 use vue_reglages::{CorbeilleReglee, Liste, ReglagesVue};
 use vue_virtuels::{CompactageVue, DockerVue, RapportCompactage, RapportDocker};
 
@@ -197,6 +200,12 @@ async fn regler_scan_ouverture(actif: bool, etat: State<'_, Etat>) -> Result<(),
     a_part(&etat, move |s| s.regler_scan_ouverture(actif)).await
 }
 
+/// Active ou désactive le rappel du disque plein : crée ou retire la tâche planifiée de l'utilisateur.
+#[tauri::command]
+async fn regler_rappel(actif: bool, etat: State<'_, Etat>) -> Result<(), String> {
+    a_part(&etat, move |s| s.regler_rappel(actif)).await
+}
+
 #[tauri::command]
 async fn agrandir_corbeille(go: u32, etat: State<'_, Etat>) -> Result<CorbeilleReglee, String> {
     a_part(&etat, move |s| s.agrandir_corbeille(go)).await
@@ -229,6 +238,35 @@ async fn preparer_docker(etat: State<'_, Etat>) -> Result<DockerVue, String> {
 #[tauri::command]
 async fn nettoyer_docker(id: u64, etat: State<'_, Etat>) -> Result<RapportDocker, String> {
     a_part(&etat, move |s| s.nettoyer_docker(id)).await
+}
+
+/// Cherche les doublons de plus de 100 Mo dans l'arbre `generation` ; l'avancement arrive par
+/// l'événement `doublons-avancee`. Lecture seule, à faible priorité.
+#[tauri::command]
+async fn chercher_doublons(generation: u32, app: AppHandle, etat: State<'_, Etat>) -> Result<DoublonsVue, String> {
+    a_part(&etat, move |s| {
+        s.chercher_doublons(generation, clean_core::doublons::SEUIL, &|a| {
+            let _ = app.emit("doublons-avancee", a);
+        })
+    })
+    .await
+}
+
+#[tauri::command]
+async fn annuler_doublons(etat: State<'_, Etat>) -> Result<(), String> {
+    etat.0.annuler_doublons();
+    Ok(())
+}
+
+/// Aperçu de la mise à la corbeille des copies cochées (clés opaques de la dernière recherche).
+#[tauri::command]
+async fn preparer_doublons(copies: Vec<String>, etat: State<'_, Etat>) -> Result<ApercuVue, String> {
+    a_part(&etat, move |s| s.preparer_doublons(&copies)).await
+}
+
+#[tauri::command]
+async fn gros_fichiers(generation: u32, nombre: u32, etat: State<'_, Etat>) -> Result<Vec<GrosFichier>, String> {
+    a_part(&etat, move |s| s.gros_fichiers(generation, nombre)).await
 }
 
 fn service() -> Result<Service, String> {
@@ -282,11 +320,16 @@ pub fn lancer() {
             retirer_dossier,
             regler_delai,
             regler_scan_ouverture,
+            regler_rappel,
             agrandir_corbeille,
             preparer_compactage,
             compacter,
             preparer_docker,
-            nettoyer_docker
+            nettoyer_docker,
+            chercher_doublons,
+            annuler_doublons,
+            preparer_doublons,
+            gros_fichiers
         ])
         .run(tauri::generate_context!());
     if let Err(e) = resultat {

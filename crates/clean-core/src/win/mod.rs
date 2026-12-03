@@ -32,6 +32,8 @@ use windows::core::{HRESULT, PCWSTR, Ref};
 use windows_core::implement;
 
 pub(crate) mod eleve;
+pub(crate) mod empreinte;
+pub(crate) mod notification;
 pub(crate) mod vhd;
 pub(crate) mod volume;
 

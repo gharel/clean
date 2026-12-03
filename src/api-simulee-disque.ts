@@ -1,8 +1,21 @@
 // Faux disque pour le mode « essai » (spec 005) : un arbre anonymisé, construit en mémoire.
 // `?scenario=charge` ajoute un dossier de 5 000 éléments (test de charge de la carte et de la
 // liste) ; `?scenario=lent` fait durer l'analyse jusqu'à ce qu'on l'arrête ; `?scenario=uac-refusee`
-// refuse l'invite du scan rapide (spec 006).
-import type { AvanceeDisque, ElementDisque, Famille, GenreDisque, NiveauDisque, ResumeDisque, VolumeDisque } from "./types";
+// refuse l'invite du scan rapide (spec 006). Doublons (spec 009) : `?scenario=doublons-vide` n'en
+// trouve aucun ; `?scenario=lent` fait aussi durer leur recherche.
+import type {
+  AvanceeDisque,
+  CopieVue,
+  DoublonsVue,
+  ElementDisque,
+  Famille,
+  GenreDisque,
+  GrosFichier,
+  GroupeDoublons,
+  NiveauDisque,
+  ResumeDisque,
+  VolumeDisque,
+} from "./types";
 
 const GO = 1024 ** 3;
 const MO = 1024 ** 2;
@@ -112,6 +125,118 @@ function couverture(n: Faux): [string, Famille] | null {
 }
 
 const tries = (n: Faux) => [...n.enfants].sort((a, b) => b.taille - a.taille);
+
+function chemin(n: Faux): string {
+  const morceaux: string[] = [];
+  for (let c: Faux | undefined = n; c; c = tous[c.parent]) morceaux.unshift(c.nom);
+  return morceaux.join("\\").replace("\\\\", "\\");
+}
+const dossierDe = (n: Faux) => (tous[n.parent] ? chemin(tous[n.parent] as Faux) : "");
+
+// ---------- Doublons (spec 009) ----------
+
+const U = String.raw`C:\Users\Utilisateur`;
+let recherche = 0;
+let groupes: GroupeDoublons[] = [];
+/** Copies retirées par un aperçu exécuté : elles ne sont plus proposées. */
+const retirees = new Set<string>();
+let arreterDoublons = false;
+
+function fauxGroupes(): GroupeDoublons[] {
+  if (scenario === "doublons-vide") return [];
+  const hf = tous.find((n) => n.nom === "modele.gguf") as Faux;
+  const video = tous.find((n) => n.nom === "export-final.mp4") as Faux;
+  const copie = (g: number, i: number, nom: string, dossier: string, taille: number, plus: Partial<CopieVue> = {}): CopieVue => ({
+    cle: `${recherche}:${g}:${i}`,
+    nom,
+    dossier,
+    taille,
+    noeud: null,
+    regle: null,
+    famille: null,
+    se_retelecharge: false,
+    protegee: null,
+    ...plus,
+  });
+  const recuperable = (copies: CopieVue[]) => {
+    const libres = copies.filter((c) => !c.protegee);
+    const somme = libres.reduce((s, c) => s + c.taille, 0);
+    return libres.length === copies.length ? somme - Math.max(...copies.map((c) => c.taille)) : somme;
+  };
+  const brut: CopieVue[][] = [
+    [
+      copie(0, 0, "modele.gguf", dossierDe(hf), hf.taille, { noeud: hf.id, regle: "huggingface", famille: "ia", se_retelecharge: true }),
+      copie(0, 1, "modele.gguf", `${U}\\Documents\\projet-b\\modeles`, hf.taille),
+      copie(0, 2, "modele.gguf", `${U}\\OneDrive\\Modèles`, hf.taille, { protegee: "Dossier synchronisé : Clean n’y touche jamais." }),
+    ],
+    [
+      copie(1, 0, "export-final.mp4", dossierDe(video), video.taille, { noeud: video.id }),
+      copie(1, 1, "export-final.mp4", `${U}\\Downloads`, video.taille),
+    ],
+    [
+      copie(2, 0, "data.pak", String.raw`D:\SteamLibrary\steamapps\common\Jeu A`, 2.3 * GO, { regle: "steam", famille: "jeux", protegee: "Fichier d’un jeu : passez par son lanceur." }),
+      copie(2, 1, "data.pak", `${U}\\Downloads\\sauvegarde-jeu`, 2.3 * GO),
+    ],
+  ];
+  return brut
+    .map((copies) => copies.filter((c) => !retirees.has(`${c.dossier}\\${c.nom}`)))
+    .filter((copies) => copies.length > 1)
+    .map((copies) => ({ longueur: copies[0]?.taille ?? 0, recuperable: recuperable(copies), copies }))
+    .sort((a, b) => b.recuperable - a.recuperable);
+}
+
+export const doublonsSimules = {
+  async chercher(gen: number, surAvancee: (a: AvanceeDisque) => void): Promise<DoublonsVue> {
+    if (gen !== generation) throw "Cette analyse a été remplacée par une plus récente.";
+    arreterDoublons = false;
+    const total = 23.6 * GO;
+    const etapes = scenario === "lent" ? 400 : 5;
+    for (let i = 1; i <= etapes && !arreterDoublons; i++) {
+      await attendre(80);
+      const part = Math.min(1, i / (etapes === 400 ? 40 : etapes));
+      surAvancee({ fichiers: Math.floor(part * 214), taille: 0, dossiers: 0, en_cours: String.raw`C:\Users\Utilisateur\.cache\huggingface\hub\modele.gguf`, lus: total * part, a_lire: total });
+    }
+    recherche++;
+    groupes = arreterDoublons ? fauxGroupes().slice(0, 1) : fauxGroupes();
+    return {
+      generation: gen,
+      groupes,
+      recuperable: groupes.reduce((s, g) => s + g.recuperable, 0),
+      candidats: 214,
+      lus: arreterDoublons ? 9.2 * GO : total,
+      ignores: 3,
+      duree_ms: arreterDoublons ? 12_400 : 48_200,
+      complet: !arreterDoublons,
+    };
+  },
+  async annuler(): Promise<void> {
+    arreterDoublons = true;
+  },
+  /** La copie d'une clé de la dernière recherche, avec son groupe ; une erreur comme le cœur sinon. */
+  copie(cle: string): { groupe: GroupeDoublons; copie: CopieVue } {
+    const [r] = cle.split(":");
+    if (Number(r) !== recherche) throw "Cette recherche a été remplacée par une plus récente. Revoyez les doublons.";
+    for (const groupe of groupes) {
+      const copie = groupe.copies.find((c) => c.cle === cle);
+      if (copie) return { groupe, copie };
+    }
+    throw "Copie inconnue : relancez la recherche.";
+  },
+  retirer(copie: CopieVue) {
+    retirees.add(`${copie.dossier}\\${copie.nom}`);
+  },
+  async gros(gen: number, nombre: number): Promise<GrosFichier[]> {
+    if (gen !== generation) throw "Cette analyse a été remplacée par une plus récente.";
+    return tous
+      .filter((n) => n.genre === "fichier")
+      .sort((a, b) => b.taille - a.taille)
+      .slice(0, Math.min(1000, Math.max(1, nombre)))
+      .map((n) => {
+        const r = couverture(n);
+        return { noeud: n.id, nom: n.nom, dossier: dossierDe(n), taille: n.taille, modifie: n.modifie, regle: r?.[0] ?? null, famille: r?.[1] ?? null };
+      });
+  },
+};
 
 export const disqueSimule = {
   async volumes(): Promise<VolumeDisque[]> {

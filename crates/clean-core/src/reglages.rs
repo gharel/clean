@@ -29,6 +29,8 @@ pub struct Reglages {
     pub exclus: Vec<String>,
     pub dormant_jours: u32,
     pub scan_rapide_ouverture: bool,
+    /// Rappel quand le disque dépasse 90 % (spec 009) : une tâche planifiée de l'utilisateur.
+    pub rappel: bool,
 }
 
 impl Default for Reglages {
@@ -39,6 +41,7 @@ impl Default for Reglages {
             exclus: Vec::new(),
             dormant_jours: DELAI_PAR_DEFAUT,
             scan_rapide_ouverture: false,
+            rappel: false,
         }
     }
 }

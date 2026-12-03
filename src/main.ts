@@ -3,6 +3,7 @@ import "./styles/app.css";
 import { api } from "./api";
 import { $$, etat } from "./etat";
 import { brancherDisque, chargerVolumes, rendreDisque, scanRapideOuverture } from "./disque";
+import { brancherDoublons } from "./doublons";
 import { brancherJournal, chargerCorbeille, chargerJournal } from "./journal";
 import { brancherReglages, chargerReglages } from "./reglages";
 import { brancherTheme } from "./theme";
@@ -77,6 +78,7 @@ async function demarrer() {
     aller("vider");
     montrerRegle(regle);
   });
+  brancherDoublons();
   aller(location.hash.slice(1) || "vider");
   // Scan rapide à l'ouverture (réglage) : l'invite UAC s'affiche, l'arbre se remplit à côté.
   void api

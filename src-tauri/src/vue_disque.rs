@@ -105,11 +105,36 @@ pub struct NiveauDisque {
     pub autres_taille: u64,
 }
 
+/// Quelle règle du catalogue couvre un chemin : l'emplacement mesuré le plus proche au-dessus.
+pub(crate) struct Couverture {
+    regles: HashMap<String, (String, Famille)>,
+    racine: String,
+}
+
+impl Couverture {
+    pub(crate) fn regle(&self, chemin: &Path) -> Option<(String, Famille)> {
+        if self.regles.is_empty() {
+            return None;
+        }
+        let mut c = sans_prefixe(chemin).to_lowercase();
+        loop {
+            if let Some(r) = self.regles.get(&c) {
+                return Some(r.clone());
+            }
+            let coupe = c.rfind('\\')?;
+            if coupe < self.racine.len().saturating_sub(1) {
+                return None;
+            }
+            c.truncate(coupe);
+        }
+    }
+}
+
 fn verrou<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-fn sans_prefixe(chemin: &Path) -> String {
+pub(crate) fn sans_prefixe(chemin: &Path) -> String {
     let texte = chemin.display().to_string();
     texte.strip_prefix(r"\\?\").map(str::to_string).unwrap_or(texte)
 }
@@ -216,7 +241,7 @@ impl Service {
         }
     }
 
-    fn arbre(&self, generation: u32) -> Result<Arc<Arbre>, String> {
+    pub(crate) fn arbre(&self, generation: u32) -> Result<Arc<Arbre>, String> {
         if generation != self.disque.generation.load(Ordering::SeqCst) {
             return Err("Cette analyse a été remplacée par une plus récente.".into());
         }
@@ -236,6 +261,11 @@ impl Service {
         carte
     }
 
+    /// Les règles du catalogue qui couvrent des chemins de cet arbre (dernière mesure).
+    pub(crate) fn couverture(&self, arbre: &Arbre) -> Couverture {
+        Couverture { regles: self.regles_par_chemin(), racine: sans_prefixe(&arbre.racine).to_lowercase() }
+    }
+
     /// Un dossier de l'arbre : ses éléments du plus gros au plus petit (avec un niveau d'avance
     /// pour la carte), le fil d'Ariane, et la règle du catalogue de chacun s'il y en a une.
     pub fn niveau_disque(&self, generation: u32, noeud: u32) -> Result<NiveauDisque, String> {
@@ -244,28 +274,14 @@ impl Service {
         if n.genre != Genre::Dossier {
             return Err("Cet élément n’est pas un dossier.".into());
         }
-        let regles = self.regles_par_chemin();
-        let racine = sans_prefixe(&arbre.racine).to_lowercase();
-        let couvert = |chemin: &str| -> Option<(String, Famille)> {
-            let mut c = chemin.to_lowercase();
-            loop {
-                if let Some(r) = regles.get(&c) {
-                    return Some(r.clone());
-                }
-                let coupe = c.rfind('\\')?;
-                if coupe < racine.len().saturating_sub(1) {
-                    return None;
-                }
-                c.truncate(coupe);
-            }
-        };
+        let couverture = self.couverture(&arbre);
         let tries = arbre.enfants_tries(noeud);
         let elements: Vec<ElementDisque> = tries
             .iter()
             .take(ELEMENTS_MAX)
             .filter_map(|&e| {
                 let m = arbre.noeud(e)?;
-                let regle = if regles.is_empty() { None } else { couvert(&sans_prefixe(&arbre.chemin(e))) };
+                let regle = couverture.regle(&arbre.chemin(e));
                 let sous = if m.genre == Genre::Dossier {
                     arbre
                         .enfants_tries(e)

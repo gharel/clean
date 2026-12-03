@@ -276,8 +276,55 @@ export interface ReglagesVue {
   dormant_jours: number;
   delais: number[];
   scan_rapide_ouverture: boolean;
+  /** Rappel quand le disque dépasse 90 % (spec 009) : une tâche planifiée de l’utilisateur. */
+  rappel: boolean;
   corbeille: CorbeilleReglee | null;
   version: string;
+}
+
+// ---------- Doublons et plus gros fichiers (spec 009) ----------
+
+export interface CopieVue {
+  /** Clé opaque, valable pour la dernière recherche seulement. */
+  cle: string;
+  nom: string;
+  dossier: string;
+  taille: number;
+  /** Nœud de l’arbre, pour « Montrer dans l’Explorateur ». */
+  noeud: number | null;
+  regle: string | null;
+  famille: Famille | null;
+  /** Copie d’un cache du catalogue : elle se retélécharge seule. */
+  se_retelecharge: boolean;
+  /** Pourquoi elle n’est jamais proposée (synchronisation, jeu, dossier protégé). */
+  protegee: string | null;
+}
+
+export interface GroupeDoublons {
+  longueur: number;
+  recuperable: number;
+  copies: CopieVue[];
+}
+
+export interface DoublonsVue {
+  generation: number;
+  groupes: GroupeDoublons[];
+  recuperable: number;
+  candidats: number;
+  lus: number;
+  ignores: number;
+  duree_ms: number;
+  complet: boolean;
+}
+
+export interface GrosFichier {
+  noeud: number;
+  nom: string;
+  dossier: string;
+  taille: number;
+  modifie: number;
+  regle: string | null;
+  famille: Famille | null;
 }
 
 /** Ce que la fenêtre peut demander au cœur. Jamais un chemin : des règles et des identifiants. */
@@ -318,4 +365,12 @@ export interface Api {
   preparerDocker(): Promise<DockerVue>;
   /** Définitif : `docker system prune` et `docker builder prune`, jamais les volumes. */
   nettoyerDocker(id: number): Promise<RapportDocker>;
+  /** Doublons de plus de 100 Mo dans l’arbre `generation` ; lecture seule, annulable. */
+  chercherDoublons(generation: number, surAvancee: (a: AvanceeDisque) => void): Promise<DoublonsVue>;
+  annulerDoublons(): Promise<void>;
+  /** Aperçu de la mise à la corbeille des copies cochées (clés opaques). */
+  preparerDoublons(copies: string[]): Promise<ApercuVue>;
+  grosFichiers(generation: number, nombre: number): Promise<GrosFichier[]>;
+  /** Crée ou retire la tâche planifiée du rappel. */
+  reglerRappel(actif: boolean): Promise<void>;
 }

@@ -116,6 +116,36 @@
             <p class="ui-note" id="vide-disque" hidden>Ce dossier est vide.</p>
             <p class="ui-note" id="autres-disque"></p>
           </section>
+          <section class="ui-card" id="section-gros" aria-labelledby="titre-gros" hidden>
+            <div class="ui-card__header">
+              <h2 class="ui-card__title" id="titre-gros">Les plus gros fichiers</h2>
+              <p class="ui-card__description" id="note-gros"></p>
+            </div>
+            <div class="liste-disque" id="liste-gros"><div class="liste-disque__espace" id="gros-espace" role="list" aria-labelledby="titre-gros"></div></div>
+          </section>
+          <section class="ui-card" id="section-doublons" aria-labelledby="titre-doublons" hidden>
+            <div class="doublons__tete">
+              <div>
+                <h2 class="ui-card__title" id="titre-doublons">Doublons</h2>
+                <p class="ui-card__description">Les fichiers de plus de 100&nbsp;Mo présents en plusieurs exemplaires identiques (même empreinte SHA-256). Clean les lit sans rien modifier&nbsp;; ce qui est synchronisé et les fichiers des jeux ne sont jamais proposés.</p>
+              </div>
+              <div class="ecran__actions">
+                <button type="button" class="ui-btn ui-btn--sm" data-action="chercher-doublons">Chercher les doublons</button>
+                <button type="button" class="ui-btn ui-btn--outline ui-btn--sm" data-action="annuler-doublons" hidden>Arrêter la recherche</button>
+              </div>
+            </div>
+            <div id="statut-doublons" role="status" aria-live="polite"></div>
+            <div class="doublons__avancee" id="doublons-avancee" hidden>
+              <div class="progression" id="doublons-barre" aria-hidden="true"><i></i></div>
+              <p id="doublons-avancee-texte"></p>
+              <p class="ui-note mono" id="doublons-avancee-chemin"></p>
+            </div>
+            <div class="doublons" id="doublons-resultat"></div>
+            <div class="doublons__action" id="doublons-action" hidden>
+              <p id="doublons-action-texte" aria-live="polite"></p>
+              <button type="button" class="ui-btn" data-action="apercu-doublons">Voir ce qui part</button>
+            </div>
+          </section>
         </div>
       </section>
 
@@ -185,6 +215,13 @@
             <div class="reglage">
               <div><label class="ui-label" for="scan-ouverture">Lancer le scan rapide à l’ouverture</label><p class="ui-note">Windows demandera l’autorisation administrateur à chaque ouverture de Clean.</p></div>
               <input type="checkbox" role="switch" class="ui-switch" id="scan-ouverture">
+            </div>
+          </section>
+          <section class="ui-card" aria-labelledby="titre-rappel">
+            <div class="ui-card__header"><h2 class="ui-card__title" id="titre-rappel">Rappel</h2></div>
+            <div class="reglage">
+              <div><label class="ui-label" for="rappel">Prévenir quand le disque C: dépasse 90&nbsp;%</label><p class="ui-note">Une fois par jour, une notification Windows dit ce qui peut se vider d’après la dernière mesure. C’est une tâche planifiée de votre compte, sans droits administrateur&nbsp;; la désactiver la retire.</p></div>
+              <input type="checkbox" role="switch" class="ui-switch" id="rappel">
             </div>
           </section>
           <section class="ui-card" aria-labelledby="titre-apparence">

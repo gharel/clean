@@ -49,6 +49,8 @@ pub struct ReglagesVue {
     pub dormant_jours: u32,
     pub delais: Vec<u32>,
     pub scan_rapide_ouverture: bool,
+    /// Rappel quand le disque dépasse 90 % (spec 009).
+    pub rappel: bool,
     /// `None` si l'état de la corbeille n'a pas pu être lu.
     pub corbeille: Option<CorbeilleReglee>,
     pub version: String,
@@ -65,7 +67,10 @@ impl Service {
     }
 
     /// Applique `changer` aux réglages et les écrit ; en cas d'échec d'écriture, rien ne change.
-    fn changer_reglages(&self, changer: impl FnOnce(&mut Reglages) -> Result<(), String>) -> Result<(), String> {
+    pub(crate) fn changer_reglages(
+        &self,
+        changer: impl FnOnce(&mut Reglages) -> Result<(), String>,
+    ) -> Result<(), String> {
         let mut garde = self.reglages.lock().map_err(|_| "Réglages indisponibles.".to_string())?;
         let mut nouveaux = garde.clone();
         changer(&mut nouveaux)?;
@@ -107,6 +112,7 @@ impl Service {
             dormant_jours: r.dormant_jours,
             delais: DELAIS.to_vec(),
             scan_rapide_ouverture: r.scan_rapide_ouverture,
+            rappel: r.rappel,
             corbeille: self.corbeille_reglee(),
             version: env!("CARGO_PKG_VERSION").to_string(),
         }

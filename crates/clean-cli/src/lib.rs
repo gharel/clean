@@ -1,5 +1,5 @@
 //! Ligne de commande de Clean : `clean caches`, `clean vider <cible>` (aperçu), `--oui` pour agir,
-//! `clean disque C:` (tout le disque, lecture seule).
+//! `clean disque C:`, `clean gros C:` et `clean doublons C:` (tout le disque, lecture seule).
 
 #![forbid(unsafe_code)]
 
@@ -13,7 +13,8 @@ use clean_core::apercu::{self, Apercu};
 use clean_core::catalogue::{self, Catalogue, Environnement, Methode, Niveau, Regle};
 use clean_core::chemins::Interdits;
 use clean_core::corbeille::{self, Corbeille, Rapport};
-use clean_core::disque::{self, Arbre, Genre, Progression};
+use clean_core::disque::{self, Arbre, ErreurDisque, Genre, Progression};
+use clean_core::doublons::{self, Empreintes};
 use clean_core::format::{self, nombre, taille};
 use clean_core::journal::Journal;
 use clean_core::mesure::{Mesure, mesurer_emplacement_rapide};
@@ -32,18 +33,35 @@ pub const USAGE: i32 = 1;
 pub const REFUS: i32 = 2;
 pub const ALERTE: i32 = 3;
 
+/// Numéro du format des sorties `--json` de `gros` et `doublons` : il change seulement si un champ
+/// change de sens ou disparaît.
+pub const FORMAT_JSON: u32 = 1;
+
 const AIDE: &str = "Clean : ce qui remplit le disque, et ce qui se vide.
 
 Utilisation :
-  clean caches [--json]          Mesure les emplacements connus du catalogue
+  clean caches [--json]          Mesure les emplacements connus du catalogue (lecture seule)
   clean vider <cible>            Aperçu : la liste exacte de ce qui partirait (rien ne bouge)
   clean vider <cible>/<clé>      Un seul emplacement de la cible (clé donnée par caches --json)
   clean vider <cible> --oui      Met à la corbeille ce que l’aperçu liste
   clean disque C: [--json] [--profondeur N] [--rapide]
                                  Tout le disque (ou un dossier) : les plus gros, niveau par niveau ;
                                  --rapide lit la table des fichiers de NTFS (terminal administrateur)
+  clean gros C: [--nombre N] [--json]
+                                 Les N plus gros fichiers du disque ou d’un dossier (100 par défaut,
+                                 1 000 au plus), lecture seule
+  clean doublons C: [--seuil Mo] [--json]
+                                 Les fichiers en double de plus de 100 Mo (ou du seuil donné), comparés
+                                 par leur empreinte SHA-256 complète ; lecture seule, rien n’est retiré
   clean aide | --version
 
+Codes de sortie :
+  0  fait
+  1  commande mal écrite (rien n’a été fait)
+  2  refusé : cible interdite ou introuvable, programme ouvert, droits manquants
+  3  alerte : Windows a supprimé un fichier sans passer par la corbeille
+
+Les sorties --json de gros et doublons portent un numéro de format (\"format\": 1).
 Rien n’est supprimé : tout passe par la corbeille de Windows.";
 
 /// Lance une commande ; rend le code de sortie.
@@ -55,6 +73,8 @@ pub fn lancer(args: &[String], ctx: &Contexte<'_>, sortie: &mut dyn Write) -> i3
         ["vider", cible] => vider(ctx, cible, false, sortie),
         ["vider", cible, "--oui"] | ["vider", "--oui", cible] => vider(ctx, cible, true, sortie),
         ["disque", reste @ ..] => disque_cmd(reste, sortie),
+        ["gros", reste @ ..] => gros_cmd(reste, ctx, sortie),
+        ["doublons", reste @ ..] => doublons_cmd(reste, ctx, sortie),
         ["--version"] => writeln!(sortie, "clean {}", env!("CARGO_PKG_VERSION")).map(|_| OK),
         [] | ["aide"] | ["--help"] | ["-h"] => writeln!(sortie, "{AIDE}").map(|_| OK),
         _ => writeln!(sortie, "Commande inconnue.\n\n{AIDE}").map(|_| USAGE),
@@ -448,7 +468,6 @@ fn disque_cmd(args: &[&str], sortie: &mut dyn Write) -> std::io::Result<i32> {
         return Ok(USAGE);
     };
     let progression = Progression::default();
-    // « C: » : un volume entier, vérifié ; sinon un dossier existant.
     let resultat = if rapide {
         if !clean_core::eleve::peut_lire_la_mft(cible) {
             writeln!(
@@ -458,10 +477,8 @@ fn disque_cmd(args: &[&str], sortie: &mut dyn Write) -> std::io::Result<i32> {
             return Ok(REFUS);
         }
         clean_core::mft::scanner_volume(cible, &progression)
-    } else if cible.len() <= 3 && cible.chars().nth(1) == Some(':') {
-        disque::parcourir_volume(cible, &progression)
     } else {
-        disque::parcourir(std::path::Path::new(cible), &progression)
+        parcourir_cible(cible, &progression)
     };
     let arbre = match resultat {
         Ok(a) => a,
@@ -498,6 +515,225 @@ fn disque_cmd(args: &[&str], sortie: &mut dyn Write) -> std::io::Result<i32> {
     }
     writeln!(sortie)?;
     ecrire_niveau(&arbre, 0, profondeur, 0, sortie)?;
+    Ok(OK)
+}
+
+/// « C: » : un volume entier, vérifié ; sinon un dossier existant.
+fn parcourir_cible(cible: &str, progression: &Progression) -> Result<Arbre, ErreurDisque> {
+    if cible.len() <= 3 && cible.chars().nth(1) == Some(':') {
+        disque::parcourir_volume(cible, progression)
+    } else {
+        disque::parcourir(std::path::Path::new(cible), progression)
+    }
+}
+
+/// Le volume du système (« C: ») quand la commande n'en donne pas.
+fn cible_par_defaut(ctx: &Contexte<'_>) -> String {
+    (ctx.env)("SystemDrive").unwrap_or_else(|| "C:".into())
+}
+
+/// Lit les options `--json` et `--<nom> N` (borné), et la cible. `None` : commande mal écrite.
+fn options<'a>(
+    args: &[&'a str],
+    nom: &str,
+    bornes: std::ops::RangeInclusive<u64>,
+) -> Option<(bool, Option<u64>, Option<&'a str>)> {
+    let (mut json, mut valeur, mut cible) = (false, None, None);
+    let mut morceaux = args.iter();
+    while let Some(&a) = morceaux.next() {
+        match a {
+            "--json" => json = true,
+            _ if a == nom => valeur = Some(morceaux.next()?.parse::<u64>().ok().filter(|n| bornes.contains(n))?),
+            _ if !a.starts_with("--") && cible.is_none() => cible = Some(a),
+            _ => return None,
+        }
+    }
+    Some((json, valeur, cible))
+}
+
+#[derive(serde::Serialize)]
+struct GrosJson {
+    format: u32,
+    racine: String,
+    fichiers: Vec<GrosFichierJson>,
+}
+
+#[derive(serde::Serialize)]
+struct GrosFichierJson {
+    chemin: String,
+    /// Taille sur le disque, en octets.
+    taille: u64,
+    /// Dernière écriture, en secondes depuis 1970.
+    modifie: u32,
+}
+
+fn gros_cmd(args: &[&str], ctx: &Contexte<'_>, sortie: &mut dyn Write) -> std::io::Result<i32> {
+    let Some((json, nombre_voulu, cible)) = options(args, "--nombre", 1..=1000) else {
+        writeln!(sortie, "Commande mal écrite. Exemple : clean gros C: --nombre 50 (1 000 au plus).")?;
+        return Ok(USAGE);
+    };
+    let cible = cible.map_or_else(|| cible_par_defaut(ctx), str::to_string);
+    let arbre = match parcourir_cible(&cible, &Progression::default()) {
+        Ok(a) => a,
+        Err(e) => {
+            writeln!(sortie, "Refusé : {e}.")?;
+            return Ok(REFUS);
+        }
+    };
+    let liste = doublons::plus_gros(&arbre, nombre_voulu.unwrap_or(100) as usize);
+    if json {
+        let valeur = GrosJson {
+            format: FORMAT_JSON,
+            racine: affichable(&arbre.racine),
+            fichiers: liste
+                .iter()
+                .filter_map(|&i| {
+                    let n = arbre.noeud(i)?;
+                    Some(GrosFichierJson { chemin: affichable(&arbre.chemin(i)), taille: n.taille, modifie: n.modifie })
+                })
+                .collect(),
+        };
+        serde_json::to_writer_pretty(&mut *sortie, &valeur)?;
+        writeln!(sortie)?;
+        return Ok(OK);
+    }
+    writeln!(
+        sortie,
+        "{} : les {} plus gros fichiers, sur {} ({} au total).\n",
+        affichable(&arbre.racine),
+        nombre(liste.len() as u64),
+        nombre(arbre.fichiers),
+        taille(arbre.taille()),
+    )?;
+    for i in liste {
+        let Some(n) = arbre.noeud(i) else { continue };
+        writeln!(
+            sortie,
+            "{:>10}  {}  {}",
+            taille(n.taille),
+            format::jour(u64::from(n.modifie)),
+            affichable(&arbre.chemin(i))
+        )?;
+    }
+    Ok(OK)
+}
+
+#[derive(serde::Serialize)]
+struct DoublonsJson {
+    format: u32,
+    racine: String,
+    /// Taille minimale d'un fichier examiné, en octets.
+    seuil: u64,
+    candidats: u64,
+    lus: u64,
+    ignores: u64,
+    duree_ms: u64,
+    recuperable: u64,
+    groupes: Vec<GroupeJson>,
+}
+
+#[derive(serde::Serialize)]
+struct GroupeJson {
+    /// SHA-256 du contenu, en hexadécimal.
+    empreinte: String,
+    longueur: u64,
+    recuperable: u64,
+    copies: Vec<CopieJson>,
+}
+
+#[derive(serde::Serialize)]
+struct CopieJson {
+    chemin: String,
+    taille: u64,
+}
+
+fn doublons_cmd(args: &[&str], ctx: &Contexte<'_>, sortie: &mut dyn Write) -> std::io::Result<i32> {
+    let Some((json, seuil_mo, cible)) = options(args, "--seuil", 1..=1_000_000) else {
+        writeln!(sortie, "Commande mal écrite. Exemple : clean doublons C: --seuil 500 (en Mo).")?;
+        return Ok(USAGE);
+    };
+    let seuil = seuil_mo.map_or(doublons::SEUIL, |mo| mo << 20);
+    let cible = cible.map_or_else(|| cible_par_defaut(ctx), str::to_string);
+    if !json {
+        writeln!(sortie, "Recherche des fichiers en double de plus de {} dans {cible}…", taille(seuil))?;
+        sortie.flush()?;
+    }
+    let arbre = match parcourir_cible(&cible, &Progression::default()) {
+        Ok(a) => a,
+        Err(e) => {
+            writeln!(sortie, "Refusé : {e}.")?;
+            return Ok(REFUS);
+        }
+    };
+    // Les empreintes déjà calculées sont gardées à côté du journal, pour la recherche suivante.
+    let mut cache = match &ctx.journal {
+        Some(j) => Empreintes::lire(&j.chemin.with_file_name("empreintes.json")),
+        None => Empreintes::default(),
+    };
+    let r = doublons::chercher(&arbre.racine, doublons::candidats(&arbre, seuil), &mut cache, &Progression::default());
+    let _ = cache.ecrire();
+    let recuperable: u64 = r.groupes.iter().map(|g| g.recuperable()).sum();
+    if json {
+        let valeur = DoublonsJson {
+            format: FORMAT_JSON,
+            racine: affichable(&arbre.racine),
+            seuil,
+            candidats: r.candidats,
+            lus: r.lus,
+            ignores: r.ignores,
+            duree_ms: r.duree_ms,
+            recuperable,
+            groupes: r
+                .groupes
+                .iter()
+                .map(|g| GroupeJson {
+                    empreinte: g.empreinte.clone(),
+                    longueur: g.longueur,
+                    recuperable: g.recuperable(),
+                    copies: g
+                        .copies
+                        .iter()
+                        .map(|c| CopieJson { chemin: affichable(&c.chemin), taille: c.taille })
+                        .collect(),
+                })
+                .collect(),
+        };
+        serde_json::to_writer_pretty(&mut *sortie, &valeur)?;
+        writeln!(sortie)?;
+        return Ok(OK);
+    }
+    writeln!(
+        sortie,
+        "{} {} de doublons, {} récupérables. {} {} examinés, {} lus en {}.",
+        nombre(r.groupes.len() as u64),
+        if r.groupes.len() > 1 { "groupes" } else { "groupe" },
+        taille(recuperable),
+        nombre(r.candidats),
+        if r.candidats > 1 { "fichiers" } else { "fichier" },
+        taille(r.lus),
+        format::duree(r.duree_ms as f64 / 1000.0),
+    )?;
+    if r.ignores > 0 {
+        writeln!(sortie, "{} illisibles (en cours d’utilisation ou protégés), laissés de côté.", nombre(r.ignores))?;
+    }
+    for g in &r.groupes {
+        writeln!(
+            sortie,
+            "\n{} × {} copies : {} récupérables",
+            taille(g.copies.first().map_or(0, |c| c.taille)),
+            g.copies.len(),
+            taille(g.recuperable())
+        )?;
+        for c in &g.copies {
+            writeln!(sortie, "  {}", affichable(&c.chemin))?;
+        }
+    }
+    if !r.groupes.is_empty() {
+        writeln!(
+            sortie,
+            "\nPour retirer une copie : l’écran « Tout le disque » de Clean, avec un aperçu et la corbeille."
+        )?;
+    }
     Ok(OK)
 }
 

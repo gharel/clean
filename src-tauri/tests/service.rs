@@ -356,7 +356,10 @@ fn aucune_commande_ne_prend_de_chemin() {
                 || parametre == "go: u32"
                 // Disques virtuels (spec 008) : `wsl:{GUID}` ou `docker`, vérifié par
                 // clean_core::virtuels::id_valide puis retrouvé dans le catalogue.
-                || parametre == "disque: String";
+                || parametre == "disque: String"
+                // Doublons (spec 009) : des clés opaques de la dernière recherche, un nombre borné.
+                || parametre == "copies: Vec<String>"
+                || parametre == "nombre: u32";
             assert!(permis, "paramètre non prévu dans une commande : {parametre}");
         }
     }
@@ -642,4 +645,146 @@ fn agrandir_la_corbeille_borne_et_propose() {
         assert!(refait.blocages.is_empty(), "{:?}", refait.blocages);
         assert_eq!(refait.agrandir, None);
     }
+}
+
+/// Doublons (spec 009) : groupes, copie du cache en premier, copies protégées sans case, dernière
+/// copie jamais retirée, fichier changé refusé, et préparer ne bouge rien.
+#[test]
+fn doublons_proteges_derniere_copie_et_fichiers_changes() {
+    use clean_app::vue_disque::Cible;
+    let modele = vec![7u8; 2 << 20];
+    let autre = vec![9u8; 5 << 19];
+    let m = monde_avec("doublons", |bac| {
+        bac.fichier(r"Utilisateur\.cache\huggingface\hub\models--org--m\blobs\modele", &modele);
+        bac.fichier(r"Utilisateur\Documents\projet-b\modele.gguf", &modele);
+        bac.fichier(r"Utilisateur\OneDrive\modele.gguf", &modele);
+        bac.fichier(r"Utilisateur\AppData\Local\Google\DriveFS\cache\modele.bin", &modele);
+        bac.fichier(r"Utilisateur\Downloads\video.mp4", &autre);
+        bac.fichier(r"Utilisateur\Documents\video.mp4", &autre);
+    });
+    m.service.mesurer(&|_| {}).unwrap();
+    let utilisateur = m.bac.0.join("Utilisateur");
+    let resume = m.service.scanner_disque(Cible::Dossier(utilisateur.clone()), &|_| {}).unwrap();
+    let avant = empreinte(&utilisateur);
+    let vus = Mutex::new(0u32);
+    let r = m.service.chercher_doublons(resume.generation, 1 << 20, &|_| *vus.lock().unwrap() += 1).unwrap();
+    assert!(*vus.lock().unwrap() >= 1);
+    assert!(r.complet);
+    assert_eq!(r.groupes.len(), 2, "{r:?}");
+    assert_eq!(empreinte(&utilisateur), avant, "chercher des doublons a modifié le disque");
+
+    // Le modèle : 4 copies, celle du cache d'abord, les copies synchronisées à la fin et sans case.
+    let g = &r.groupes[0];
+    assert_eq!(g.copies.len(), 4);
+    assert_eq!(g.copies[0].regle.as_deref(), Some("huggingface"));
+    assert!(g.copies[0].se_retelecharge && g.copies[0].protegee.is_none());
+    assert!(!g.copies[1].se_retelecharge && g.copies[1].protegee.is_none(), "{:?}", g.copies[1]);
+    assert!(g.copies[2].protegee.is_some() && g.copies[3].protegee.is_some(), "{g:?}");
+    assert!(g.copies.iter().any(|c| c.dossier.ends_with("OneDrive") && c.protegee.is_some()));
+    assert!(g.copies.iter().any(|c| c.regle.as_deref() == Some("google-drive") && c.protegee.is_some()));
+    assert_eq!(g.recuperable, 2 * (2 << 20), "les deux copies libres, les protégées restent");
+    let cles: Vec<String> = g.copies.iter().map(|c| c.cle.clone()).collect();
+
+    // Refus : copie protégée, toutes les copies, clé inconnue ou d'une ancienne recherche.
+    assert!(m.service.preparer_doublons(std::slice::from_ref(&cles[2])).is_err());
+    assert!(m.service.preparer_doublons(&cles).is_err(), "la dernière copie ne part jamais");
+    assert!(m.service.preparer_doublons(&[]).is_err());
+    assert!(m.service.preparer_doublons(&["1:0:0".into()]).is_err());
+    assert!(m.service.preparer_doublons(&["x".into()]).is_err());
+    let apercu = m.service.preparer_doublons(&cles[..2]).unwrap();
+    assert_eq!(apercu.elements, 2, "{apercu:?}");
+    assert!(apercu.blocages.is_empty(), "{:?}", apercu.blocages);
+    assert_eq!(empreinte(&utilisateur), avant, "préparer a modifié le disque");
+
+    // La vidéo : la copie gardée change après l'aperçu → rien ne part.
+    let video = &r.groupes[1];
+    let telecharge = video.copies.iter().find(|c| c.dossier.ends_with("Downloads")).unwrap();
+    let apercu = m.service.preparer_doublons(std::slice::from_ref(&telecharge.cle)).unwrap();
+    std::thread::sleep(Duration::from_millis(20));
+    m.bac.fichier(r"Utilisateur\Documents\video.mp4", &autre);
+    let refus = m.service.executer(apercu.id, &|_| {}).unwrap_err();
+    assert!(refus.contains("Rien n’a été déplacé"), "{refus}");
+    assert!(utilisateur.join(r"Downloads\video.mp4").exists());
+    // La copie à retirer change : refus dès l'aperçu.
+    std::thread::sleep(Duration::from_millis(20));
+    m.bac.fichier(r"Utilisateur\Downloads\video.mp4", &autre);
+    assert!(m.service.preparer_doublons(std::slice::from_ref(&telecharge.cle)).is_err());
+
+    // Nouvelle recherche : les anciennes clés ne servent plus ; la copie part, l'autre reste.
+    let r2 = m.service.chercher_doublons(resume.generation, 1 << 20, &|_| {}).unwrap();
+    assert!(
+        m.service.preparer_doublons(std::slice::from_ref(&telecharge.cle)).is_err(),
+        "clé d'une ancienne recherche"
+    );
+    let video = r2.groupes.iter().find(|g| g.copies.iter().any(|c| c.nom == "video.mp4")).unwrap();
+    let telecharge = video.copies.iter().find(|c| c.dossier.ends_with("Downloads")).unwrap();
+    let apercu = m.service.preparer_doublons(std::slice::from_ref(&telecharge.cle)).unwrap();
+    let rapport = m.service.executer(apercu.id, &|_| {}).unwrap();
+    assert_eq!(rapport.deplaces, 1, "{rapport:?}");
+    assert!(!utilisateur.join(r"Downloads\video.mp4").exists());
+    assert!(utilisateur.join(r"Documents\video.mp4").exists());
+    let journal = m.service.journal();
+    assert_eq!(journal[0].nom, "Doublons");
+
+    // Les plus gros fichiers, avec la règle du catalogue.
+    let gros = m.service.gros_fichiers(resume.generation, 3).unwrap();
+    assert_eq!(gros.len(), 3);
+    assert!(gros[0].taille >= gros[1].taille && gros[1].taille >= gros[2].taille);
+    let gros = m.service.gros_fichiers(resume.generation, 6).unwrap();
+    assert!(gros.iter().any(|f| f.regle.as_deref() == Some("huggingface")));
+    assert!(m.service.gros_fichiers(resume.generation + 1, 3).is_err());
+}
+
+/// Rappel (spec 009) : désactivé par défaut, aucune tâche sans accord ; le réglage n'est enregistré
+/// que si la tâche a pu être créée ou retirée.
+#[test]
+fn rappel_cree_puis_retire_la_tache() {
+    use clean_app::vue_rappel::Planificateur;
+    struct Faux {
+        appels: Arc<Mutex<Vec<String>>>,
+        echoue: bool,
+    }
+    impl Planificateur for Faux {
+        fn creer(&self, exe: &Path) -> io::Result<()> {
+            self.appels.lock().unwrap().push(format!("creer {}", exe.extension().unwrap().to_string_lossy()));
+            if self.echoue { Err(io::Error::other("refusé")) } else { Ok(()) }
+        }
+        fn supprimer(&self) -> io::Result<()> {
+            self.appels.lock().unwrap().push("supprimer".into());
+            if self.echoue { Err(io::Error::other("refusé")) } else { Ok(()) }
+        }
+    }
+    let mut m = monde("rappel");
+    let appels = Arc::new(Mutex::new(Vec::new()));
+    m.service.planificateur = Box::new(Faux { appels: Arc::clone(&appels), echoue: false });
+    assert!(!m.service.reglages().rappel, "désactivé par défaut");
+    m.service.mesurer(&|_| {}).unwrap();
+    assert!(appels.lock().unwrap().is_empty(), "aucune tâche sans accord");
+
+    m.service.regler_rappel(true).unwrap();
+    assert!(m.service.reglages().rappel);
+    let fichier = m.bac.0.join(r"donnees\reglages.json");
+    assert!(clean_core::reglages::Reglages::lire(&fichier).rappel, "réglage enregistré");
+    m.service.regler_rappel(false).unwrap();
+    assert!(!m.service.reglages().rappel);
+    assert_eq!(*appels.lock().unwrap(), ["creer exe", "supprimer"]);
+
+    // La tâche refusée : le réglage ne change pas.
+    m.service.planificateur = Box::new(Faux { appels: Arc::clone(&appels), echoue: true });
+    assert!(m.service.regler_rappel(true).unwrap_err().contains("n’a pas pu être programmé"));
+    assert!(!m.service.reglages().rappel);
+    assert!(!clean_core::reglages::Reglages::lire(&fichier).rappel);
+}
+
+/// Rappel : le chiffre vient de la dernière mesure (règles qui passent par la corbeille).
+#[test]
+fn rappel_compte_ce_qui_se_vide_dans_la_derniere_mesure() {
+    let m = monde("rappel-mesure");
+    let mesure = m.service.mesurer(&|_| {}).unwrap();
+    let recuperable = clean_app::vue_rappel::recuperable(&mesure, &m.service.catalogue);
+    let total: u64 = mesure.lignes.iter().map(|l| l.taille).sum();
+    assert!(recuperable >= 30_000, "npm et Temp comptés : {recuperable}");
+    assert!(recuperable <= total);
+    let sauvee = m.service.derniere_mesure().unwrap();
+    assert_eq!(clean_app::vue_rappel::recuperable(&sauvee, &m.service.catalogue), recuperable);
 }

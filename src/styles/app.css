@@ -363,3 +363,33 @@ button.rang__principal:hover .rang__nom { text-decoration: underline; }
 @media (prefers-reduced-motion: reduce) { .progression--continue i { animation: none; width: 100%; opacity: 0.5; } }
 #avancee-chemin { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ligne--montree { outline: 2px solid var(--primary); outline-offset: -2px; border-radius: var(--radius-md); }
+
+/* Plus gros fichiers et doublons (spec 009) */
+.rang--gros { grid-template-columns: minmax(0, 1fr) auto auto; }
+.rang__famille { display: inline-flex; align-items: center; gap: 4px; }
+.doublons__tete { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px 24px; }
+.doublons__tete > div:first-child { display: grid; gap: 6px; flex: 1 1 320px; min-width: 0; }
+.doublons__avancee { display: grid; gap: 8px; }
+.doublons__avancee p { margin: 0; }
+.doublons { display: grid; gap: 16px; }
+.doublons:empty { display: none; }
+.doublons__total { margin: 0; font-weight: 600; }
+.doublon { display: grid; gap: 6px; padding-top: 16px; border-top: 1px solid var(--border); }
+.doublon__titre { display: flex; align-items: center; gap: 8px; margin: 0; font-size: var(--text-sm); font-weight: 600; }
+.doublon__titre .ico { flex: none; color: var(--muted-foreground); }
+.doublon__nom { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.doublon__copies { display: grid; margin: 0; padding: 0; list-style: none; }
+.copie { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; align-items: center; gap: 4px 10px; padding: 6px 0; }
+.copie__case { display: grid; place-items: center; color: var(--muted-foreground); }
+.copie__texte { display: grid; gap: 2px; min-width: 0; }
+label.copie__texte { cursor: pointer; }
+.copie__dossier { overflow-wrap: anywhere; }
+.copie__meta { font-size: var(--text-xs); color: var(--muted-foreground); }
+.copie--protegee .copie__dossier { color: var(--muted-foreground); }
+.copie__actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px 8px; }
+.doublons__action { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding-top: 16px; border-top: 1px solid var(--border); }
+.doublons__action p { margin: 0; }
+@media (max-width: 560px) {
+  .copie { grid-template-columns: 24px minmax(0, 1fr); }
+  .copie__actions { grid-column: 2; justify-content: flex-start; }
+}

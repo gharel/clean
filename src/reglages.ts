@@ -78,6 +78,7 @@ function rendre() {
     .map((j) => `<option value="${j}" ${j === r?.dormant_jours ? "selected" : ""}>${NOMS_DELAIS[j] ?? `${j} jours`}</option>`)
     .join("");
   $<HTMLInputElement>("#scan-ouverture").checked = r.scan_rapide_ouverture;
+  $<HTMLInputElement>("#rappel").checked = r.rappel;
   rendreCorbeille(r.corbeille);
   rendreTheme(themeCourant());
 }
@@ -136,6 +137,16 @@ export function brancherReglages(surChangement: () => void) {
   $<HTMLInputElement>("#scan-ouverture").addEventListener("change", (ev) => {
     const actif = (ev.target as HTMLInputElement).checked;
     void modifier(() => api.reglerScanOuverture(actif), "Le réglage n’a pas changé", false);
+  });
+  $<HTMLInputElement>("#rappel").addEventListener("change", (ev) => {
+    // La tâche planifiée prend un instant : l'interrupteur attend, aucun second clic n'est perdu.
+    const interrupteur = ev.target as HTMLInputElement;
+    const actif = interrupteur.checked;
+    interrupteur.disabled = true;
+    void modifier(() => api.reglerRappel(actif), "Le rappel n’a pas changé", false).finally(() => {
+      interrupteur.disabled = false;
+      interrupteur.focus();
+    });
   });
   for (const radio of $$<HTMLInputElement>('input[name="theme"]')) {
     radio.addEventListener("change", () => {
