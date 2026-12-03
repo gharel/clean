@@ -3,14 +3,15 @@ import "./styles/app.css";
 import { api } from "./api";
 import { $, $$, etat } from "./etat";
 import { I } from "./icones";
+import { brancherDisque, chargerVolumes, rendreDisque } from "./disque";
 import { brancherJournal, chargerCorbeille, chargerJournal } from "./journal";
-import { brancherVider, chargerDerniereMesure, mesurer, rendreAction, rendreVider } from "./vider";
+import { brancherVider, chargerDerniereMesure, mesurer, montrerRegle, rendreAction, rendreVider } from "./vider";
 
 for (const v of $$("[data-version]")) v.textContent = __VERSION__;
 
 // ---------- Navigation ----------
 function aller(ecran: string) {
-  const cible = ecran === "journal" ? "journal" : "vider";
+  const cible = ecran === "journal" || ecran === "disque" ? ecran : "vider";
   etat.ecran = cible;
   for (const s of $$(".ecran")) s.hidden = s.id !== `ecran-${cible}`;
   for (const a of $$("[data-ecran]")) {
@@ -19,6 +20,10 @@ function aller(ecran: string) {
   }
   if (location.hash !== `#${cible}`) history.replaceState(null, "", `#${cible}`);
   if (cible === "journal") void chargerJournal();
+  if (cible === "disque") {
+    rendreDisque();
+    void chargerVolumes();
+  }
   rendreAction();
   window.scrollTo(0, 0);
 }
@@ -92,6 +97,10 @@ async function demarrer() {
   appliquerTheme(theme);
   brancherVider(apresAction);
   brancherJournal(apresVidage);
+  brancherDisque((regle) => {
+    aller("vider");
+    montrerRegle(regle);
+  });
   aller(location.hash.slice(1) || "vider");
   etat.regles = await api.catalogue();
   await Promise.all([chargerDerniereMesure(), chargerEspace(), chargerCorbeille()]);

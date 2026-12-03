@@ -10,6 +10,7 @@ pub mod apercu;
 pub mod catalogue;
 pub mod chemins;
 pub mod corbeille;
+pub mod disque;
 pub mod format;
 pub mod journal;
 pub mod mesure;

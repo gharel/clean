@@ -319,7 +319,11 @@ fn aucune_commande_ne_prend_de_chemin() {
                 || parametre == "jeton: u64"
                 || parametre == "regles: Vec<String>"
                 || parametre == "regle: String"
-                || parametre == "cle: Option<String>";
+                || parametre == "cle: Option<String>"
+                // Un volume (« C: »), vérifié par clean_core::disque::verifier_volume, puis des numéros de nœuds.
+                || parametre == "volume: String"
+                || parametre == "generation: u32"
+                || parametre == "noeud: u32";
             assert!(permis, "paramètre non prévu dans une commande : {parametre}");
         }
     }
@@ -385,4 +389,51 @@ fn les_liens_viennent_du_catalogue() {
     assert_eq!(m.service.lien("epic", None).unwrap(), "com.epicgames.launcher://store");
     assert!(m.service.lien("npm", None).is_err());
     assert!(m.service.lien("inconnue", None).is_err());
+}
+
+/// « Tout le disque » : un parcours, des niveaux qui ne bougent rien, et la règle du catalogue
+/// retrouvée pour un dossier connu.
+#[test]
+fn tout_le_disque_niveau_par_niveau() {
+    use clean_app::vue_disque::Cible;
+    let m = monde("disque");
+    m.service.mesurer(&|_| {}).unwrap();
+    let avant = empreinte(&m.bac.0);
+    let racine = m.bac.0.join("Utilisateur");
+    let vus = Mutex::new(0u32);
+    let resume = m.service.scanner_disque(Cible::Dossier(racine.clone()), &|_| *vus.lock().unwrap() += 1).unwrap();
+    assert!(*vus.lock().unwrap() >= 1, "au moins un avancement");
+    assert!(resume.complet);
+    assert_eq!(resume.fichiers, 4);
+
+    let n0 = m.service.niveau_disque(resume.generation, 0).unwrap();
+    assert_eq!(n0.elements[0].nom, "AppData");
+    assert_eq!(n0.taille, resume.taille);
+    assert_eq!(n0.fil.len(), 1);
+    let appdata = &n0.elements[0];
+    assert_eq!(appdata.sous[0].nom, "Local", "un niveau d’avance pour la carte");
+    let local = m.service.niveau_disque(resume.generation, appdata.noeud).unwrap();
+    let local = m.service.niveau_disque(resume.generation, local.elements[0].noeud).unwrap();
+    assert_eq!(local.fil.len(), 3);
+    let npm = local.elements.iter().find(|e| e.nom == "npm-cache").unwrap();
+    assert_eq!(npm.regle.as_deref(), Some("npm"), "dossier du catalogue reconnu");
+    let temp = local.elements.iter().find(|e| e.nom == "Temp").unwrap();
+    assert_eq!(temp.regle.as_deref(), Some("temp"));
+
+    // Un fichier n'est pas un niveau ; une génération périmée est refusée.
+    let fichier = local.elements.iter().find(|e| e.genre == clean_core::disque::Genre::Fichier);
+    if let Some(f) = fichier {
+        assert!(m.service.niveau_disque(resume.generation, f.noeud).is_err());
+    }
+    assert!(m.service.niveau_disque(resume.generation + 1, 0).is_err());
+    assert!(m.service.niveau_disque(resume.generation, u32::MAX - 1).is_err());
+    assert!(m.service.chemin_disque(resume.generation, npm.noeud).unwrap().ends_with("npm-cache"));
+    assert_eq!(empreinte(&m.bac.0), avant, "« Tout le disque » a modifié le disque");
+
+    // Un deuxième parcours remplace le premier.
+    let second = m.service.scanner_disque(Cible::Dossier(racine), &|_| {}).unwrap();
+    assert!(m.service.niveau_disque(resume.generation, 0).is_err());
+    assert!(m.service.niveau_disque(second.generation, 0).is_ok());
+    // Un volume qui n'en est pas un est refusé.
+    assert!(m.service.scanner_disque(Cible::Volume(r"C:\Windows".into()), &|_| {}).is_err());
 }

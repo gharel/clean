@@ -204,6 +204,8 @@ pub struct Service {
     mesure_en_cours: AtomicBool,
     /// Délai avant qu'un projet soit dit « dormant », en jours.
     pub dormant_jours: std::sync::atomic::AtomicU32,
+    /// « Tout le disque » : l'arbre du dernier parcours (spec 005).
+    pub disque: crate::vue_disque::EtatDisque,
 }
 
 /// Délai par défaut avant qu'un projet soit dit « dormant ».
@@ -245,6 +247,7 @@ impl Service {
             compteur: AtomicU64::new(1),
             mesure_en_cours: AtomicBool::new(false),
             dormant_jours: std::sync::atomic::AtomicU32::new(DORMANT_PAR_DEFAUT),
+            disque: crate::vue_disque::EtatDisque::default(),
         }
     }
 

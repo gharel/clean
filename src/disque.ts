@@ -1,0 +1,416 @@
+// Écran « Tout le disque » (spec 005) : parcours sans droits, carte de l'espace en canvas,
+// classement « Les plus gros » en liste virtualisée. Aucune suppression depuis cet écran.
+import { api } from "./api";
+import { $, $$, FAMILLES } from "./etat";
+import { carte, type Case, type Rect, sous } from "./carte";
+import { date, duree, echapper, nombre, pluriel, taille } from "./format";
+import { I } from "./icones";
+import type { AvanceeDisque, ElementDisque, NiveauDisque, ResumeDisque } from "./types";
+
+const HAUTEUR_RANG = 56;
+
+const d = {
+  volumes: [] as string[],
+  volume: "",
+  resume: null as ResumeDisque | null,
+  niveau: null as NiveauDisque | null,
+  enCours: false,
+  avancee: null as AvanceeDisque | null,
+  /** Élément montré sur la carte (survol de la souris ou focus d'une ligne). */
+  actif: -1,
+};
+let cases: Case<ElementDisque>[] = [];
+let allerVers: (regle: string) => void = () => {};
+
+const volumeCourt = (v: string) => v.replace(/\\$/, "");
+const part = (t: number, total: number) => (total > 0 ? Math.round((t / total) * 1000) / 10 : 0);
+const pourcent = (p: number) => `${String(p).replace(".", ",")}\u00a0%`;
+
+const ICONES = {
+  dossier: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>',
+  fichier: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/></svg>',
+  lien: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>',
+  explorateur: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg>',
+  vider: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/><path d="M13 6h8"/><path d="M13 12h8"/><path d="M13 18h8"/></svg>',
+};
+
+// ---------------------------------------------------------------------------------------------
+// Parcours
+// ---------------------------------------------------------------------------------------------
+
+export async function chargerVolumes() {
+  if (d.volumes.length) return;
+  d.volumes = await api.volumes().catch(() => ["C:\\"]);
+  d.volume = d.volumes[0] ?? "C:\\";
+  rendreDisque();
+}
+
+async function scanner() {
+  if (d.enCours) return;
+  d.enCours = true;
+  d.avancee = null;
+  statut("");
+  rendreDisque();
+  $<HTMLButtonElement>('[data-action="annuler-disque"]').focus();
+  try {
+    const resume = await api.scannerDisque(d.volume, (a) => {
+      d.avancee = a;
+      rendreAvancee();
+    });
+    d.resume = resume;
+    d.enCours = false;
+    await ouvrir(0);
+    if (!resume.complet) {
+      statut(alerte("Analyse arrêtée", "La carte montre ce qui avait été lu avant l’arrêt.", "info"));
+    }
+  } catch (e) {
+    d.enCours = false;
+    statut(alerte("L’analyse du disque a échoué", echapper(String(e))));
+  } finally {
+    d.enCours = false;
+    rendreDisque();
+  }
+}
+
+async function ouvrir(noeud: number) {
+  if (!d.resume) return;
+  try {
+    d.niveau = await api.niveauDisque(d.resume.generation, noeud);
+    d.actif = -1;
+    rendreDisque();
+    $("#liste-disque").scrollTop = 0;
+    rendreListe();
+  } catch (e) {
+    statut(alerte("Impossible d’ouvrir ce dossier", echapper(String(e))));
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Affichage
+// ---------------------------------------------------------------------------------------------
+
+function alerte(titre: string, texte: string, type: "attention" | "info" = "attention") {
+  return `<div class="ui-alert ui-alert--${type}">${type === "attention" ? I.alerte : I.info}<p class="ui-alert__title">${titre}</p>${texte ? `<p class="ui-alert__description">${texte}</p>` : ""}</div>`;
+}
+
+function statut(html: string) {
+  $("#statut-disque").innerHTML = html;
+}
+
+function rendreAvancee() {
+  const a = d.avancee;
+  $("#avancee-texte").innerHTML = a
+    ? `<span class="chiffre">${nombre(a.fichiers)}</span> ${pluriel(a.fichiers, "fichier", "fichiers")} lus, <span class="chiffre">${taille(a.taille)}</span>`
+    : "Lecture des dossiers…";
+  $("#avancee-chemin").textContent = a?.en_cours ?? "";
+}
+
+export function rendreDisque() {
+  const r = d.resume;
+  const v = volumeCourt(d.volume || "C:");
+  const choix = $<HTMLSelectElement>("#choix-volume");
+  if (choix.options.length !== d.volumes.length) {
+    choix.innerHTML = d.volumes.map((x) => `<option value="${echapper(x)}">${echapper(volumeCourt(x))}</option>`).join("");
+  }
+  choix.value = d.volume;
+  choix.disabled = d.enCours;
+  $("#choix-volume-zone").hidden = d.volumes.length < 2;
+  const lancer = $<HTMLButtonElement>('[data-action="scanner"]');
+  lancer.hidden = d.enCours;
+  lancer.textContent = r ? `Relancer l’analyse de ${v}` : `Analyser ${v}`;
+  $('[data-action="annuler-disque"]').hidden = !d.enCours;
+  $("#avancee-disque").hidden = !d.enCours;
+  if (d.enCours) rendreAvancee();
+  $("#accueil-disque").hidden = d.enCours || !!d.niveau;
+  $("#vue-disque").hidden = d.enCours || !d.niveau;
+  $("#note-disque").textContent = r
+    ? `${volumeCourt(r.racine)} : ${taille(r.taille)} sur le disque, ${nombre(r.fichiers)} ${pluriel(r.fichiers, "fichier", "fichiers")}, lus en ${duree(r.duree_ms)}${r.illisibles ? `\u00a0; ${nombre(r.illisibles)} ${pluriel(r.illisibles, "dossier illisible", "dossiers illisibles")} sans droits` : ""}.`
+    : "Ce qui occupe le disque, dossier par dossier. Rien n’est modifié.";
+  if (!d.niveau || d.enCours) return;
+  rendreFil();
+  dessinerCarte();
+  rendreListe();
+}
+
+function rendreFil() {
+  const n = d.niveau;
+  if (!n) return;
+  $("#fil-disque").innerHTML = n.fil
+    .map((f, i) => {
+      const nom = echapper(i === 0 ? volumeCourt(f.nom) : f.nom);
+      return i === n.fil.length - 1
+        ? `<li><span aria-current="page">${nom}</span></li>`
+        : `<li><button type="button" class="fil__lien" data-entrer="${f.noeud}">${nom}</button></li>`;
+    })
+    .join("");
+  const plusGros = n.elements[0];
+  $("#titre-plus-gros").textContent = `Les plus gros de ${n.fil.length > 1 ? n.fil[n.fil.length - 1]?.nom : volumeCourt(n.chemin)}`;
+  $("#total-niveau").textContent = `${taille(n.taille)}, ${nombre(n.elements.length + n.autres)} ${pluriel(n.elements.length + n.autres, "élément", "éléments")}`;
+  $("#carte").setAttribute(
+    "aria-label",
+    plusGros
+      ? `Carte de ${n.chemin} : ${n.elements.length} éléments ; le plus gros, ${plusGros.nom}, occupe ${taille(plusGros.taille)} (${pourcent(part(plusGros.taille, n.taille))}).`
+      : `Carte de ${n.chemin} : vide.`,
+  );
+}
+
+// ---------------------------------------------------------------------------------------------
+// Carte (canvas)
+// ---------------------------------------------------------------------------------------------
+
+function couleurs() {
+  const s = getComputedStyle(document.documentElement);
+  const v = (nom: string) => s.getPropertyValue(nom).trim() || "#888";
+  const familles: Record<string, string> = Object.fromEntries(FAMILLES.map((f) => [f.id, v(`--f-${f.id}`)]));
+  return { familles, autres: v("--f-autres"), fond: v("--card"), texte: v("--foreground"), bord: v("--card") };
+}
+
+/** Disposition gardée tant que le niveau et la taille ne changent pas. */
+let disposition: { niveau: NiveauDisque | null; w: number; h: number; sous: Rect[][] } = { niveau: null, w: 0, h: 0, sous: [] };
+
+function disposer(largeur: number, hauteur: number) {
+  const n = d.niveau;
+  if (disposition.niveau === n && disposition.w === largeur && disposition.h === hauteur) return;
+  cases = n ? carte(n.elements, (e) => e.taille, { x: 0, y: 0, w: largeur, h: hauteur }) : [];
+  // Un niveau d'avance : les plus gros enfants de chaque dossier assez grand, dans sa case.
+  const sousCases = cases.map((k) =>
+    k.element.genre === "dossier" && k.element.sous.length && k.w > 40 && k.h > 34
+      ? carte(k.element.sous, (x) => x.taille, { x: k.x + 3, y: k.y + 20, w: k.w - 6, h: k.h - 23 })
+      : [],
+  );
+  disposition = { niveau: n, w: largeur, h: hauteur, sous: sousCases };
+}
+
+/** Dessine le niveau affiché, tracés regroupés par couleur ; rend la durée (ms), pour le test de charge. */
+export function dessinerCarte(): number {
+  const debut = performance.now();
+  const n = d.niveau;
+  const toile = $<HTMLCanvasElement>("#carte");
+  const calque = $<HTMLCanvasElement>("#carte-survol");
+  const zone = toile.parentElement as HTMLElement;
+  const largeur = Math.max(0, zone.clientWidth);
+  const hauteur = Math.round(Math.min(440, Math.max(220, largeur * 0.55)));
+  const dpr = window.devicePixelRatio || 1;
+  for (const c of [toile, calque]) {
+    if (c.width !== Math.round(largeur * dpr) || c.height !== Math.round(hauteur * dpr)) {
+      c.width = Math.round(largeur * dpr);
+      c.height = Math.round(hauteur * dpr);
+      c.style.height = `${hauteur}px`;
+    }
+  }
+  const ctx = toile.getContext("2d");
+  if (!ctx || !n) return 0;
+  disposer(largeur, hauteur);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const c = couleurs();
+  ctx.fillStyle = c.fond;
+  ctx.fillRect(0, 0, largeur, hauteur);
+  const traces = new Map<string, { dossiers: Path2D; fichiers: Path2D; sous: Path2D }>();
+  const bords = new Path2D();
+  for (const [i, k] of cases.entries()) {
+    if (k.w < 0.5 || k.h < 0.5) continue;
+    const e = k.element;
+    const teinte = e.famille ? (c.familles[e.famille] ?? c.autres) : c.autres;
+    let t = traces.get(teinte);
+    if (!t) {
+      t = { dossiers: new Path2D(), fichiers: new Path2D(), sous: new Path2D() };
+      traces.set(teinte, t);
+    }
+    (e.genre === "dossier" ? t.dossiers : t.fichiers).rect(k.x, k.y, k.w, k.h);
+    for (const s of disposition.sous[i] ?? []) {
+      if (s.w >= 1 && s.h >= 1) t.sous.rect(s.x + 0.5, s.y + 0.5, s.w - 1, s.h - 1);
+    }
+    if (k.w >= 2 && k.h >= 2) bords.rect(k.x + 0.5, k.y + 0.5, k.w - 1, k.h - 1);
+  }
+  for (const [teinte, t] of traces) {
+    ctx.fillStyle = teinte;
+    ctx.globalAlpha = 0.5;
+    ctx.fill(t.dossiers);
+    ctx.globalAlpha = 0.9;
+    ctx.fill(t.fichiers);
+    ctx.globalAlpha = 0.85;
+    ctx.fill(t.sous);
+  }
+  ctx.globalAlpha = 1;
+  ctx.strokeStyle = c.bord;
+  ctx.lineWidth = 1;
+  ctx.stroke(bords);
+  ctx.font = "500 12px Inter, system-ui, sans-serif";
+  ctx.textBaseline = "top";
+  ctx.fillStyle = c.texte;
+  for (const k of cases) {
+    if (k.w <= 64 || k.h <= 18) continue;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(k.x, k.y, k.w - 4, k.h);
+    ctx.clip();
+    ctx.fillText(`${k.element.nom}  ${taille(k.element.taille)}`, k.x + 6, k.y + 5);
+    ctx.restore();
+  }
+  dessinerSurvol();
+  const temps = performance.now() - debut;
+  (window as unknown as { __dessinCarte: number }).__dessinCarte = temps;
+  return temps;
+}
+
+/** Le contour de l'élément montré, sur un calque à part : survoler ne redessine pas la carte. */
+function dessinerSurvol() {
+  const calque = $<HTMLCanvasElement>("#carte-survol");
+  const ctx = calque.getContext("2d");
+  if (!ctx) return;
+  const dpr = window.devicePixelRatio || 1;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, calque.width, calque.height);
+  const k = cases[d.actif];
+  if (!k) return;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue("--foreground").trim() || "#000";
+  ctx.lineWidth = 2;
+  ctx.strokeRect(k.x + 1, k.y + 1, Math.max(0, k.w - 2), Math.max(0, k.h - 2));
+}
+
+function bulle(e: ElementDisque | null, x = 0, y = 0) {
+  const b = $("#bulle-carte");
+  if (!e || !d.niveau) {
+    b.hidden = true;
+    return;
+  }
+  b.innerHTML = `<strong>${echapper(e.nom)}</strong><span class="chiffre">${taille(e.taille)}</span><span>${pourcent(part(e.taille, d.niveau.taille))} de ${echapper(d.niveau.fil[d.niveau.fil.length - 1]?.nom ?? "")}</span>`;
+  b.hidden = false;
+  const zone = (b.parentElement as HTMLElement).getBoundingClientRect();
+  const l = b.offsetWidth;
+  b.style.left = `${Math.min(Math.max(0, x + 12), zone.width - l - 4)}px`;
+  b.style.top = `${Math.min(y + 16, zone.height - b.offsetHeight - 4)}px`;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Liste virtualisée
+// ---------------------------------------------------------------------------------------------
+
+function rangHTML(e: ElementDisque, i: number, total: number): string {
+  const n = d.niveau as NiveauDisque;
+  const p = part(e.taille, n.taille);
+  const entrer = e.genre === "dossier" && !e.illisible && e.nombre > 0;
+  const meta = [
+    e.genre === "lien" ? "Lien, non suivi" : "",
+    e.illisible ? "Illisible sans droits" : "",
+    e.genre === "dossier" && !e.illisible ? `${nombre(e.nombre)} ${pluriel(e.nombre, "élément", "éléments")}` : "",
+    e.modifie ? `modifié le ${date(e.modifie)}` : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  const nom = `${ICONES[e.genre]}<span class="rang__texte"><span class="rang__nom">${echapper(e.nom)}</span><span class="rang__meta">${meta}</span></span>`;
+  const famille = e.famille ? `style="--c:var(--f-${e.famille})"` : "";
+  return `<div class="rang" role="listitem" aria-posinset="${i + 1}" aria-setsize="${total}" data-index="${i}" style="top:${i * HAUTEUR_RANG}px">
+    ${entrer ? `<button type="button" class="rang__principal" data-entrer="${e.noeud}">${nom}</button>` : `<span class="rang__principal" tabindex="0">${nom}</span>`}
+    <span class="rang__part" aria-hidden="true"><i ${famille} style="width:${p}%"></i></span>
+    <span class="rang__taille"><span class="chiffre">${taille(e.taille)}</span><span class="rang__pourcent">${pourcent(p)}</span></span>
+    <span class="rang__actions">
+      ${e.regle ? `<button type="button" class="ui-btn ui-btn--ghost ui-btn--icon" data-voir-regle="${echapper(e.regle)}" aria-label="Voir ${echapper(e.nom)} dans Ce qui se vide" title="Voir dans Ce qui se vide">${ICONES.vider}</button>` : ""}
+      <button type="button" class="ui-btn ui-btn--ghost ui-btn--icon" data-explorer="${e.noeud}" aria-label="Montrer ${echapper(e.nom)} dans l’Explorateur" title="Montrer dans l’Explorateur">${ICONES.explorateur}</button>
+    </span>
+  </div>`;
+}
+
+function rendreListe() {
+  const n = d.niveau;
+  const liste = $("#liste-disque");
+  if (!n) return;
+  const total = n.elements.length;
+  const espace = $("#liste-espace");
+  espace.style.height = `${total * HAUTEUR_RANG}px`;
+  const debut = Math.max(0, Math.floor(liste.scrollTop / HAUTEUR_RANG) - 4);
+  const fin = Math.min(total, debut + Math.ceil(liste.clientHeight / HAUTEUR_RANG) + 8);
+  const actif = document.activeElement as HTMLElement | null;
+  const garde = actif && espace.contains(actif) ? (actif.closest<HTMLElement>(".rang")?.dataset.index ?? null) : null;
+  const quoi = actif?.dataset.entrer ? "entrer" : actif?.dataset.explorer ? "explorer" : null;
+  espace.innerHTML = n.elements
+    .slice(debut, fin)
+    .map((e, k) => rangHTML(e, debut + k, total))
+    .join("");
+  if (garde !== null) {
+    const rang = $<HTMLElement>(`.rang[data-index="${garde}"]`, espace);
+    (quoi ? $<HTMLElement>(`[data-${quoi}]`, rang ?? espace) : $<HTMLElement>(".rang__principal", rang ?? espace))?.focus({ preventScroll: true });
+  }
+  $("#autres-disque").textContent = n.autres
+    ? `Et ${nombre(n.autres)} ${pluriel(n.autres, "autre élément", "autres éléments")}, ${taille(n.autres_taille)} en tout.`
+    : "";
+  $("#vide-disque").hidden = total > 0;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Interactions
+// ---------------------------------------------------------------------------------------------
+
+function activer(i: number) {
+  if (d.actif === i) return;
+  d.actif = i;
+  dessinerSurvol();
+}
+
+export function brancherDisque(voirRegle: (regle: string) => void) {
+  allerVers = voirRegle;
+  document.addEventListener("click", (ev) => {
+    const b = (ev.target as HTMLElement).closest<HTMLElement>("button");
+    if (!b) return;
+    if (b.dataset.action === "scanner") void scanner();
+    else if (b.dataset.action === "annuler-disque") void api.annulerDisque();
+    else if (b.dataset.entrer !== undefined) void ouvrir(Number(b.dataset.entrer));
+    else if (b.dataset.explorer !== undefined && d.resume) {
+      api.ouvrirExplorateur(d.resume.generation, Number(b.dataset.explorer)).catch((e) => {
+        statut(alerte("Impossible d’ouvrir l’Explorateur", echapper(String(e))));
+      });
+    } else if (b.dataset.voirRegle) allerVers(b.dataset.voirRegle);
+  });
+  $<HTMLSelectElement>("#choix-volume").addEventListener("change", (ev) => {
+    d.volume = (ev.target as HTMLSelectElement).value;
+    rendreDisque();
+  });
+  const liste = $("#liste-disque");
+  let image = 0;
+  liste.addEventListener("scroll", () => {
+    cancelAnimationFrame(image);
+    image = requestAnimationFrame(rendreListe);
+  });
+  liste.addEventListener("focusin", (ev) => {
+    const rang = (ev.target as HTMLElement).closest<HTMLElement>(".rang");
+    if (rang) activer(Number(rang.dataset.index));
+  });
+  liste.addEventListener("mouseover", (ev) => {
+    const rang = (ev.target as HTMLElement).closest<HTMLElement>(".rang");
+    if (rang) activer(Number(rang.dataset.index));
+  });
+  const toile = $<HTMLCanvasElement>("#carte");
+  toile.addEventListener("mousemove", (ev) => {
+    const k = sous(cases, ev.offsetX, ev.offsetY);
+    activer(k ? cases.indexOf(k) : -1);
+    bulle(k?.element ?? null, ev.offsetX, ev.offsetY);
+    toile.style.cursor = k && k.element.genre === "dossier" && k.element.nombre > 0 ? "pointer" : "default";
+  });
+  toile.addEventListener("mouseleave", () => {
+    activer(-1);
+    bulle(null);
+  });
+  toile.addEventListener("click", (ev) => {
+    const k = sous(cases, ev.offsetX, ev.offsetY);
+    if (k && k.element.genre === "dossier" && !k.element.illisible && k.element.nombre > 0) void ouvrir(k.element.noeud);
+  });
+  let redessin = 0;
+  new ResizeObserver(() => {
+    cancelAnimationFrame(redessin);
+    redessin = requestAnimationFrame(() => {
+      if (d.niveau && !$("#vue-disque").hidden) dessinerCarte();
+    });
+  }).observe(toile.parentElement as HTMLElement);
+  // Le thème change les couleurs de la carte.
+  new MutationObserver(() => d.niveau && dessinerCarte()).observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ["data-theme", "class"],
+  });
+}
+
+// Pour le test de charge : redessiner la carte à la demande et mesurer.
+(window as unknown as { __redessinerCarte: () => number }).__redessinerCarte = dessinerCarte;
+
+export const etatDisque = d;
+export const lignesDisque = () => $$(".rang");

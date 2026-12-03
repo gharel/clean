@@ -2,7 +2,7 @@
 // api-simulee.ts (voir vite.config.ts).
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import type { Api, Avancement, LigneMesure, MesureSauvee, RapportVue } from "./types";
+import type { Api, AvanceeDisque, Avancement, LigneMesure, MesureSauvee, RapportVue, ResumeDisque } from "./types";
 
 async function avecEvenement<T, E>(nom: string, rappel: (e: E) => void, action: () => Promise<T>): Promise<T> {
   const arreter = await listen<E>(nom, (e) => rappel(e.payload));
@@ -28,4 +28,10 @@ export const api: Api = {
   viderCorbeille: (jeton) => invoke("vider_corbeille", { jeton }),
   ouvrirCorbeille: () => invoke("ouvrir_corbeille"),
   ouvrirLien: (regle, cle) => invoke("ouvrir_lien", { regle, cle }),
+  volumes: () => invoke("volumes"),
+  scannerDisque: (volume, surAvancee) =>
+    avecEvenement<ResumeDisque, AvanceeDisque>("disque-avancee", surAvancee, () => invoke("scanner_disque", { volume })),
+  annulerDisque: () => invoke("annuler_disque"),
+  niveauDisque: (generation, noeud) => invoke("niveau_disque", { generation, noeud }),
+  ouvrirExplorateur: (generation, noeud) => invoke("ouvrir_explorateur", { generation, noeud }),
 };

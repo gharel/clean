@@ -1,4 +1,5 @@
-//! Ligne de commande de Clean : `clean caches`, `clean vider <cible>` (aperçu), `--oui` pour agir.
+//! Ligne de commande de Clean : `clean caches`, `clean vider <cible>` (aperçu), `--oui` pour agir,
+//! `clean disque C:` (tout le disque, lecture seule).
 
 #![forbid(unsafe_code)]
 
@@ -12,6 +13,7 @@ use clean_core::apercu::{self, Apercu};
 use clean_core::catalogue::{self, Catalogue, Environnement, Methode, Niveau, Regle};
 use clean_core::chemins::Interdits;
 use clean_core::corbeille::{self, Corbeille, Rapport};
+use clean_core::disque::{self, Arbre, Genre, Progression};
 use clean_core::format::{self, nombre, taille};
 use clean_core::journal::Journal;
 use clean_core::mesure::{Mesure, mesurer_emplacement_rapide};
@@ -37,6 +39,8 @@ Utilisation :
   clean vider <cible>            Aperçu : la liste exacte de ce qui partirait (rien ne bouge)
   clean vider <cible>/<clé>      Un seul emplacement de la cible (clé donnée par caches --json)
   clean vider <cible> --oui      Met à la corbeille ce que l’aperçu liste
+  clean disque C: [--json] [--profondeur N]
+                                 Tout le disque (ou un dossier) : les plus gros, niveau par niveau
   clean aide | --version
 
 Rien n’est supprimé : tout passe par la corbeille de Windows.";
@@ -49,6 +53,7 @@ pub fn lancer(args: &[String], ctx: &Contexte<'_>, sortie: &mut dyn Write) -> i3
         ["caches", "--json"] => caches(ctx, true, sortie),
         ["vider", cible] => vider(ctx, cible, false, sortie),
         ["vider", cible, "--oui"] | ["vider", "--oui", cible] => vider(ctx, cible, true, sortie),
+        ["disque", reste @ ..] => disque_cmd(reste, sortie),
         ["--version"] => writeln!(sortie, "clean {}", env!("CARGO_PKG_VERSION")).map(|_| OK),
         [] | ["aide"] | ["--help"] | ["-h"] => writeln!(sortie, "{AIDE}").map(|_| OK),
         _ => writeln!(sortie, "Commande inconnue.\n\n{AIDE}").map(|_| USAGE),
@@ -333,6 +338,146 @@ fn afficher_rapport(rapport: &Rapport, sortie: &mut dyn Write) -> std::io::Resul
         }
     }
     Ok(())
+}
+
+// ---------------------------------------------------------------------------------------------
+// clean disque
+// ---------------------------------------------------------------------------------------------
+
+#[derive(serde::Serialize)]
+struct NoeudJson {
+    nom: String,
+    genre: Genre,
+    taille: u64,
+    modifie: u32,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    illisible: bool,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    enfants: Vec<NoeudJson>,
+}
+
+fn noeud_json(arbre: &Arbre, i: u32, profondeur: u32) -> NoeudJson {
+    let n = arbre.noeud(i).copied();
+    NoeudJson {
+        nom: arbre.nom(i),
+        genre: n.map_or(Genre::Dossier, |n| n.genre),
+        taille: n.map_or(0, |n| n.taille),
+        modifie: n.map_or(0, |n| n.modifie),
+        illisible: n.is_some_and(|n| n.drapeaux & disque::ILLISIBLE != 0),
+        enfants: if profondeur == 0 {
+            Vec::new()
+        } else {
+            arbre.enfants_tries(i).into_iter().map(|e| noeud_json(arbre, e, profondeur - 1)).collect()
+        },
+    }
+}
+
+fn ecrire_niveau(
+    arbre: &Arbre,
+    i: u32,
+    profondeur: u32,
+    retrait: usize,
+    sortie: &mut dyn Write,
+) -> std::io::Result<()> {
+    const MONTRES: usize = 20;
+    let enfants = arbre.enfants_tries(i);
+    for &e in enfants.iter().take(MONTRES) {
+        let Some(n) = arbre.noeud(e) else { continue };
+        let marque = match n.genre {
+            Genre::Dossier if n.drapeaux & disque::ILLISIBLE != 0 => "  (illisible)",
+            Genre::Dossier => "\\",
+            Genre::Lien => "  (lien, non suivi)",
+            Genre::Fichier => "",
+        };
+        writeln!(sortie, "{:>10}  {}{}{}", taille(n.taille), "  ".repeat(retrait), arbre.nom(e), marque)?;
+        if profondeur > 1 && n.genre == Genre::Dossier {
+            ecrire_niveau(arbre, e, profondeur - 1, retrait + 1, sortie)?;
+        }
+    }
+    if enfants.len() > MONTRES {
+        let reste: u64 = enfants[MONTRES..].iter().filter_map(|&e| arbre.noeud(e)).map(|n| n.taille).sum();
+        let n = enfants.len() - MONTRES;
+        writeln!(
+            sortie,
+            "{:>10}  {}… et {} {}",
+            taille(reste),
+            "  ".repeat(retrait),
+            nombre(n as u64),
+            if n > 1 { "autres" } else { "autre" }
+        )?;
+    }
+    Ok(())
+}
+
+fn disque_cmd(args: &[&str], sortie: &mut dyn Write) -> std::io::Result<i32> {
+    let mut json = false;
+    let mut profondeur = 1u32;
+    let mut cible = None;
+    let mut morceaux = args.iter();
+    while let Some(&a) = morceaux.next() {
+        match a {
+            "--json" => json = true,
+            "--profondeur" => match morceaux.next().and_then(|p| p.parse::<u32>().ok()) {
+                Some(p) if (1..=20).contains(&p) => profondeur = p,
+                _ => {
+                    writeln!(sortie, "--profondeur attend un nombre de 1 à 20.")?;
+                    return Ok(USAGE);
+                }
+            },
+            _ if cible.is_none() => cible = Some(a),
+            _ => {
+                writeln!(sortie, "Commande inconnue.\n\n{AIDE}")?;
+                return Ok(USAGE);
+            }
+        }
+    }
+    let Some(cible) = cible else {
+        writeln!(sortie, "Quel volume ? Exemple : clean disque C:")?;
+        return Ok(USAGE);
+    };
+    let progression = Progression::default();
+    // « C: » : un volume entier, vérifié ; sinon un dossier existant.
+    let resultat = if cible.len() <= 3 && cible.chars().nth(1) == Some(':') {
+        disque::parcourir_volume(cible, &progression)
+    } else {
+        disque::parcourir(std::path::Path::new(cible), &progression)
+    };
+    let arbre = match resultat {
+        Ok(a) => a,
+        Err(e) => {
+            writeln!(sortie, "Refusé : {e}.")?;
+            return Ok(REFUS);
+        }
+    };
+    if json {
+        serde_json::to_writer_pretty(&mut *sortie, &noeud_json(&arbre, 0, profondeur))?;
+        writeln!(sortie)?;
+        return Ok(OK);
+    }
+    writeln!(
+        sortie,
+        "{} : {} sur le disque, {} {} et {} {}, mesurés en {}.",
+        affichable(&arbre.racine),
+        taille(arbre.taille()),
+        nombre(arbre.fichiers),
+        if arbre.fichiers > 1 { "fichiers" } else { "fichier" },
+        nombre(arbre.dossiers),
+        if arbre.dossiers > 1 { "dossiers" } else { "dossier" },
+        format::duree(arbre.duree_ms as f64 / 1000.0),
+    )?;
+    if arbre.illisibles > 0 || arbre.liens > 0 {
+        writeln!(
+            sortie,
+            "{} {} illisibles sans droits (comptés zéro), {} {} non suivis.",
+            nombre(arbre.illisibles),
+            if arbre.illisibles > 1 { "dossiers" } else { "dossier" },
+            nombre(arbre.liens),
+            if arbre.liens > 1 { "liens" } else { "lien" },
+        )?;
+    }
+    writeln!(sortie)?;
+    ecrire_niveau(&arbre, 0, profondeur, 0, sortie)?;
+    Ok(OK)
 }
 
 fn affichable(chemin: &std::path::Path) -> String {

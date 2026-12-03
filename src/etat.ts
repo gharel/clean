@@ -37,7 +37,7 @@ export const NIVEAUX: Record<Niveau, { nom: string; badge: string; c: string; te
 };
 
 export interface Etat {
-  ecran: "vider" | "journal";
+  ecran: "vider" | "disque" | "journal";
   regles: RegleVue[];
   lignes: Map<string, LigneMesure>;
   /** Mesure affichée : sa date (secondes) et sa durée. */

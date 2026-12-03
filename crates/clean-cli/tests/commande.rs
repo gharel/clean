@@ -293,3 +293,22 @@ fn npm_laisse_npx_a_sa_propre_regle() {
     assert_eq!(code, OK, "{sortie}");
     assert!(sortie.contains("abc"), "{sortie}");
 }
+
+#[test]
+fn disque_dossier_et_json() {
+    let monde = monde("cli-disque");
+    let cible = monde.bac.sans_prefixe("Utilisateur");
+    let (code, texte) = executer(&monde, &["disque", &cible]);
+    assert_eq!(code, OK, "{texte}");
+    assert!(texte.contains("AppData"), "{texte}");
+    assert!(texte.contains("4 fichiers"), "{texte}");
+    let (code, json) = executer(&monde, &["disque", &cible, "--json", "--profondeur", "3"]);
+    assert_eq!(code, OK, "{json}");
+    let valeur: serde_json::Value = serde_json::from_str(&json).unwrap();
+    assert_eq!(valeur["enfants"][0]["nom"], "AppData");
+    assert_eq!(valeur["enfants"][0]["enfants"][0]["nom"], "Local");
+    let (code, _) = executer(&monde, &["disque", &cible, "--profondeur", "0"]);
+    assert_eq!(code, USAGE);
+    let (code, texte) = executer(&monde, &["disque", r"Q:\pas-un-volume\x"]);
+    assert_eq!(code, REFUS, "{texte}");
+}

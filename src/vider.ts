@@ -287,6 +287,20 @@ export function rendreVider() {
   rendreAction();
 }
 
+/** Depuis « Tout le disque » : montre la ligne d'une règle, dépliée, et y place le focus. */
+export function montrerRegle(id: string) {
+  etat.famille = "tout";
+  etat.niveau = null;
+  etat.ouverts.add(id);
+  rendreVider();
+  const ligne = $<HTMLElement>(`.ligne[data-id="${CSS.escape(id)}"]`);
+  if (!ligne) return;
+  ligne.scrollIntoView({ block: "center" });
+  ligne.classList.add("ligne--montree");
+  setTimeout(() => ligne.classList.remove("ligne--montree"), 2000);
+  $<HTMLElement>("[data-deplier], .case", ligne)?.focus({ preventScroll: true });
+}
+
 // ---------------------------------------------------------------------------------------------
 // Aperçu puis corbeille
 // ---------------------------------------------------------------------------------------------

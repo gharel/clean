@@ -4,6 +4,7 @@
 #![forbid(unsafe_code)]
 
 pub mod service;
+pub mod vue_disque;
 
 use std::sync::Arc;
 
@@ -17,6 +18,7 @@ use clean_core::journal::Journal;
 use service::{
     ApercuVue, DemandeVidage, EntreeJournal, Espace, MesureSauvee, RapportVue, RegleVue, Service, dossier_donnees,
 };
+use vue_disque::{Cible, NiveauDisque, ResumeDisque};
 
 struct Etat(Arc<Service>);
 
@@ -109,6 +111,47 @@ async fn ouvrir_lien(regle: String, cle: Option<String>, etat: State<'_, Etat>) 
     std::process::Command::new("explorer.exe").arg(lien).spawn().map(|_| ()).map_err(|e| e.to_string())
 }
 
+#[tauri::command]
+async fn volumes(etat: State<'_, Etat>) -> Result<Vec<String>, String> {
+    a_part(&etat, |s| Ok(s.volumes_disque())).await
+}
+
+/// Parcourt tout un volume (« C: ») ; l'avancement arrive par l'événement `disque-avancee`.
+#[tauri::command]
+async fn scanner_disque(volume: String, app: AppHandle, etat: State<'_, Etat>) -> Result<ResumeDisque, String> {
+    a_part(&etat, move |s| {
+        s.scanner_disque(Cible::Volume(volume), &|a| {
+            let _ = app.emit("disque-avancee", a);
+        })
+    })
+    .await
+}
+
+#[tauri::command]
+async fn annuler_disque(etat: State<'_, Etat>) -> Result<(), String> {
+    etat.0.annuler_disque();
+    Ok(())
+}
+
+#[tauri::command]
+async fn niveau_disque(generation: u32, noeud: u32, etat: State<'_, Etat>) -> Result<NiveauDisque, String> {
+    a_part(&etat, move |s| s.niveau_disque(generation, noeud)).await
+}
+
+/// Montre un élément de l'arbre dans l'Explorateur, sélectionné.
+#[tauri::command]
+async fn ouvrir_explorateur(generation: u32, noeud: u32, etat: State<'_, Etat>) -> Result<(), String> {
+    use std::os::windows::process::CommandExt;
+    let chemin = a_part(&etat, move |s| s.chemin_disque(generation, noeud)).await?;
+    let texte = chemin.display().to_string();
+    let texte = texte.strip_prefix(r"\\?\").unwrap_or(&texte).replace('"', "");
+    std::process::Command::new("explorer.exe")
+        .raw_arg(format!("/select,\"{texte}\""))
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+}
+
 fn service() -> Result<Service, String> {
     let interdits = Interdits::du_systeme();
     let catalogue = Catalogue::integre(&interdits).map_err(|e| e.to_string())?;
@@ -148,7 +191,12 @@ pub fn lancer() {
             demander_vidage,
             vider_corbeille,
             ouvrir_corbeille,
-            ouvrir_lien
+            ouvrir_lien,
+            volumes,
+            scanner_disque,
+            annuler_disque,
+            niveau_disque,
+            ouvrir_explorateur
         ])
         .run(tauri::generate_context!());
     if let Err(e) = resultat {

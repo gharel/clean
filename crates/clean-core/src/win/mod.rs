@@ -191,6 +191,8 @@ pub(crate) struct EntreeDossier {
     /// Dernière écriture, en secondes depuis 1970.
     pub modifie: Option<u64>,
     pub id: [u8; 16],
+    /// Type du point d'analyse (lien symbolique, jonction, compression WOF…), 0 sinon.
+    pub reparse: u32,
 }
 
 const FILETIME_1970: i64 = 116_444_736_000_000_000;
@@ -264,6 +266,7 @@ pub(crate) fn lire_dossier(dossier: &Path, rappel: &mut dyn FnMut(EntreeDossier)
                     taille_disque: info.AllocationSize.max(0) as u64,
                     modifie,
                     id: info.FileId.Identifier,
+                    reparse: if info.FileAttributes & ATTR_REPARSE != 0 { info.ReparsePointTag } else { 0 },
                 });
             }
             if info.NextEntryOffset == 0 {
@@ -306,6 +309,32 @@ pub(crate) fn volume_local_avec_corbeille(racine: &str) -> Result<(), String> {
     } else {
         Err(format!("{racine} est en {systeme}, sans corbeille fiable"))
     }
+}
+
+/// Vrai si la lettre est un lecteur créé par `subst` (un dossier présenté comme un disque).
+pub(crate) fn lecteur_subst(racine: &str) -> bool {
+    use windows::Win32::Storage::FileSystem::QueryDosDeviceW;
+    let lettre = racine.trim_end_matches(['\\', '/']);
+    let nom = large(OsStr::new(lettre));
+    let mut cible = vec![0u16; 1024];
+    // SÛRETÉ : `nom` terminé par zéro ; `cible` possédé ici, sa longueur est passée par la tranche.
+    let n = unsafe { QueryDosDeviceW(PCWSTR(nom.as_ptr()), Some(&mut cible)) };
+    if n == 0 {
+        return false;
+    }
+    let texte = depuis_large(&cible).to_string_lossy().into_owned();
+    texte.starts_with(r"\??\")
+}
+
+/// Plus grande mémoire occupée par ce processus depuis son lancement (octets).
+pub(crate) fn memoire_crete() -> Option<u64> {
+    use windows::Win32::System::ProcessStatus::{GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS};
+    use windows::Win32::System::Threading::GetCurrentProcess;
+    let mut compteurs = PROCESS_MEMORY_COUNTERS::default();
+    let taille = std::mem::size_of::<PROCESS_MEMORY_COUNTERS>() as u32;
+    // SÛRETÉ : `compteurs` possédé ici, sa taille exacte est passée ; la pseudo-poignée n'a pas à être fermée.
+    unsafe { GetProcessMemoryInfo(GetCurrentProcess(), &mut compteurs, taille) }.ok()?;
+    Some(compteurs.PeakWorkingSetSize as u64)
 }
 
 /// Identifiant `{…}` du volume, tel qu'il apparaît dans les réglages de la corbeille.

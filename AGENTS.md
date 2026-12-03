@@ -6,7 +6,7 @@ Les demandes explicites de l'utilisateur priment sur ce document.
 
 ## État du projet
 
-**Cadrage validé le 3 décembre 2026** : nom Clean, dépôt public `gharel/clean` (licence MIT), Tauri 2 et Rust (ADR 0001), Windows 11 x64 seulement, tout passe par la corbeille (ADR 0002), scan rapide en administrateur demandé au clic (ADR 0003), catalogue écrit en données (ADR 0004), couleur de marque **olive**. La maquette de référence est `maquette/index.html`. **Spec 001 livrée le 4 décembre 2026** (`docs/specs/001-coeur-et-corbeille.md`) : le cœur et la ligne de commande mesurent, prévisualisent et mettent à la corbeille, testés et éprouvés sur un vrai vidage. **Spec 002 codée le 4 décembre 2026** (l'application : écrans « Ce qui se vide » et « Journal et corbeille ») ; reste sa vérification à la main avec l'utilisateur. **Spec 003 codée le 4 décembre 2026** (catalogue complet : 69 règles, choix emplacement par emplacement par clé opaque, jeux lus dans les lanceurs, projets dormants) ; reste un vidage réel par famille avec l'utilisateur. **Spec 004 codée le 4 décembre 2026** (flux de version en brouillon, contrôles de publication, README, CHANGELOG). Validées : 005 (tout le disque), 006 (scan rapide par la MFT), 007 (Réglages et 0.2), 008 (compacter WSL et Docker), 009 (doublons, rappel et 0.3).
+**Cadrage validé le 3 décembre 2026** : nom Clean, dépôt public `gharel/clean` (licence MIT), Tauri 2 et Rust (ADR 0001), Windows 11 x64 seulement, tout passe par la corbeille (ADR 0002), scan rapide en administrateur demandé au clic (ADR 0003), catalogue écrit en données (ADR 0004), couleur de marque **olive**. La maquette de référence est `maquette/index.html`. **Spec 001 livrée le 4 décembre 2026** (`docs/specs/001-coeur-et-corbeille.md`) : le cœur et la ligne de commande mesurent, prévisualisent et mettent à la corbeille, testés et éprouvés sur un vrai vidage. **Spec 002 codée le 4 décembre 2026** (l'application : écrans « Ce qui se vide » et « Journal et corbeille ») ; reste sa vérification à la main avec l'utilisateur. **Spec 003 codée le 4 décembre 2026** (catalogue complet : 69 règles, choix emplacement par emplacement par clé opaque, jeux lus dans les lanceurs, projets dormants) ; reste un vidage réel par famille avec l'utilisateur. **Spec 004 codée le 4 décembre 2026** (flux de version en brouillon, contrôles de publication, README, CHANGELOG). **Spec 005 codée le 4 décembre 2026** (tout le disque sans droits : arbre compact, carte en `canvas`, `clean disque`) ; reste la comparaison avec WizTree. Validées : 006 (scan rapide par la MFT), 007 (Réglages et 0.2), 008 (compacter WSL et Docker), 009 (doublons, rappel et 0.3).
 
 ## Le produit
 
@@ -15,11 +15,13 @@ Un petit logiciel Windows qui répond en quelques secondes à « qu'est-ce qui r
 ## Organisation
 
 ```
-crates/clean-core/   Bibliothèque sans interface : chemins et interdits, catalogue, mesure, aperçu, corbeille, journal
+crates/clean-core/   Bibliothèque sans interface : chemins et interdits, catalogue, mesure, aperçu, corbeille, journal,
+                     disque.rs (arbre compact du disque entier)
                      (src/win/ : seuls appels Windows `unsafe` ; tests/ : garde-fous, mesure, catalogue, propriétés, vraie corbeille)
-crates/clean-cli/    Ligne de commande : clean caches [--json], clean vider <cible> (aperçu), --oui pour agir
-src-tauri/           L'application : src/service.rs (logique testable sans fenêtre), src/lib.rs (commandes, simple colle)
-src/                 Interface (Vite + TypeScript sans framework), socle shadcn, un module par écran ;
+crates/clean-cli/    Ligne de commande : clean caches [--json], clean vider <cible> (aperçu), --oui pour agir, clean disque C:
+src-tauri/           L'application : src/service.rs (logique testable sans fenêtre), vue_disque.rs (niveau affiché de l'arbre),
+                     src/lib.rs (commandes, simple colle)
+src/                 Interface (Vite + TypeScript sans framework), socle shadcn, un module par écran (carte.ts : treemap) ;
                      api-simulee.ts : faux cœur anonymisé du mode « essai » (tests-ui/ : Playwright)
 catalogue/           Une règle TOML par cible (famille, emplacements, niveau, conséquence, méthode)
 maquette/            Maquette HTML autonome, avec les mesures réelles et anonymisées du 3 décembre 2026 (disque.js)
@@ -38,8 +40,10 @@ docs/                PLAN.md, BENCHMARK.md, adr/, specs/, captures/
 | `cargo run --release -p clean-cli -- vider <cible>` | Aperçu seulement ; `--oui` met à la corbeille : jamais sans l'accord de l'utilisateur |
 | `cargo run --release -p clean-core --example chrono -- <dossier>…` | Chronomètre la mesure exacte de dossiers |
 | `cargo run --release -p clean-core --example chrono_catalogue` | Chronomètre chaque règle du catalogue (mesure rapide) |
+| `cargo run --release -p clean-cli -- disque C: [--profondeur N]` | Arbre du disque entier, sans droits (lecture seule) |
+| `cargo run --release -p clean-core --example chrono_disque -- C:` | Chronomètre le parcours du disque et la mémoire de crête |
 | `npm ci` puis `npm run tauri dev` | Développement de l'application (vraies mesures, lecture seule tant qu'on ne valide rien) |
-| `npm run essai` | La fenêtre dans le navigateur avec le faux cœur (`?scenario=premier`, `programme`, `trop-gros`, `refus`) |
+| `npm run essai` | La fenêtre dans le navigateur avec le faux cœur (`?scenario=premier`, `programme`, `trop-gros`, `refus`, `lien`, `charge`, `lent`) |
 | `npm test` puis `npm run test:ui` | Tests unitaires de l'interface, puis Playwright (axe-core, largeurs, thèmes) |
 | `npm run tauri build` | Installateur NSIS et exécutable portable (`@tauri-apps/api` de la même version mineure que la crate `tauri`) |
 

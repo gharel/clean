@@ -17,7 +17,7 @@
     <div class="marque"><img class="marque__icone" src="/icone.svg" alt="">Clean</div>
     <nav class="nav" aria-label="Écrans">
       <a href="#vider" data-ecran="vider"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/><path d="M13 6h8"/><path d="M13 12h8"/><path d="M13 18h8"/></svg>Ce qui se vide<span class="nav__compte" id="nav-recuperable"></span></a>
-      <a aria-disabled="true" role="link"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/></svg>Tout le disque<span class="bientot">Bientôt</span></a>
+      <a href="#disque" data-ecran="disque"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/></svg>Tout le disque</a>
       <a href="#journal" data-ecran="journal"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg>Journal et corbeille</a>
       <a aria-disabled="true" role="link"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7h-9"/><path d="M14 17H5"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/></svg>Réglages<span class="bientot">Bientôt</span></a>
     </nav>
@@ -75,6 +75,48 @@
         <div class="familles" id="familles"></div>
       </section>
 
+      <section class="ecran" id="ecran-disque" aria-labelledby="titre-disque-entier" hidden>
+        <div class="ecran__tete">
+          <div>
+            <h1 id="titre-disque-entier">Tout le disque</h1>
+            <p class="ui-note" id="note-disque">Ce qui occupe le disque, dossier par dossier. Rien n’est modifié.</p>
+          </div>
+          <div class="ecran__actions">
+            <span id="choix-volume-zone" hidden><label class="sr-only" for="choix-volume">Volume</label><select id="choix-volume" class="ui-select ui-select--sm"></select></span>
+            <button type="button" class="ui-btn ui-btn--sm" data-action="scanner">Analyser C:</button>
+            <button type="button" class="ui-btn ui-btn--outline ui-btn--sm" data-action="annuler-disque" hidden>Arrêter l’analyse</button>
+          </div>
+        </div>
+        <div id="statut-disque" role="status" aria-live="polite"></div>
+        <section class="ui-card" id="avancee-disque" aria-labelledby="titre-avancee" hidden>
+          <h2 class="ui-card__title" id="titre-avancee">Analyse en cours</h2>
+          <div class="progression progression--continue" aria-hidden="true"><i></i></div>
+          <p id="avancee-texte" role="status" aria-live="off"></p>
+          <p class="ui-note mono" id="avancee-chemin"></p>
+        </section>
+        <section class="ui-card accueil-disque" id="accueil-disque" aria-labelledby="titre-accueil-disque">
+          <h2 class="ui-card__title" id="titre-accueil-disque">Voir tout ce qui occupe le disque</h2>
+          <p class="ui-card__description">Clean lit la liste de chaque dossier, sans ouvrir aucun fichier ni rien modifier, puis dessine la carte de l’espace&nbsp;: les plus gros d’abord, dossier par dossier. Sans droits administrateur, comptez une vingtaine de secondes pour 3 millions de fichiers.</p>
+        </section>
+        <div class="vue-disque" id="vue-disque" hidden>
+          <nav aria-label="Fil d’Ariane"><ol class="fil" id="fil-disque"></ol></nav>
+          <div class="carte-zone ui-card">
+            <canvas id="carte" role="img" aria-label="Carte de l’espace"></canvas>
+            <canvas id="carte-survol" aria-hidden="true"></canvas>
+            <div class="bulle" id="bulle-carte" hidden></div>
+          </div>
+          <section class="ui-card" aria-labelledby="titre-plus-gros">
+            <div class="ui-card__header">
+              <h2 class="ui-card__title" id="titre-plus-gros">Les plus gros</h2>
+              <p class="ui-card__description" id="total-niveau"></p>
+            </div>
+            <div class="liste-disque" id="liste-disque"><div class="liste-disque__espace" id="liste-espace" role="list" aria-labelledby="titre-plus-gros"></div></div>
+            <p class="ui-note" id="vide-disque" hidden>Ce dossier est vide.</p>
+            <p class="ui-note" id="autres-disque"></p>
+          </section>
+        </div>
+      </section>
+
       <section class="ecran" id="ecran-journal" aria-labelledby="titre-journal" hidden>
         <div class="ecran__tete"><div><h1 id="titre-journal">Journal et corbeille</h1><p class="ui-note">Tout ce que Clean a mis à la corbeille.</p></div></div>
         <div id="statut-journal" role="status" aria-live="polite"></div>
@@ -112,7 +154,7 @@
 
 <nav class="onglets-bas" aria-label="Écrans">
   <a href="#vider" data-ecran="vider"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/><path d="M13 6h8"/><path d="M13 12h8"/><path d="M13 18h8"/></svg>À vider</a>
-  <a aria-disabled="true" role="link"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/></svg>Disque</a>
+  <a href="#disque" data-ecran="disque"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/></svg>Disque</a>
   <a href="#journal" data-ecran="journal"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg>Journal</a>
   <a aria-disabled="true" role="link"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7h-9"/><path d="M14 17H5"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/></svg>Réglages</a>
 </nav>

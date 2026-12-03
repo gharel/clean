@@ -233,7 +233,103 @@ for (const largeur of [320, 390, 820, 1440]) {
       expect(await deborde()).toBe(false);
       const axeJournal = await new AxeBuilder({ page }).analyze();
       expect(axeJournal.violations.map((v) => v.id)).toEqual([]);
+
+      await page.goto("/#disque");
+      await expect(page.locator("#accueil-disque")).toBeVisible();
+      await page.locator('[data-action="scanner"]').click();
+      await expect(page.locator("#vue-disque")).toBeVisible({ timeout: 10_000 });
+      await page.locator('#liste-espace [data-entrer]').first().click();
+      await expect(page.locator("#fil-disque li")).toHaveCount(2);
+      expect(await deborde()).toBe(false);
+      const axeDisque = await new AxeBuilder({ page }).analyze();
+      expect(axeDisque.violations.map((v) => `${v.id} : ${v.nodes.map((n) => n.target).join(" | ")}`)).toEqual([]);
       expect(erreurs).toEqual([]);
     });
   }
 }
+
+test.describe("Tout le disque", () => {
+  async function analyser(page: Page, scenario = "") {
+    await page.goto(`/${scenario ? `?scenario=${scenario}` : ""}#disque`);
+    await page.locator('[data-action="scanner"]').click();
+    await expect(page.locator("#vue-disque")).toBeVisible({ timeout: 15_000 });
+  }
+  const entrer = (page: Page, nom: string) =>
+    page.locator("#liste-espace .rang", { hasText: nom }).locator("[data-entrer]").first().click();
+
+  test("analyser, entrer dans les dossiers, remonter, Explorateur, règle du catalogue", async ({ page }) => {
+    const erreurs = erreursConsole(page);
+    await analyser(page);
+    await expect(page.locator("#note-disque")).toContainText("sur le disque");
+    await expect(page.locator("#liste-espace .rang").first()).toContainText("Users");
+    await expect(page.locator("#liste-espace")).toContainText("Lien, non suivi");
+    await expect(page.locator("#liste-espace")).toContainText("Illisible sans droits");
+    await entrer(page, "Users");
+    await entrer(page, "Utilisateur");
+    await entrer(page, "AppData");
+    await entrer(page, "Local");
+    await expect(page.locator("#fil-disque li")).toHaveCount(5);
+    const npm = page.locator("#liste-espace .rang", { hasText: "npm-cache" });
+    await npm.locator("[data-explorer]").click();
+    // Le fil d'Ariane remonte.
+    await page.locator("#fil-disque").getByRole("button", { name: "Users" }).click();
+    await expect(page.locator("#fil-disque li")).toHaveCount(2);
+    await entrer(page, "Utilisateur");
+    await entrer(page, "AppData");
+    await entrer(page, "Local");
+    await page.getByRole("button", { name: "Voir npm-cache dans Ce qui se vide" }).click();
+    await expect(page.locator("#ecran-vider")).toBeVisible();
+    await expect(page.locator('.ligne[data-id="npm"] [data-deplier]')).toHaveAttribute("aria-expanded", "true");
+
+    const liste = await appels(page);
+    expect(liste.find((a) => a.commande === "scanner_disque")?.args).toEqual({ volume: "C:\\" });
+    const explorer = liste.find((a) => a.commande === "ouvrir_explorateur");
+    expect(Object.keys(explorer?.args as object)).toEqual(["generation", "noeud"]);
+    expect(JSON.stringify(liste.filter((a) => a.commande !== "scanner_disque"))).not.toContain("Users");
+    expect(erreurs).toEqual([]);
+  });
+
+  test("survol de la carte : nom, taille et part du parent", async ({ page }) => {
+    await analyser(page);
+    const carte = page.locator("#carte");
+    const boite = (await carte.boundingBox())!;
+    await page.mouse.move(boite.x + 20, boite.y + 20);
+    await expect(page.locator("#bulle-carte")).toBeVisible();
+    await expect(page.locator("#bulle-carte")).toContainText("Users");
+    await expect(page.locator("#bulle-carte")).toContainText("%");
+    await page.mouse.click(boite.x + 20, boite.y + 20);
+    await expect(page.locator("#fil-disque li")).toHaveCount(2);
+  });
+
+  test("arrêter l’analyse garde la carte partielle", async ({ page }) => {
+    await page.goto("/?scenario=lent#disque");
+    await page.locator('[data-action="scanner"]').click();
+    await expect(page.locator("#avancee-disque")).toBeVisible();
+    await expect(page.locator("#avancee-texte")).toContainText("fichiers lus");
+    await page.locator('[data-action="annuler-disque"]').click();
+    await expect(page.locator("#statut-disque")).toContainText("Analyse arrêtée");
+    await expect(page.locator("#vue-disque")).toBeVisible();
+  });
+
+  test("charge : 5 000 éléments, carte dessinée en moins de 16 ms, liste virtualisée", async ({ page }) => {
+    await analyser(page, "charge");
+    await entrer(page, "Users");
+    await entrer(page, "Utilisateur");
+    await entrer(page, "Gros dossier");
+    await expect(page.locator("#total-niveau")).toContainText("5 000 éléments");
+    // Dessin complet de la carte, sept fois : médiane sous 16 ms (une image à 60 Hz).
+    const temps = await page.evaluate(() => {
+      const redessiner = (window as unknown as { __redessinerCarte: () => number }).__redessinerCarte;
+      return Array.from({ length: 7 }, () => redessiner()).sort((a, b) => a - b);
+    });
+    expect(temps[3]).toBeLessThan(16);
+    // Le survol ne redessine que le contour.
+    await page.locator("#carte").scrollIntoViewIfNeeded();
+    const boite = (await page.locator("#carte").boundingBox())!;
+    await page.mouse.move(boite.x + boite.width / 2, boite.y + boite.height / 2);
+    await expect(page.locator("#bulle-carte")).toBeVisible();
+    expect(await page.locator("#liste-espace .rang").count()).toBeLessThan(60);
+    await page.locator("#liste-disque").evaluate((l) => (l.scrollTop = l.scrollHeight));
+    await expect(page.locator('#liste-espace .rang[aria-posinset="5000"]')).toBeVisible();
+  });
+});

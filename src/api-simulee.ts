@@ -13,6 +13,7 @@ import type {
   RapportVue,
   RegleVue,
 } from "./types";
+import { disqueSimule } from "./api-simulee-disque";
 
 const GO = 1024 ** 3;
 const MO = 1024 ** 2;
@@ -312,5 +313,24 @@ export const api: Api = {
   async ouvrirLien(regle, c) {
     noter("ouvrir_lien", { regle, cle: c });
     if (scenario === "lien") throw "Steam ne s’est pas ouvert.";
+  },
+  async volumes() {
+    noter("volumes");
+    return disqueSimule.volumes();
+  },
+  async scannerDisque(volume, surAvancee) {
+    noter("scanner_disque", { volume });
+    return disqueSimule.scanner(volume, surAvancee);
+  },
+  async annulerDisque() {
+    noter("annuler_disque");
+    return disqueSimule.annuler();
+  },
+  async niveauDisque(generation, noeud) {
+    noter("niveau_disque", { generation, noeud });
+    return disqueSimule.niveau(generation, noeud);
+  },
+  async ouvrirExplorateur(generation, noeud) {
+    noter("ouvrir_explorateur", { generation, noeud });
   },
 };

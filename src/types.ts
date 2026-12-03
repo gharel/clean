@@ -119,6 +119,59 @@ export interface Avancement {
   nom: string;
 }
 
+// ---------- Tout le disque (spec 005) ----------
+
+export type GenreDisque = "dossier" | "fichier" | "lien";
+
+export interface AvanceeDisque {
+  fichiers: number;
+  taille: number;
+  dossiers: number;
+  en_cours: string;
+}
+
+export interface ResumeDisque {
+  generation: number;
+  racine: string;
+  taille: number;
+  fichiers: number;
+  dossiers: number;
+  illisibles: number;
+  liens: number;
+  complet: boolean;
+  duree_ms: number;
+}
+
+export interface SousElement {
+  nom: string;
+  taille: number;
+  genre: GenreDisque;
+}
+
+export interface ElementDisque {
+  noeud: number;
+  nom: string;
+  genre: GenreDisque;
+  taille: number;
+  modifie: number;
+  illisible: boolean;
+  nombre: number;
+  regle: string | null;
+  famille: Famille | null;
+  sous: SousElement[];
+}
+
+export interface NiveauDisque {
+  generation: number;
+  noeud: number;
+  chemin: string;
+  fil: { noeud: number; nom: string }[];
+  taille: number;
+  elements: ElementDisque[];
+  autres: number;
+  autres_taille: number;
+}
+
 /** Ce que la fenêtre peut demander au cœur. Jamais un chemin : des règles et des identifiants. */
 export interface Api {
   catalogue(): Promise<RegleVue[]>;
@@ -135,4 +188,10 @@ export interface Api {
   ouvrirCorbeille(): Promise<void>;
   /** Ouvre l’outil d’une règle ou d’un emplacement (lanceur de jeux) : le lien vient du catalogue. */
   ouvrirLien(regle: string, cle: string | null): Promise<void>;
+  /** Volumes qu’on peut parcourir (disques fixes NTFS ou ReFS). */
+  volumes(): Promise<string[]>;
+  scannerDisque(volume: string, surAvancee: (a: AvanceeDisque) => void): Promise<ResumeDisque>;
+  annulerDisque(): Promise<void>;
+  niveauDisque(generation: number, noeud: number): Promise<NiveauDisque>;
+  ouvrirExplorateur(generation: number, noeud: number): Promise<void>;
 }
