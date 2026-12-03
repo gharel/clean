@@ -230,11 +230,19 @@ fn regler_la_taille_de_la_corbeille() {
     let vraie = corbeille::CorbeilleWindows;
     let (_, total) = corbeille::espace_volume(volume).unwrap();
     let occupee = vraie.etat(volume).unwrap().occupee;
-    let go = corbeille::TAILLES_PROPOSEES
+    // Le disque des machines d'essai est parfois trop petit pour 48 Go (30 % du disque) : le
+    // refus est alors vérifié, et l'écriture se fait avec 1 Go, au-delà de ce que contient la corbeille.
+    let octets = match corbeille::TAILLES_PROPOSEES
         .into_iter()
-        .find(|&g| corbeille::verifier_taille_max(g, total, occupee).is_ok())
-        .expect("une taille proposée permise sur la machine d'essai");
-    let octets = corbeille::verifier_taille_max(go, total, occupee).unwrap();
+        .find_map(|g| corbeille::verifier_taille_max(g, total, occupee).ok())
+    {
+        Some(octets) => octets,
+        None => {
+            let refus = corbeille::verifier_taille_max(48, total, occupee).unwrap_err();
+            assert!(refus.contains("30 %") || refus.contains("contient déjà"), "{refus}");
+            occupee.div_ceil(1 << 20).max(1024) << 20
+        }
+    };
     vraie.regler_max(volume, octets).unwrap();
     let etat = vraie.etat(volume).unwrap();
     assert_eq!(etat.max, octets);
