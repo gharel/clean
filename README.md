@@ -1,15 +1,61 @@
 # Clean
 
-Analyse en quelques secondes ce qui remplit le disque d'un PC Windows (modèles d'IA, caches Hugging Face, npm, pip et uv, dossiers de build, jeux, fichiers temporaires) et vide ce que vous choisissez, en passant par la corbeille.
+**Ce qui remplit le disque, et ce qui se vide.** Clean analyse en quelques secondes ce qui occupe le disque d'un PC Windows (modèles d'IA, caches Hugging Face, npm, pip et uv, dossiers de build, caches des applis et des navigateurs, fichiers temporaires) et met à la corbeille ce que vous choisissez.
 
-**État** : cadrage validé le 3 décembre 2026. Le cœur et la ligne de commande (spec 001) sont livrés : `clean caches` mesure, `clean vider <cible>` montre l’aperçu, `--oui` met à la corbeille. Pas encore d’interface ni de version publiée.
+Windows 11 x64. Licence MIT. Présentation : [gharel.github.io/clean](https://gharel.github.io/clean/).
 
-- Ce que fait Clean, étape par étape : [docs/PLAN.md](docs/PLAN.md)
-- Les outils existants et les mesures de départ : [docs/BENCHMARK.md](docs/BENCHMARK.md)
-- Les décisions : [docs/adr/](docs/adr/)
-- La maquette interactive : ouvrir [maquette/index.html](maquette/index.html) dans un navigateur ; aperçu en image dans [docs/captures/](docs/captures/)
+## Ce que fait Clean
 
-Windows 11 x64. Tauri 2 et Rust. Aucune connexion réseau, aucune télémétrie.
+- **Ce qui se vide** : 69 emplacements connus, mesurés en quelques secondes et rangés par famille (IA, développement, jeux, système, navigateurs et applis, synchronisation) et par niveau :
+  - **Se recrée seul** : caches et builds, que l'outil concerné recrée quand il en a besoin ;
+  - **À vérifier** : modèles, navigateurs de test, fichiers d'applis, à vous de juger ;
+  - **Information** : géré par Windows ou par une autre appli, Clean explique sans y toucher.
+- **Emplacement par emplacement** : chaque projet, modèle ou appli se coche à part ; les projets que vous n'avez pas touchés depuis 90 jours sont signalés « dormants ».
+- **Aperçu avant tout** : la liste exacte de ce qui part et le total, avant chaque action.
+- **Journal et corbeille** : ce qui a été mis à la corbeille, et quand.
+
+## Ce que Clean ne fait jamais
+
+- **Supprimer sans passer par la corbeille.** Tout ce que Clean retire se restaure depuis la corbeille de Windows. Si elle est trop petite, Clean le dit au lieu de laisser Windows supprimer en silence. Le seul geste définitif, « Vider la corbeille », se confirme à part.
+- **Toucher aux dossiers de synchronisation** : Google Drive, OneDrive et Dropbox sont montrés, jamais vidés (un fichier pas encore envoyé serait perdu).
+- **Toucher aux jeux, au système ou à vos documents** : un jeu se désinstalle avec son lanceur (Clean ouvre Steam pour vous) ; `Windows`, `Program Files` et vos dossiers personnels sont interdits, vérifiés juste avant chaque déplacement.
+- **Envoyer quoi que ce soit** : aucune connexion réseau, aucune télémétrie. Le journal reste dans `%LOCALAPPDATA%\Clean`.
+- **Fermer un programme de force** : les fichiers en cours d'utilisation sont laissés en place, et comptés.
+
+## Installer
+
+Téléchargez la dernière version sur la page [Releases](https://github.com/gharel/clean/releases) :
+
+- `Clean_<version>_x64-setup.exe` : l'installateur, pour votre compte seulement, sans droits administrateur ;
+- `Clean_<version>_x64.exe` : l'exécutable portable, sans installation.
+
+**Vérifier le fichier** : comparez son empreinte à celle des notes de la version.
+
+```powershell
+Get-FileHash .\Clean_0.1.0_x64-setup.exe -Algorithm SHA256
+```
+
+**Premier lancement** : Clean n'est pas encore signé, Windows SmartScreen affiche donc « Windows a protégé votre ordinateur ». Cliquez sur **Informations complémentaires**, puis sur **Exécuter quand même**.
+
+**Désinstaller** : Paramètres de Windows, Applications, Clean. Le journal est gardé, sauf si vous cochez « Supprimer les données de l'application ».
+
+## Ligne de commande
+
+Depuis les sources pour l'instant (`cargo run --release -p clean-cli -- caches`) ; `clean.exe` sera publié avec la version 0.3.
+
+```powershell
+clean caches          # mesure les emplacements connus (lecture seule)
+clean vider npm       # montre l'aperçu de ce qui partirait
+clean vider npm --oui # met à la corbeille, après l'aperçu
+```
+
+## Pour contribuer
+
+- Le produit et ses étapes : [docs/PLAN.md](docs/PLAN.md) ; les outils existants et les mesures de départ : [docs/BENCHMARK.md](docs/BENCHMARK.md)
+- Les décisions : [docs/adr/](docs/adr/) ; les spécifications : [docs/specs/](docs/specs/) ; les versions : [CHANGELOG.md](CHANGELOG.md)
+- Les consignes de travail et les commandes : [AGENTS.md](AGENTS.md)
+
+Tauri 2 et Rust, interface en TypeScript sans framework. Les versions sont construites et contrôlées par l'intégration continue (tests de la vraie corbeille, recherche de données personnelles dans les fichiers publiés, installation et désinstallation réelles), puis publiées à la main.
 
 ## Licence
 

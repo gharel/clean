@@ -1,6 +1,5 @@
 {
   "name": "clean",
-  "version": "0.1.0",
   "private": true,
   "description": "Clean : ce qui remplit le disque, et ce qui se vide.",
   "license": "MIT",

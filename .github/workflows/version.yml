@@ -1,0 +1,74 @@
+name: Version
+
+# Un tag vX.Y.Z poussé sur main : tous les tests (vraie corbeille comprise), puis l'installateur et
+# l'exécutable portable, contrôlés, installés et désinstallés, et une Release en BROUILLON.
+# La Release n'est publiée qu'à la main (spec 004).
+on:
+  push:
+    tags: ["v*.*.*"]
+  # À la main : tout le parcours sauf la Release, pour essayer avant de poser un tag.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verifier:
+    name: Tests complets
+    uses: ./.github/workflows/ci.yml
+
+  publier:
+    name: Construire, contrôler, Release en brouillon
+    needs: verifier
+    runs-on: windows-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write
+    env:
+      CARGO_TERM_COLOR: always
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - name: Chaîne Rust stable
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+      - name: Le tag correspond à la version du Cargo.toml
+        shell: pwsh
+        run: |
+          $version = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"' | Select-Object -First 1).Matches[0].Groups[1].Value
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and "v$version" -ne $env:GITHUB_REF_NAME) { throw "Le tag $env:GITHUB_REF_NAME ne correspond pas à la version $version de Cargo.toml." }
+          if (-not (Select-String -Path CHANGELOG.md -Pattern "^## $([regex]::Escape($version)) " -Quiet)) { throw "CHANGELOG.md n'a pas de section pour $version." }
+          "VERSION=$version" >> $env:GITHUB_ENV
+      - name: Dépendances de l'interface
+        run: npm ci
+      - name: Aucune bibliothèque réseau
+        run: node scripts/verifier-publication.mjs reseau
+      - name: Construire (sans chemin de la machine dans les binaires)
+        shell: pwsh
+        run: |
+          $env:RUSTFLAGS = "--remap-path-prefix=$env:USERPROFILE=~ --remap-path-prefix=$PWD=clean"
+          npm run tauri build
+      - name: Rassembler les fichiers publiés
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force publication | Out-Null
+          Copy-Item "target/release/bundle/nsis/Clean_${env:VERSION}_x64-setup.exe" publication/
+          Copy-Item target/release/clean-app.exe "publication/Clean_${env:VERSION}_x64.exe"
+          node scripts/notes-de-version.mjs $env:VERSION (Get-ChildItem publication).FullName > notes.md
+          Get-Content notes.md
+      - name: Contrôler (taille, droits, données personnelles)
+        shell: pwsh
+        run: node scripts/verifier-publication.mjs fichiers "publication/Clean_${env:VERSION}_x64-setup.exe" "publication/Clean_${env:VERSION}_x64.exe" notes.md
+      - name: Installer puis désinstaller pour de vrai
+        shell: pwsh
+        run: ./scripts/essai-installateur.ps1 -Installateur "publication/Clean_${env:VERSION}_x64-setup.exe"
+      - name: Release en brouillon
+        if: github.ref_type == 'tag'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create $env:GITHUB_REF_NAME --draft --verify-tag --title "Clean $env:VERSION" --notes-file notes.md (Get-ChildItem publication).FullName

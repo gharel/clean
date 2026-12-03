@@ -6,6 +6,8 @@ import { I } from "./icones";
 import { brancherJournal, chargerCorbeille, chargerJournal } from "./journal";
 import { brancherVider, chargerDerniereMesure, mesurer, rendreAction, rendreVider } from "./vider";
 
+for (const v of $$("[data-version]")) v.textContent = __VERSION__;
+
 // ---------- Navigation ----------
 function aller(ecran: string) {
   const cible = ecran === "journal" ? "journal" : "vider";

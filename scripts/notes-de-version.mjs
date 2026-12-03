@@ -1,0 +1,41 @@
+// Notes d'une Release (spec 004) : la section de CHANGELOG.md écrite à la main pour cette version,
+// puis l'empreinte SHA-256 de chaque fichier publié.
+//   node scripts/notes-de-version.mjs <version> <fichier>… > notes.md
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { basename } from "node:path";
+
+const [version, ...fichiers] = process.argv.slice(2);
+if (!version || !fichiers.length) throw new Error("usage : notes-de-version.mjs <version> <fichier>…");
+
+const journal = readFileSync("CHANGELOG.md", "utf8").replace(/\r\n/g, "\n");
+const debut = journal.indexOf(`\n## ${version} `);
+if (debut < 0) throw new Error(`CHANGELOG.md n'a pas de section « ## ${version} ».`);
+const suite = journal.indexOf("\n## ", debut + 1);
+const section = journal.slice(debut + 1, suite < 0 ? undefined : suite).trim();
+const corps = section.split("\n").slice(1).join("\n").trim();
+
+const lignes = fichiers.map((f) => {
+  const empreinte = createHash("sha256").update(readFileSync(f)).digest("hex");
+  return `| \`${basename(f)}\` | \`${empreinte}\` |`;
+});
+
+process.stdout.write(`${corps}
+
+## Installer
+
+- **Installateur** (\`Clean_${version}_x64-setup.exe\`) : s'installe pour votre compte seulement, sans droits administrateur.
+- **Exécutable portable** (\`Clean_${version}_x64.exe\`) : se lance sans installation.
+
+Clean n'est pas encore signé : au premier lancement, Windows SmartScreen affiche « Windows a protégé votre ordinateur ». Cliquez sur **Informations complémentaires**, puis **Exécuter quand même**. Vérifiez d'abord l'empreinte du fichier téléchargé, dans PowerShell :
+
+\`\`\`powershell
+Get-FileHash .\\Clean_${version}_x64-setup.exe -Algorithm SHA256
+\`\`\`
+
+## Empreintes SHA-256
+
+| Fichier | SHA-256 |
+| --- | --- |
+${lignes.join("\n")}
+`);

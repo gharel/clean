@@ -1,6 +1,6 @@
 # 004 : la première version publiée
 
-- Statut : validée le 4 décembre 2026
+- Statut : codée le 4 décembre 2026 (essai sur un Windows 11 propre à faire avec l'utilisateur)
 - Étape : 1 (docs/PLAN.md § 6), livrable
 
 ## Contexte
@@ -38,4 +38,16 @@ Avec les specs 001 à 003, Clean sait mesurer et vider le catalogue de la V1 dep
 
 ## Notes de livraison
 
-(à remplir)
+Codée le 4 décembre 2026.
+
+- **Flux de version** : `.github/workflows/version.yml`, déclenché par un tag `vX.Y.Z` (ou à la main, sans Release, pour un essai). Il réutilise toute l'intégration continue (`ci.yml`, vraie corbeille comprise), vérifie que le tag égale la version de `Cargo.toml` et que `CHANGELOG.md` a sa section, construit avec `--remap-path-prefix` (aucun chemin de la machine dans les binaires), contrôle, installe et désinstalle pour de vrai, puis crée la Release **en brouillon** avec les notes du `CHANGELOG.md` et les empreintes SHA-256 (`scripts/notes-de-version.mjs`).
+- **Contrôles** (`scripts/verifier-publication.mjs`) : installateur de moins de 10 Mo (2,4 Mo pour la 0.1.0), `installMode` `currentUser`, manifeste `asInvoker`, aucun `X:\Users\<nom>` ni nom de la session dans les fichiers publiés (ASCII et UTF-16), aucune bibliothèque réseau (`reqwest`, `hyper`, `rustls`, greffons de mise à jour…) et une politique de contenu sans adresse web. Essayé sur ce PC : la recherche trouve bien le chemin personnel dans un binaire construit ici, et plus aucun chemin de bibliothèque avec le remappage (reste le dossier du projet, que l'intégration continue place hors de `Users`).
+- **Essai de l'installateur** (`scripts/essai-installateur.ps1`, refusé hors de l'intégration continue) : installation silencieuse, raccourci du menu Démarrer, désinstallation inscrite dans `HKCU` et jamais dans `HKLM`, version du fichier, lancement réel de dix secondes, désinstallation qui garde le journal, puis désinstallation `/DELETEAPPDATA` qui ne laisse rien.
+- **Désinstallation** : crochet NSIS (`src-tauri/windows/hooks.nsh`) qui retire le cache de WebView2 et, seulement si la case est cochée, `%LOCALAPPDATA%\Clean`. L'application s'installe elle-même dans `%LOCALAPPDATA%\Clean` (choix de Tauri pour une installation par utilisateur), à côté du journal.
+- **Version** : un seul endroit, le `Cargo.toml` de l'espace de travail ; la fenêtre la lit à la construction (Vite) et l'affiche au pied de la barre latérale (« Clean 0.1.0, licence MIT ») ; `clean --version` ; propriétés du fichier par Tauri. `package.json` n'a plus de version.
+- **Icône** : `icon.ico` en 16, 24, 32, 48, 64 et 256 px.
+- README réécrit (à quoi sert Clean, ce qu'il ne fait jamais, SmartScreen, empreinte) ; `CHANGELOG.md` créé.
+
+Écart : l'essai « sans élévation » ne peut pas se faire pour de vrai sur la machine d'intégration continue, qui est administratrice ; il est remplacé par la vérification du manifeste (`asInvoker`) et de l'inscription dans `HKCU` seulement.
+
+Reste à faire avec l'utilisateur : l'essai sur un Windows 11 propre (Windows Sandbox) et sur ce PC (installation par-dessus la version de développement, puis désinstallation), puis la publication à la main du brouillon.
