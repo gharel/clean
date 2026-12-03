@@ -59,7 +59,7 @@ jobs:
       - name: Tests, vraie corbeille comprise
         # En administrateur sur le runner : les liens symboliques sont testés aussi.
         timeout-minutes: 15
-        run: cargo test --workspace -- --include-ignored --test-threads=1
+        run: cargo test --workspace --no-fail-fast -- --include-ignored --test-threads=1
       - name: Tests de la fenêtre (Playwright, faux cœur)
         timeout-minutes: 10
         run: |

@@ -28,7 +28,7 @@ use windows::Win32::System::Threading::{
     CreateEventW, GetCurrentProcess, GetProcessId, OpenProcessToken, WaitForMultipleObjects, WaitForSingleObject,
 };
 use windows::Win32::UI::Shell::{
-    SEE_MASK_FLAG_NO_UI, SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW, ShellExecuteExW,
+    IsUserAnAdmin, SEE_MASK_FLAG_NO_UI, SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW, ShellExecuteExW,
 };
 use windows::Win32::UI::WindowsAndMessaging::SW_HIDE;
 use windows::core::{PCWSTR, PWSTR};
@@ -109,7 +109,10 @@ pub(crate) fn est_eleve() -> bool {
     let Ok(tampon) = info_jeton(TokenElevation) else { return false };
     // SÛRETÉ : le tampon, aligné et assez grand, contient un TOKEN_ELEVATION rempli par Windows.
     let elevation = unsafe { &*tampon.as_ptr().cast::<TOKEN_ELEVATION>() };
-    elevation.TokenIsElevated != 0
+    // Contrôle UAC désactivé (machines d'intégration continue) : le jeton n'est pas « élevé »
+    // mais porte le groupe Administrateurs actif, ce qui suffit pour ouvrir un volume.
+    // SÛRETÉ : fonction sans paramètre, qui interroge le jeton du processus courant.
+    elevation.TokenIsElevated != 0 || unsafe { IsUserAnAdmin() }.as_bool()
 }
 
 /// Identifiant de sécurité (SID) de l'utilisateur courant, en texte (« S-1-5-21-… »).
