@@ -37,9 +37,9 @@ Cette spec ajoute les doublons, la liste des plus gros fichiers et un rappel fac
 
 ### Ligne de commande publiée et version 0.3
 
-- [ ] `clean.exe` est joint à la Release, avec son empreinte. `clean --help` décrit chaque commande en français et le README a une section « Ligne de commande ».
+- [x] `clean.exe` est joint à la Release, avec son empreinte. `clean --help` décrit chaque commande en français et le README a une section « Ligne de commande ».
 - [x] La ligne de commande gagne `clean doublons [--json]` et `clean gros [--nombre N] [--json]`. Leur sortie se lit dans un script : codes de sortie documentés et JSON stable, avec un numéro de format.
-- [ ] Le `CHANGELOG.md` contient la 0.3 : compactage de la 008, doublons, plus gros fichiers, rappel, ligne de commande. Le tag `v0.3.0` passe par la chaîne de la 004.
+- [x] Le `CHANGELOG.md` contient la 0.3 : compactage de la 008, doublons, plus gros fichiers, rappel, ligne de commande. Le tag `v0.3.0` passe par la chaîne de la 004.
 
 ## Garde-fous
 
@@ -77,4 +77,5 @@ Codée le 4 décembre 2026.
 - **Ligne de commande** : `clean gros` et `clean doublons`, JSON avec `format: 1`, codes 0, 1, 2, 3 décrits par `--help` et le README. Le flux de version construit `clean.exe`, le contrôle (`--help` doit citer `doublons`) et le joint à la Release.
 - **Recherche réelle sur ce PC** (lecture seule, chiffres anonymisés) : 810 fichiers de 100 Mo ou plus, 47,6 Go lus en 3 min 20 s (environ 244 Mo/s à faible priorité), 3 min 40 s avec le parcours de l'arbre ; 61 groupes, 30,5 Go récupérables selon la ligne de commande (copies protégées comprises) ; surtout des bibliothèques PyTorch copiées dans des caches d'outils Python et de modèles, et des fichiers temporaires ; aucun fichier illisible. Soit environ **7 minutes pour 100 Go de candidats** (garde-fou du délai). Le cache d'empreintes a été écrit ; une seconde recherche n'a pas été chronométrée.
 - **Vérifié** : tests du cœur (groupes, octet différent au milieu, cache invalidé, copies protégées, dernière copie refusée), sorties JSON figées et codes de sortie, 15 tests Playwright de plus (4 largeurs, 2 thèmes, axe-core, clavier). Dans l'intégration continue (`CLEAN_ESSAI_RAPPEL=1`) : la vraie tâche créée, relue (`schtasks /Query /XML` : jeton interactif, jamais `HighestAvailable`, `--verifier`), recréée sans doublon, `--verifier` sous le seuil sans rien afficher, arguments inattendus refusés, puis retirée. Le Planificateur n'écrit pas `LeastPrivilege`, son niveau par défaut : le test vérifie donc l'absence d'élévation.
+- **Version 0.3.0** : tag `v0.3.0` passé par la chaîne de la 004 (tests, construction, contrôles, installation et désinstallation réelles) ; brouillon de Release avec l'installateur, l'exécutable portable et `clean.exe`, chacun avec son empreinte. Un premier passage a échoué sur un test d'interface instable (axe lisait la couleur d'un bouton en pleine transition), corrigé sur `main` ; le job relancé est passé.
 - **Non vérifié sur ce PC** (aucune tâche créée, rien retiré) : l'activation du rappel dans la fenêtre, la notification forcée (`clean-app.exe --verifier --seuil 1`), le retrait de la tâche, un vrai retrait de doublon à la corbeille, et l'absence de tâche après désinstallation.
