@@ -438,7 +438,7 @@ fn compacter_un_vhdx_par_l_aide() {
     let _nettoyage = Nettoyage { vhdx: vhdx.clone(), dossier: dossier.clone() };
     let choisir = format!("select vdisk file=\"{}\"", vhdx.display());
     let sortie = diskpart(&[
-        format!("create vdisk file=\"{}\" maximum=512 type=expandable", vhdx.display()),
+        format!("create vdisk file=\"{}\" maximum=1024 type=expandable", vhdx.display()),
         choisir.clone(),
         "attach vdisk".into(),
         "create partition primary".into(),
@@ -454,11 +454,16 @@ fn compacter_un_vhdx_par_l_aide() {
         fs::write(format!(r"W:\garde\{i}.bin"), &contenu).unwrap();
         gardes.push(contenu);
     }
+    // 320 Mo à jeter : des blocs de 32 Mo du VHDX deviennent entièrement libres.
     for i in 0..40u64 {
-        fs::write(format!(r"W:\jette\{i}.bin"), octets(100 + i, 2 << 20)).unwrap();
+        fs::write(format!(r"W:\jette\{i}.bin"), octets(100 + i, 8 << 20)).unwrap();
     }
     fs::remove_dir_all(r"W:\jette").unwrap();
+    // TRIM de l'espace libéré (le VHDX marque ses blocs vides), comme le fait `fstrim` dans WSL.
+    let trim = std::process::Command::new("defrag").args(["W:", "/L"]).output().unwrap();
+    eprintln!("defrag /L : {}", String::from_utf8_lossy(&trim.stdout).lines().last().unwrap_or_default());
     diskpart(&[choisir.clone(), "detach vdisk".into()]);
+    eprintln!("VHDX après suppression : {} octets", fs::metadata(&vhdx).unwrap().len());
 
     for (valeur, donnee) in [
         ("DistributionName", "CleanEssai"),
@@ -486,7 +491,7 @@ fn compacter_un_vhdx_par_l_aide() {
 
     let (avant, apres) = virtuels::compacter_par_aide(&exe, &id, false).unwrap();
     eprintln!("VHDX : {avant} octets avant, {apres} après");
-    assert!(apres + (40 << 20) < avant, "{avant} → {apres}");
+    assert!(apres + (150 << 20) < avant, "{avant} → {apres}");
 
     // Les fichiers gardés sont intacts.
     diskpart(&[choisir.clone(), "attach vdisk".into()]);
