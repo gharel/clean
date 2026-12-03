@@ -17,28 +17,28 @@ Cette spec ajoute les doublons, la liste des plus gros fichiers et un rappel fac
 
 ### Doublons
 
-- [ ] Clean cherche les fichiers de **plus de 100 Mo** en double dans l'arbre de la 005 ou de la 006. Il les regroupe d'abord par taille, puis compare une empreinte du premier et du dernier Mo, puis une empreinte SHA-256 complète, calculée par Windows (CNG), sans nouvelle crate.
-- [ ] Les blobs déjà nommés par leur empreinte, comme ceux de Hugging Face et d'Ollama, ne sont pas relus : leur nom fait foi, et c'est vérifié par un test sur arborescence factice.
-- [ ] Un écran ou une section « Doublons » montre chaque groupe : la taille d'une copie, le nombre de copies, la place récupérable et l'emplacement de chaque copie avec sa règle du catalogue s'il y en a une. Les groupes sont triés par place récupérable.
-- [ ] On coche les copies à retirer. Elles partent à la corbeille avec l'aperçu de la 002. La **copie qui se retélécharge seule**, celle d'un cache, est proposée en premier. Une copie dans un dossier de synchronisation ou de jeu n'est jamais proposée.
-- [ ] La recherche est annulable et sa progression est affichée. Les empreintes calculées sont gardées dans `%LOCALAPPDATA%\Clean`, avec la taille et la date de chaque fichier pour les invalider, afin d'accélérer la recherche suivante.
+- [x] Clean cherche les fichiers de **plus de 100 Mo** en double dans l'arbre de la 005 ou de la 006. Il les regroupe d'abord par taille, puis compare une empreinte du premier et du dernier Mo, puis une empreinte SHA-256 complète, calculée par Windows (CNG), sans nouvelle crate.
+- [x] Les blobs déjà nommés par leur empreinte, comme ceux de Hugging Face et d'Ollama, ne sont pas relus : leur nom fait foi, et c'est vérifié par un test sur arborescence factice.
+- [x] Un écran ou une section « Doublons » montre chaque groupe : la taille d'une copie, le nombre de copies, la place récupérable et l'emplacement de chaque copie avec sa règle du catalogue s'il y en a une. Les groupes sont triés par place récupérable.
+- [x] On coche les copies à retirer. Elles partent à la corbeille avec l'aperçu de la 002. La **copie qui se retélécharge seule**, celle d'un cache, est proposée en premier. Une copie dans un dossier de synchronisation ou de jeu n'est jamais proposée.
+- [x] La recherche est annulable et sa progression est affichée. Les empreintes calculées sont gardées dans `%LOCALAPPDATA%\Clean`, avec la taille et la date de chaque fichier pour les invalider, afin d'accélérer la recherche suivante.
 
 ### Plus gros fichiers
 
-- [ ] La liste virtualisée des **100 plus gros fichiers** du disque entier vient de l'arbre de la 005 ou de la 006. Elle affiche le nom, le dossier, la taille, la date de modification et la règle du catalogue s'il y en a une, avec « Ouvrir dans l'Explorateur ».
-- [ ] Il n'y a pas de suppression depuis cette liste. Un fichier couvert par le catalogue renvoie à sa ligne dans « Ce qui se vide ».
+- [x] La liste virtualisée des **100 plus gros fichiers** du disque entier vient de l'arbre de la 005 ou de la 006. Elle affiche le nom, le dossier, la taille, la date de modification et la règle du catalogue s'il y en a une, avec « Ouvrir dans l'Explorateur ».
+- [x] Il n'y a pas de suppression depuis cette liste. Un fichier couvert par le catalogue renvoie à sa ligne dans « Ce qui se vide ».
 
 ### Rappel quand le disque dépasse 90 %
 
-- [ ] Le rappel est désactivé par défaut et se règle dans les Réglages de la 007.
-- [ ] Une fois activé, Clean crée une **tâche planifiée de l'utilisateur**, sans droits. Elle lance `clean-app.exe --verifier` une fois par jour, et au plus une fois par jour.
+- [x] Le rappel est désactivé par défaut et se règle dans les Réglages de la 007.
+- [x] Une fois activé, Clean crée une **tâche planifiée de l'utilisateur**, sans droits. Elle lance `clean-app.exe --verifier` une fois par jour, et au plus une fois par jour.
 - [ ] Sous 90 % d'occupation, la vérification se termine sans rien afficher. Au-delà, elle montre **une notification de Windows** (« C: est plein à 93 % : 41 Go peuvent se vider ») qui ouvre Clean au clic. Le chiffre vient de la dernière mesure enregistrée, avec sa date.
 - [ ] Désactiver le rappel ou désinstaller Clean retire la tâche planifiée. Aucun processus ne reste en mémoire entre deux vérifications.
 
 ### Ligne de commande publiée et version 0.3
 
 - [ ] `clean.exe` est joint à la Release, avec son empreinte. `clean --help` décrit chaque commande en français et le README a une section « Ligne de commande ».
-- [ ] La ligne de commande gagne `clean doublons [--json]` et `clean gros [--nombre N] [--json]`. Leur sortie se lit dans un script : codes de sortie documentés et JSON stable, avec un numéro de format.
+- [x] La ligne de commande gagne `clean doublons [--json]` et `clean gros [--nombre N] [--json]`. Leur sortie se lit dans un script : codes de sortie documentés et JSON stable, avec un numéro de format.
 - [ ] Le `CHANGELOG.md` contient la 0.3 : compactage de la 008, doublons, plus gros fichiers, rappel, ligne de commande. Le tag `v0.3.0` passe par la chaîne de la 004.
 
 ## Garde-fous
@@ -69,4 +69,12 @@ Cette spec ajoute les doublons, la liste des plus gros fichiers et un rappel fac
 
 ## Notes de livraison
 
-(à remplir)
+Codée le 4 décembre 2026.
+
+- **Doublons** : `crates/clean-core/src/doublons.rs`. Candidats de 100 Mo ou plus pris dans l'arbre de la 005 ou de la 006, groupés par taille, puis empreinte du premier et du dernier Mo, puis SHA-256 complet par CNG (`src/win/empreinte.rs`), lu à faible priorité d'entrée-sortie. Les blobs nommés par leur empreinte (`…\blobs\<64 hex>` de Hugging Face, `…\blobs\sha256-<64 hex>` d'Ollama) ne sont pas relus. Cache `%LOCALAPPDATA%\Clean\empreintes.json`, invalidé par la taille ou la date. La fenêtre ne reçoit que des clés opaques ; les copies de synchronisation et de jeu sont montrées avec un cadenas et leur raison, sans case ; la copie qui se retélécharge est cochée d'office ; la dernière copie d'un groupe reste toujours (fenêtre et cœur).
+- **Plus gros fichiers** : liste virtualisée de 100 lignes sous la carte de « Tout le disque », « Montrer dans l'Explorateur », renvoi vers « Ce qui se vide » pour un fichier couvert par le catalogue, aucune case.
+- **Rappel** : `rappel.rs` et `vue_rappel.rs`. Tâche planifiée « Clean - rappel disque plein » écrite en XML (jeton interactif, sans élévation, une fois par jour, rattrapée au réveil), retirée à la désactivation et par la désinstallation NSIS (`src-tauri/windows/hooks.nsh`, sauf pendant une mise à jour). `clean-app.exe --verifier [--seuil N]` se termine sans rien afficher sous le seuil, sinon montre la notification avec la dernière mesure et sa date.
+- **Ligne de commande** : `clean gros` et `clean doublons`, JSON avec `format: 1`, codes 0, 1, 2, 3 décrits par `--help` et le README. Le flux de version construit `clean.exe`, le contrôle (`--help` doit citer `doublons`) et le joint à la Release.
+- **Recherche réelle sur ce PC** (lecture seule, chiffres anonymisés) : 810 fichiers de 100 Mo ou plus, 47,6 Go lus en 3 min 20 s (environ 244 Mo/s à faible priorité), 3 min 40 s avec le parcours de l'arbre ; 61 groupes, 30,5 Go récupérables selon la ligne de commande (copies protégées comprises) ; surtout des bibliothèques PyTorch copiées dans des caches d'outils Python et de modèles, et des fichiers temporaires ; aucun fichier illisible. Soit environ **7 minutes pour 100 Go de candidats** (garde-fou du délai). Le cache d'empreintes a été écrit ; une seconde recherche n'a pas été chronométrée.
+- **Vérifié** : tests du cœur (groupes, octet différent au milieu, cache invalidé, copies protégées, dernière copie refusée), sorties JSON figées et codes de sortie, 15 tests Playwright de plus (4 largeurs, 2 thèmes, axe-core, clavier). Dans l'intégration continue (`CLEAN_ESSAI_RAPPEL=1`) : la vraie tâche créée, relue (`schtasks /Query /XML` : jeton interactif, jamais `HighestAvailable`, `--verifier`), recréée sans doublon, `--verifier` sous le seuil sans rien afficher, arguments inattendus refusés, puis retirée. Le Planificateur n'écrit pas `LeastPrivilege`, son niveau par défaut : le test vérifie donc l'absence d'élévation.
+- **Non vérifié sur ce PC** (aucune tâche créée, rien retiré) : l'activation du rappel dans la fenêtre, la notification forcée (`clean-app.exe --verifier --seuil 1`), le retrait de la tâche, un vrai retrait de doublon à la corbeille, et l'absence de tâche après désinstallation.
