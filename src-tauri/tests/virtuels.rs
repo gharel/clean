@@ -448,15 +448,17 @@ fn compacter_un_vhdx_par_l_aide() {
     assert!(PathBuf::from(r"W:\").exists(), "W: absent : {sortie}");
     fs::create_dir_all(r"W:\garde").unwrap();
     fs::create_dir_all(r"W:\jette").unwrap();
+    // 320 Mo à jeter d'abord, puis les fichiers gardés : ceux-ci tombent dans les derniers blocs du
+    // VHDX. Windows rend seul les blocs libres en fin de fichier ; ceux du milieu, seul le
+    // compactage les rend, en y déplaçant les derniers.
+    for i in 0..40u64 {
+        fs::write(format!(r"W:\jette\{i}.bin"), octets(100 + i, 8 << 20)).unwrap();
+    }
     let mut gardes = Vec::new();
     for i in 0..8u64 {
         let contenu = octets(i + 1, 1 << 20);
         fs::write(format!(r"W:\garde\{i}.bin"), &contenu).unwrap();
         gardes.push(contenu);
-    }
-    // 320 Mo à jeter : des blocs de 32 Mo du VHDX deviennent entièrement libres.
-    for i in 0..40u64 {
-        fs::write(format!(r"W:\jette\{i}.bin"), octets(100 + i, 8 << 20)).unwrap();
     }
     fs::remove_dir_all(r"W:\jette").unwrap();
     // TRIM de l'espace libéré (le VHDX marque ses blocs vides), comme le fait `fstrim` dans WSL.
