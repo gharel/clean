@@ -19,7 +19,7 @@
       <a href="#vider" data-ecran="vider"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/><path d="M13 6h8"/><path d="M13 12h8"/><path d="M13 18h8"/></svg>Ce qui se vide<span class="nav__compte" id="nav-recuperable"></span></a>
       <a href="#disque" data-ecran="disque"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/></svg>Tout le disque</a>
       <a href="#journal" data-ecran="journal"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg>Journal et corbeille</a>
-      <a aria-disabled="true" role="link"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7h-9"/><path d="M14 17H5"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/></svg>Réglages<span class="bientot">Bientôt</span></a>
+      <a href="#reglages" data-ecran="reglages"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7h-9"/><path d="M14 17H5"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/></svg>Réglages</a>
     </nav>
     <div class="laterale__bas">
       <div class="mini-corbeille">
@@ -144,6 +144,68 @@
           <div id="historique"></div>
         </section>
       </section>
+
+      <section class="ecran" id="ecran-reglages" aria-labelledby="titre-reglages" hidden>
+        <div class="ecran__tete"><div><h1 id="titre-reglages">Réglages</h1><p class="ui-note">Gardés sur ce PC, dans le dossier de Clean.</p></div></div>
+        <div id="statut-reglages" role="status" aria-live="polite"></div>
+        <div class="reglages">
+          <section class="ui-card" aria-labelledby="titre-projets">
+            <div class="ui-card__header">
+              <h2 class="ui-card__title" id="titre-projets">Dossiers de projets</h2>
+              <p class="ui-card__description">Clean y cherche les dossiers de build et d’environnement&nbsp;: <code>target</code>, <code>node_modules</code>, <code>.venv</code>, <code>dist</code>.</p>
+            </div>
+            <ul class="dossiers" id="liste-projets" aria-labelledby="titre-projets"></ul>
+            <div><button type="button" class="ui-btn ui-btn--outline ui-btn--sm" data-ajouter="projets"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg>Ajouter un dossier de projets</button></div>
+            <hr class="ui-separator">
+            <div class="reglage">
+              <div><label class="ui-label" for="delai-dormant">Signaler un projet comme dormant après</label><p class="ui-note">Ses dossiers de build sont cochés d’office dans «&nbsp;Ce qui se vide&nbsp;».</p></div>
+              <select id="delai-dormant" class="ui-select ui-select--sm reglage__choix"></select>
+            </div>
+          </section>
+          <section class="ui-card" aria-labelledby="titre-exclus">
+            <div class="ui-card__header">
+              <h2 class="ui-card__title" id="titre-exclus">Dossiers jamais analysés</h2>
+              <p class="ui-card__description">Ni mesurés, ni proposés, ni parcourus par «&nbsp;Tout le disque&nbsp;» et le scan rapide. Google Drive, OneDrive et Dropbox sont toujours exclus.</p>
+            </div>
+            <ul class="dossiers" id="liste-exclus" aria-labelledby="titre-exclus"></ul>
+            <div><button type="button" class="ui-btn ui-btn--outline ui-btn--sm" data-ajouter="exclus"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg>Ajouter un dossier à exclure</button></div>
+          </section>
+          <section class="ui-card" aria-labelledby="titre-corbeille-reglage">
+            <div class="ui-card__header">
+              <h2 class="ui-card__title" id="titre-corbeille-reglage">Corbeille</h2>
+              <p class="ui-card__description">Tout ce que Clean retire passe par la corbeille. Une corbeille plus grande ne réserve aucune place&nbsp;: elle fixe seulement ce qu’elle peut garder.</p>
+            </div>
+            <div class="reglage">
+              <div><span class="ui-label" id="etiquette-taille">Taille maximale de la corbeille</span><p class="ui-note" id="note-taille"></p></div>
+              <div class="choix-taille" id="choix-taille" role="group" aria-labelledby="etiquette-taille"></div>
+            </div>
+          </section>
+          <section class="ui-card" aria-labelledby="titre-analyse-reglage">
+            <div class="ui-card__header"><h2 class="ui-card__title" id="titre-analyse-reglage">Analyse</h2></div>
+            <div class="reglage">
+              <div><label class="ui-label" for="scan-ouverture">Lancer le scan rapide à l’ouverture</label><p class="ui-note">Windows demandera l’autorisation administrateur à chaque ouverture de Clean.</p></div>
+              <input type="checkbox" role="switch" class="ui-switch" id="scan-ouverture">
+            </div>
+          </section>
+          <section class="ui-card" aria-labelledby="titre-apparence">
+            <div class="ui-card__header"><h2 class="ui-card__title" id="titre-apparence">Apparence</h2></div>
+            <fieldset class="reglage choix-theme">
+              <legend class="ui-label">Thème</legend>
+              <div class="choix-theme__options">
+                <label><input type="radio" name="theme" value="light" class="radio">Clair</label>
+                <label><input type="radio" name="theme" value="dark" class="radio">Sombre</label>
+                <label><input type="radio" name="theme" value="systeme" class="radio">Celui du système</label>
+              </div>
+            </fieldset>
+          </section>
+          <section class="ui-card" aria-labelledby="titre-a-propos">
+            <div class="ui-card__header"><h2 class="ui-card__title" id="titre-a-propos">À propos</h2></div>
+            <p>Clean <span data-version></span>, logiciel libre sous licence MIT.</p>
+            <p>Code source&nbsp;: <span class="mono">github.com/gharel/clean</span></p>
+            <p class="ui-note">Clean ne se connecte jamais à Internet&nbsp;: aucune mesure, aucun nom de fichier ne quitte ce PC.</p>
+          </section>
+        </div>
+      </section>
     </main>
   </div>
 </div>
@@ -158,7 +220,7 @@
   <a href="#vider" data-ecran="vider"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/><path d="M13 6h8"/><path d="M13 12h8"/><path d="M13 18h8"/></svg>À vider</a>
   <a href="#disque" data-ecran="disque"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/></svg>Disque</a>
   <a href="#journal" data-ecran="journal"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg>Journal</a>
-  <a aria-disabled="true" role="link"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7h-9"/><path d="M14 17H5"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/></svg>Réglages</a>
+  <a href="#reglages" data-ecran="reglages"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7h-9"/><path d="M14 17H5"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/></svg>Réglages</a>
 </nav>
 
 <dialog class="dialogue" id="dlg-apercu" aria-labelledby="apercu-titre">

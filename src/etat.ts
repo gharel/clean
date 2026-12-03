@@ -37,7 +37,7 @@ export const NIVEAUX: Record<Niveau, { nom: string; badge: string; c: string; te
 };
 
 export interface Etat {
-  ecran: "vider" | "disque" | "journal";
+  ecran: "vider" | "disque" | "journal" | "reglages";
   regles: RegleVue[];
   lignes: Map<string, LigneMesure>;
   /** Mesure affichée : sa date (secondes) et sa durée. */
@@ -53,6 +53,8 @@ export interface Etat {
   niveau: Niveau | null;
   /** Emplacements cochés, en « regle/cle ». */
   coches: Set<string>;
+  /** Emplacements décochés à la main : un projet dormant n’y est plus coché d’office. */
+  decoches: Set<string>;
   ouverts: Set<string>;
 }
 
@@ -70,6 +72,7 @@ export const etat: Etat = {
   famille: "tout",
   niveau: null,
   coches: new Set(),
+  decoches: new Set(),
   ouverts: new Set(),
 };
 
@@ -92,9 +95,28 @@ export function cochesDe(id: string): { n: number; sur: number } {
 }
 
 export function cocherRegle(id: string, oui: boolean) {
-  for (const e of choisissables(id)) {
-    if (oui) etat.coches.add(cleDe(id, e));
-    else etat.coches.delete(cleDe(id, e));
+  for (const e of choisissables(id)) cocher(cleDe(id, e), oui);
+}
+
+/** Coche ou décoche un emplacement à la main. */
+export function cocher(cle: string, oui: boolean) {
+  if (oui) {
+    etat.coches.add(cle);
+    etat.decoches.delete(cle);
+  } else {
+    etat.coches.delete(cle);
+    etat.decoches.add(cle);
+  }
+}
+
+/** Les dossiers de build des projets dormants sont cochés d’office (seule exception, spec 007),
+ * sauf ceux qu’on a décochés à la main. */
+export function cocherDormants() {
+  for (const r of etat.regles) {
+    for (const e of choisissables(r.id)) {
+      const cle = cleDe(r.id, e);
+      if (e.dormant && !etat.decoches.has(cle)) etat.coches.add(cle);
+    }
   }
 }
 

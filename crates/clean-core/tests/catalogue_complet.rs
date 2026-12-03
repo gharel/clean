@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
 use clean_core::apercu;
-use clean_core::catalogue::{Catalogue, Emplacement, INTEGRE, Methode, Niveau};
+use clean_core::catalogue::{Catalogue, Emplacement, INTEGRE, Methode, Niveau, Perimetre};
 use clean_core::chemins::Interdits;
 use clean_core::mesure::{mesurer_emplacement_rapide, mesurer_rapide};
 use commun::*;
@@ -161,6 +161,45 @@ fn projets_dormants_et_dossiers_de_build() {
     let builds = p.emplacements(&c, "builds-js");
     assert_eq!(noms(&builds), ["dist"], "build n’est pas dans le .gitignore : il peut être écrit à la main");
     assert_eq!(noms(&p.emplacements(&c, "python-venv")), [".venv"]);
+}
+
+/// Spec 007 : un dossier de projets ajouté est cherché comme le profil ; un dossier exclu n'est
+/// jamais parcouru ni proposé, même s'il contient une cible du catalogue ou un build dormant.
+#[test]
+fn projets_ajoutes_et_dossiers_exclus() {
+    let p = Profil::nouveau();
+    let projets = p.bac.dossier("Projets");
+    p.f(r"Projets\outil\Cargo.toml", 10);
+    p.f(r"Projets\outil\target\x", 100);
+    // Sous le profil, mais exclu : un build dormant et un cache npm.
+    let vieux = r"Utilisateur\Archives\ancien";
+    vieillir(&p.f(&format!(r"{vieux}\Cargo.toml"), 10), 400);
+    p.f(&format!(r"{vieux}\target\debug\app.exe"), 100);
+    p.f(r"Utilisateur\www\actif\Cargo.toml", 10);
+    p.f(r"Utilisateur\www\actif\target\x", 100);
+    p.f(r"Utilisateur\AppData\Local\npm-cache\_cacache\index-v5\a", 100);
+    let c = p.catalogue();
+    let env = p.env.clone();
+    let env = move |n: &str| env.get(n).cloned();
+    let regle = |id: &str| c.regle(id).unwrap();
+
+    // Sans réglages : le dossier hors profil n'est pas vu, l'archive l'est.
+    assert_eq!(libelles(&c.emplacements(regle("rust-target"), &env)), ["actif", "ancien"]);
+
+    let perimetre = Perimetre {
+        projets: vec![projets.clone(), p.bac.dossier(r"Utilisateur\www")],
+        exclus: vec![p.bac.chemin(r"Utilisateur\Archives"), p.bac.chemin(r"Utilisateur\AppData\Local\npm-cache")],
+    };
+    let cibles = c.emplacements_dans(regle("rust-target"), &env, &perimetre);
+    assert_eq!(libelles(&cibles), ["actif", "outil"], "projets ajoutés, sans l'exclu ni doublon");
+    assert!(c.emplacements_dans(regle("npm"), &env, &perimetre).is_empty(), "cache exclu");
+    assert!(!c.emplacements(regle("npm"), &env).is_empty(), "sans exclusion, le cache est vu");
+    // Un exclu à l'intérieur d'un emplacement l'écarte entier.
+    let dedans = Perimetre {
+        projets: Vec::new(),
+        exclus: vec![p.bac.chemin(r"Utilisateur\AppData\Local\npm-cache\_cacache\index-v5")],
+    };
+    assert!(c.emplacements_dans(regle("npm"), &env, &dedans).is_empty());
 }
 
 #[test]

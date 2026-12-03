@@ -321,7 +321,8 @@ function rangHTML(e: ElementDisque, i: number, total: number): string {
   const meta = [
     e.genre === "lien" ? "Lien, non suivi" : "",
     e.illisible ? "Illisible sans droits" : "",
-    e.genre === "dossier" && !e.illisible ? `${nombre(e.nombre)} ${pluriel(e.nombre, "élément", "éléments")}` : "",
+    e.exclu ? "Exclu par les réglages, jamais lu" : "",
+    e.genre === "dossier" && !e.illisible && !e.exclu ? `${nombre(e.nombre)} ${pluriel(e.nombre, "élément", "éléments")}` : "",
     e.modifie ? `modifié le ${date(e.modifie)}` : "",
   ]
     .filter(Boolean)
@@ -373,6 +374,12 @@ function activer(i: number) {
   if (d.actif === i) return;
   d.actif = i;
   dessinerSurvol();
+}
+
+/** Scan rapide à l’ouverture (réglage) : sur le volume système, s’il est en NTFS. */
+export async function scanRapideOuverture() {
+  await chargerVolumes();
+  if (volumeNtfs()) await scanner(true);
 }
 
 export function brancherDisque(voirRegle: (regle: string) => void) {

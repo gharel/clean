@@ -36,4 +36,10 @@ export const api: Api = {
   annulerDisque: () => invoke("annuler_disque"),
   niveauDisque: (generation, noeud) => invoke("niveau_disque", { generation, noeud }),
   ouvrirExplorateur: (generation, noeud) => invoke("ouvrir_explorateur", { generation, noeud }),
+  reglages: () => invoke("reglages"),
+  ajouterDossier: (liste) => invoke("ajouter_dossier", { liste }),
+  retirerDossier: (liste, index) => invoke("retirer_dossier", { liste, index }),
+  reglerDelai: (jours) => invoke("regler_delai", { jours }),
+  reglerScanOuverture: (actif) => invoke("regler_scan_ouverture", { actif }),
+  agrandirCorbeille: (go) => invoke("agrandir_corbeille", { go }),
 };

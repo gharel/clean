@@ -32,6 +32,8 @@ pub const ILLISIBLE: u8 = 1;
 pub const EN_LIGNE: u8 = 2;
 pub const LIEN_PHYSIQUE: u8 = 4;
 pub const INACHEVE: u8 = 8;
+/// Dossier exclu par les réglages (spec 007) : montré, jamais lu.
+pub const EXCLU: u8 = 16;
 
 const DOSSIER: u32 = 0x10;
 const ATTR_EN_LIGNE: u32 = win::ATTR_HORS_LIGNE | win::ATTR_RAPPEL_OUVERTURE | win::ATTR_RAPPEL_LECTURE;
@@ -338,6 +340,16 @@ pub fn parcourir_volume(volume: &str, progression: &Progression) -> Result<Arbre
     parcourir(Path::new(&racine), progression)
 }
 
+/// Comme [`parcourir_volume`], sans jamais lire les dossiers `exclus` (réglages, spec 007).
+pub fn parcourir_volume_sans(
+    volume: &str,
+    progression: &Progression,
+    exclus: &[PathBuf],
+) -> Result<Arbre, ErreurDisque> {
+    let racine = verifier_volume(volume)?;
+    parcourir_sans(Path::new(&racine), progression, exclus)
+}
+
 struct Partage<'a> {
     arbre: Mutex<(Noeuds, Noms)>,
     /// Identifiants des fichiers déjà comptés, en 64 parts pour que les fils ne s'attendent pas.
@@ -346,6 +358,7 @@ struct Partage<'a> {
     illisibles: AtomicU64,
     liens: AtomicU64,
     en_ligne: AtomicU64,
+    exclus: &'a [PathBuf],
 }
 
 impl Partage<'_> {
@@ -369,6 +382,12 @@ impl Partage<'_> {
 /// Parcourt un dossier (ou la racine d'un volume) et construit son arbre. Annulable par
 /// [`Progression::annuler`] : l'arbre rendu est alors partiel (`complet` faux).
 pub fn parcourir(racine: &Path, progression: &Progression) -> Result<Arbre, ErreurDisque> {
+    parcourir_sans(racine, progression, &[])
+}
+
+/// Comme [`parcourir`], sans jamais lire les dossiers `exclus` : ils sont montrés, marqués
+/// [`EXCLU`], vides.
+pub fn parcourir_sans(racine: &Path, progression: &Progression, exclus: &[PathBuf]) -> Result<Arbre, ErreurDisque> {
     let debut = Instant::now();
     let meta =
         std::fs::symlink_metadata(racine).map_err(|e| ErreurDisque::Illisible(racine.display().to_string(), e))?;
@@ -394,6 +413,7 @@ pub fn parcourir(racine: &Path, progression: &Progression) -> Result<Arbre, Erre
         illisibles: AtomicU64::new(0),
         liens: AtomicU64::new(0),
         en_ligne: AtomicU64::new(0),
+        exclus,
     };
     let depart = racine.to_path_buf();
     rayon::scope(|portee| explorer(0, depart, &partage, portee));
@@ -456,6 +476,9 @@ fn explorer<'a>(index: u32, chemin: PathBuf, p: &'a Partage<'a>, portee: &rayon:
         if dossier && e.attributs & win::ATTR_REPARSE != 0 {
             n.genre = Genre::Lien;
             p.liens.fetch_add(1, Ordering::Relaxed);
+        } else if dossier && !p.exclus.is_empty() && crate::reglages::est_exclu(&chemin.join(&e.nom), p.exclus) {
+            n.genre = Genre::Dossier;
+            n.drapeaux |= EXCLU;
         } else if dossier {
             n.genre = Genre::Dossier;
             sous_dossiers.push((enfants.len(), e.nom));
@@ -653,6 +676,67 @@ fn invalide(raison: &str) -> io::Error {
 }
 
 impl Arbre {
+    /// Retire de l'arbre les dossiers `exclus` (scan rapide : la MFT est lue d'un bloc) : ils
+    /// restent montrés, marqués [`EXCLU`], sans enfants, et toutes les tailles et tous les
+    /// comptes sont refaits sans eux.
+    pub fn exclure(&mut self, exclus: &[PathBuf]) {
+        let mut touche = false;
+        for e in exclus {
+            if let Some(i) = self.trouver(e).filter(|&i| i != 0)
+                && let Some(n) = self.noeuds.modifier(i)
+                && n.genre == Genre::Dossier
+            {
+                n.drapeaux |= EXCLU;
+                n.nombre = 0;
+                touche = true;
+            }
+        }
+        if !touche {
+            return;
+        }
+        // Un nœud est retiré si son parent l'est ou ne le compte plus parmi ses enfants.
+        let longueur = self.len() as u32;
+        let mut retire = vec![false; longueur as usize];
+        let (mut fichiers, mut dossiers, mut liens, mut en_ligne) = (0u64, 1u64, 0u64, 0u64);
+        for i in 1..longueur {
+            let Some(&n) = self.noeuds.lire(i) else { continue };
+            let Some(&p) = self.noeuds.lire(n.parent) else { continue };
+            let r = retire[n.parent as usize] || i < p.premier || i >= p.premier + p.nombre;
+            retire[i as usize] = r;
+            if !r {
+                match n.genre {
+                    Genre::Fichier => fichiers += 1,
+                    Genre::Dossier => dossiers += 1,
+                    Genre::Lien => liens += 1,
+                }
+                if n.drapeaux & EN_LIGNE != 0 {
+                    en_ligne += 1;
+                }
+            }
+        }
+        // Les retirés ne comptent plus rien ; les dossiers sont refaits à partir des fichiers.
+        for i in 0..longueur {
+            if let Some(n) = self.noeuds.modifier(i)
+                && (n.genre == Genre::Dossier || retire[i as usize])
+            {
+                n.taille = 0;
+            }
+        }
+        for i in (1..longueur).rev() {
+            if retire[i as usize] {
+                continue;
+            }
+            let Some(&n) = self.noeuds.lire(i) else { continue };
+            if let Some(p) = self.noeuds.modifier(n.parent) {
+                p.taille = p.taille.saturating_add(n.taille);
+            }
+        }
+        self.fichiers = fichiers;
+        self.dossiers = dossiers;
+        self.liens = liens;
+        self.en_ligne = en_ligne;
+    }
+
     /// Écrit l'arbre en binaire (aide élevée vers processus principal) : les tailles déjà
     /// agrégées, nœud par nœud dans l'ordre.
     pub fn ecrire(&self, w: &mut impl Write) -> io::Result<()> {

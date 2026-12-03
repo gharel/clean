@@ -183,3 +183,26 @@ mod proprietes {
         }
     }
 }
+
+#[test]
+fn dossier_exclu_montre_jamais_lu() {
+    let bac = BacASable::nouveau("disque-exclu");
+    bac.fichier("garde/a.bin", &[1u8; 10_000]);
+    bac.fichier("exclu/secret.bin", &[2u8; 50_000]);
+    bac.fichier("exclu/sous/b.bin", &[3u8; 5_000]);
+    let exclus = vec![bac.racine.join("exclu")];
+    let a = disque::parcourir_sans(&bac.racine, &Progression::default(), &exclus).unwrap();
+    sommes_justes(&a);
+    let exclu = a.trouver(&bac.racine.join("exclu")).unwrap();
+    assert!(a.noeud(exclu).unwrap().drapeaux & disque::EXCLU != 0);
+    assert_eq!(a.enfants(exclu).count(), 0);
+    assert_eq!(a.fichiers, 1);
+    // Le même retrait après coup (scan rapide) donne le même arbre.
+    let mut b = arbre(&bac.racine);
+    b.exclure(&exclus);
+    let exclu_b = b.trouver(&bac.racine.join("exclu")).unwrap();
+    assert_eq!(b.enfants(exclu_b).count(), 0);
+    assert!(b.noeud(exclu_b).unwrap().drapeaux & disque::EXCLU != 0);
+    assert_eq!((b.taille(), b.fichiers), (a.taille(), a.fichiers));
+    sommes_justes(&b);
+}

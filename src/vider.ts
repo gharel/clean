@@ -5,6 +5,8 @@ import {
   $$,
   choixPourLeCoeur,
   cleDe,
+  cocher,
+  cocherDormants,
   cocherRegle,
   cochesDe,
   etat,
@@ -28,6 +30,7 @@ export async function chargerDerniereMesure(): Promise<void> {
   etat.lignes = new Map(mesure.lignes.map((l) => [l.id, l]));
   etat.horodatage = mesure.horodatage;
   etat.dureeMs = mesure.duree_ms;
+  cocherDormants();
 }
 
 export async function mesurer(): Promise<void> {
@@ -41,12 +44,14 @@ export async function mesurer(): Promise<void> {
     const mesure = await api.mesurer((ligne: LigneMesure) => {
       etat.lignes.set(ligne.id, ligne);
       etat.enAttente.delete(ligne.id);
+      cocherDormants();
       rendreVider();
     });
     etat.lignes = new Map(mesure.lignes.map((l) => [l.id, l]));
     etat.horodatage = mesure.horodatage;
     etat.dureeMs = mesure.duree_ms;
     nettoyerCoches();
+    cocherDormants();
   } catch (e) {
     etat.erreurMesure = String(e);
   } finally {
@@ -179,7 +184,7 @@ function emplacementHTML(r: RegleVue, groupe: EmplacementMesure[]): string {
         ? `<span class="mono">${echapper(e.chemin)}</span>`
         : "",
     e.projet_modifie ? `<span>Projet modifié le ${date(e.projet_modifie)}</span>` : "",
-    e.dormant ? `<span class="ui-badge ui-badge--warning">Projet dormant</span>` : "",
+    e.dormant ? `<span class="ui-badge ui-badge--warning">Projet dormant, coché d’office</span>` : "",
     e.date ? `<span>Dernière partie le ${date(e.date)}</span>` : "",
     e.information && r.niveau !== "information" ? "<span>Gardé\u00a0: partagé ou en usage</span>" : "",
   ].join("");
@@ -211,7 +216,9 @@ function ligneHTML(r: RegleVue): string {
     mesure ? `<span>${nombre(mesure.fichiers)} ${pluriel(mesure.fichiers, "fichier", "fichiers")}</span>` : "",
     mesure?.modifie ? `<span>Modifié le ${date(mesure.modifie)}</span>` : "",
     vieux ? `<span class="ancien">${vieux}</span>` : "",
-    dormants ? `<span class="ancien">${dormants} ${pluriel(dormants, "projet dormant", "projets dormants")}</span>` : "",
+    dormants
+      ? `<span class="ancien">${dormants} ${pluriel(dormants, "projet dormant, coché d’office", "projets dormants, cochés d’office")}</span>`
+      : "",
     cochees > 0 && cochees < sur ? `<span>${cochees} sur ${sur} cochés</span>` : "",
     mesure && emplacements.length === 0 ? "<span>Absent de ce PC</span>" : "",
   ].join("");
@@ -344,6 +351,11 @@ function rendreApercu(a: ApercuVue) {
     .join("");
   const alertes = [
     ...a.blocages.map((b) => alerte("Clean ne peut pas agir maintenant", echapper(b))),
+    ...(a.agrandir
+      ? [
+          `<div class="agrandir"><button type="button" class="ui-btn ui-btn--outline" data-agrandir="${a.agrandir}">Agrandir la corbeille à ${a.agrandir}\u00a0Go</button><p class="ui-note">Une corbeille plus grande ne réserve aucune place\u00a0: elle fixe seulement ce qu’elle peut garder. L’aperçu sera refait.</p></div>`,
+        ]
+      : []),
     ...a.avertissements.map((t) => alerte(echapper(t), "", "info")),
   ];
   if (a.corbeille && !a.blocages.length) {
@@ -379,6 +391,19 @@ export async function ouvrirApercu() {
   } catch (e) {
     $("#apercu-titre").textContent = "Aperçu impossible";
     $("#apercu-groupes").innerHTML = alerte("Rien n’a été déplacé", echapper(String(e)));
+  }
+}
+
+/** « Agrandir la corbeille à N Go » depuis l’aperçu bloqué, puis l’aperçu est refait. */
+async function agrandir(go: number, bouton: HTMLButtonElement) {
+  bouton.disabled = true;
+  try {
+    await api.agrandirCorbeille(go);
+    await ouvrirApercu();
+    $<HTMLButtonElement>("#apercu-valider").focus();
+  } catch (e) {
+    bouton.disabled = false;
+    $("#apercu-alertes").insertAdjacentHTML("beforeend", alerte("La corbeille n’a pas été agrandie", echapper(String(e))));
   }
 }
 
@@ -467,10 +492,7 @@ export function brancherVider(apresAction: () => Promise<void>) {
     const c = e.target as HTMLInputElement;
     if (c.dataset.regle) cocherRegle(c.dataset.regle, c.checked);
     else if (c.dataset.cles !== undefined) {
-      for (const cle of c.dataset.cles.split(" ").filter(Boolean)) {
-        if (c.checked) etat.coches.add(cle);
-        else etat.coches.delete(cle);
-      }
+      for (const cle of c.dataset.cles.split(" ").filter(Boolean)) cocher(cle, c.checked);
     } else return;
     rendreFamilles();
     rendreAction();
@@ -502,6 +524,7 @@ export function brancherVider(apresAction: () => Promise<void>) {
       rendreFamilles();
       rendreAction();
     } else if (b.dataset.action === "deselectionner") {
+      for (const cle of etat.coches) etat.decoches.add(cle);
       etat.coches.clear();
       rendreFamilles();
       rendreAction();
@@ -511,6 +534,8 @@ export function brancherVider(apresAction: () => Promise<void>) {
       void mesurer();
     } else if (b.dataset.lien) {
       void ouvrirLien(b.dataset.lien, b.dataset.lienCle ?? null);
+    } else if (b.dataset.agrandir) {
+      void agrandir(Number(b.dataset.agrandir), b as HTMLButtonElement);
     }
   });
   $("#apercu-valider").addEventListener("click", (e) => {

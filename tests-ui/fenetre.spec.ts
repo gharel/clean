@@ -19,6 +19,12 @@ async function finDeMesure(page: Page) {
   await expect(page.locator("#note-vider")).toContainText("mesuré à l’instant", { timeout: 10_000 });
 }
 
+/** Les projets dormants sont cochés d'office : on part d'une sélection vide. */
+async function toutDecocher(page: Page) {
+  await page.getByRole("button", { name: "Tout décocher" }).click();
+  await expect(page.locator("#barre-action")).toBeHidden();
+}
+
 test("affiche la dernière mesure tout de suite, puis la nouvelle au fil de l’eau", async ({ page }) => {
   const erreurs = erreursConsole(page);
   await page.goto("/");
@@ -42,7 +48,7 @@ test("parcours complet : cocher, voir ce qui part, corbeille, journal, vidage", 
   const erreurs = erreursConsole(page);
   await page.goto("/");
   await finDeMesure(page);
-  await expect(page.locator("#barre-action")).toBeHidden();
+  await toutDecocher(page);
 
   await page.getByLabel("Cocher Cache npm").check();
   await page.getByLabel("Cocher Fichiers temporaires").check();
@@ -97,13 +103,24 @@ test("un programme lancé depuis la cible bloque l’action", async ({ page }) =
   await expect(page.locator("#apercu-valider")).toBeDisabled();
 });
 
-test("une corbeille trop petite bloque l’action", async ({ page }) => {
+test("une corbeille trop petite bloque l’action, et s’agrandit depuis l’aperçu", async ({ page }) => {
+  const erreurs = erreursConsole(page);
   await page.goto("/?scenario=trop-gros");
   await finDeMesure(page);
+  await toutDecocher(page);
   await page.getByLabel("Cocher Cache uv").check();
   await page.getByRole("button", { name: "Voir ce qui part" }).click();
   await expect(page.locator("#apercu-alertes")).toContainText("Tout ne tient pas dans la corbeille");
   await expect(page.locator("#apercu-valider")).toBeDisabled();
+  const agrandir = page.getByRole("button", { name: "Agrandir la corbeille à 48 Go" });
+  await expect(page.locator("#apercu-alertes")).toContainText("ne réserve aucune place");
+  await agrandir.click();
+  // L'aperçu est refait : plus de blocage, et le cœur n'a reçu qu'une taille de la liste.
+  await expect(page.locator("#apercu-valider")).toBeEnabled();
+  await expect(page.locator("#apercu-alertes")).not.toContainText("Tout ne tient pas");
+  const demande = (await appels(page)).find((a) => a.commande === "agrandir_corbeille");
+  expect(demande?.args).toEqual({ go: 48 });
+  expect(erreurs).toEqual([]);
 });
 
 test("un refus du cœur est dit, et l’aperçu se refait", async ({ page }) => {
@@ -116,9 +133,21 @@ test("un refus du cœur est dit, et l’aperçu se refait", async ({ page }) => 
   await expect(page.locator("#apercu-valider")).toHaveText("Revoir l’aperçu");
 });
 
-test("aucune case n’est cochée d’office ; « Cocher tout ce qui se recrée seul » ne coche que le vert", async ({ page }) => {
+test("seuls les projets dormants sont cochés d’office ; « Cocher tout ce qui se recrée seul » ne coche que le vert", async ({ page }) => {
   await page.goto("/");
   await finDeMesure(page);
+  // projet-b (151 jours) et projet-c (210 jours) dépassent les 90 jours par défaut.
+  await expect(page.locator("#action-texte")).toContainText("2 emplacements");
+  await expect(page.locator('.ligne[data-id="rust-target"] .ligne__meta')).toContainText("1 projet dormant, coché d’office");
+  await page.locator('[data-deplier="rust-target"]').click();
+  await expect(page.getByLabel("Cocher projet-b")).toBeChecked();
+  await expect(page.getByLabel("Cocher projet-rust")).not.toBeChecked();
+  // Décoché à la main, il le reste après une nouvelle mesure.
+  await page.getByLabel("Cocher projet-b").uncheck();
+  await page.getByRole("button", { name: "Relancer l’analyse" }).click();
+  await finDeMesure(page);
+  await expect(page.getByLabel("Cocher projet-b")).not.toBeChecked();
+  await toutDecocher(page);
   await expect(page.locator(".case:checked")).toHaveCount(0);
   await page.getByRole("button", { name: "Cocher tout ce qui se recrée seul" }).click();
   await expect(page.getByLabel("Cocher Modèles Hugging Face")).not.toBeChecked();
@@ -130,6 +159,7 @@ test("un seul emplacement : la fenêtre envoie une clé opaque, jamais un chemin
   const erreurs = erreursConsole(page);
   await page.goto("/");
   await finDeMesure(page);
+  await toutDecocher(page);
   const ligne = page.locator('.ligne[data-id="rust-target"]');
   await expect(ligne.locator(".ligne__meta")).toContainText("1 projet dormant");
   await ligne.locator("[data-deplier]").click();
@@ -157,6 +187,7 @@ test("un seul emplacement : la fenêtre envoie une clé opaque, jamais un chemin
 test("jeux et couches partagées : montrés, jamais cochables ; le bouton ouvre le lanceur", async ({ page }) => {
   await page.goto("/");
   await finDeMesure(page);
+  await toutDecocher(page);
   const steam = page.locator('.ligne[data-id="steam"]');
   await expect(steam.locator("input")).toHaveCount(0);
   await steam.locator("[data-deplier]").click();
@@ -361,4 +392,122 @@ test.describe("Tout le disque", () => {
     await page.locator("#liste-disque").evaluate((l) => (l.scrollTop = l.scrollHeight));
     await expect(page.locator('#liste-espace .rang[aria-posinset="5000"]')).toBeVisible();
   });
+});
+
+test.describe("Réglages", () => {
+  test("dossiers ajoutés par le sélecteur et retirés par leur numéro, jamais un chemin envoyé", async ({ page }) => {
+    const erreurs = erreursConsole(page);
+    await page.goto("/#reglages");
+    await expect(page.locator("#titre-reglages")).toBeVisible();
+    const projets = page.locator("#liste-projets li");
+    await expect(projets).toHaveCount(1);
+    await expect(projets.first()).toContainText("Toujours cherché");
+    await page.getByRole("button", { name: "Ajouter un dossier de projets" }).click();
+    await expect(projets).toHaveCount(2);
+    await expect(projets.nth(1)).toContainText("D:\\Projets");
+    await expect(page.getByRole("button", { name: "Ajouter un dossier de projets" })).toBeFocused();
+
+    await expect(page.locator("#liste-exclus")).toContainText("Aucun dossier exclu");
+    await page.getByRole("button", { name: "Ajouter un dossier à exclure" }).click();
+    await expect(page.locator("#liste-exclus")).toContainText("Vidéos");
+    await page.getByRole("button", { name: "Ajouter un dossier à exclure" }).click();
+    await expect(page.locator("#liste-exclus li")).toHaveCount(2);
+    await page.getByRole("button", { name: "Retirer C:\\Users\\Utilisateur\\Vidéos" }).click();
+    await expect(page.locator("#liste-exclus li")).toHaveCount(1);
+    await expect(page.locator("#liste-exclus")).toContainText("D:\\Sauvegardes");
+
+    for (const a of await appels(page)) {
+      if (["ajouter_dossier", "retirer_dossier"].includes(a.commande)) {
+        // Une liste nommée et un numéro, rien d'autre.
+        for (const v of Object.values(a.args as Record<string, unknown>)) {
+          expect(typeof v === "number" || v === "projets" || v === "exclus").toBe(true);
+        }
+      }
+    }
+    expect(erreurs).toEqual([]);
+  });
+
+  test("un dossier refusé en projets est dit ; le sélecteur fermé ne change rien", async ({ page }) => {
+    await page.goto("/?scenario=dossier-refuse#reglages");
+    await page.getByRole("button", { name: "Ajouter un dossier de projets" }).click();
+    await expect(page.locator("#statut-reglages")).toContainText("ne peut pas servir de dossier de projets");
+    await expect(page.locator("#liste-projets li")).toHaveCount(1);
+    await page.goto("/?scenario=selecteur-annule#reglages");
+    await page.getByRole("button", { name: "Ajouter un dossier à exclure" }).click();
+    await expect(page.locator("#liste-exclus")).toContainText("Aucun dossier exclu");
+    await expect(page.locator("#statut-reglages")).toBeEmpty();
+  });
+
+  test("délai dormant : la mesure suivante suit le réglage", async ({ page }) => {
+    await page.goto("/");
+    await finDeMesure(page);
+    await expect(page.locator('.ligne[data-id="node-modules"] .ligne__meta')).toContainText("1 projet dormant");
+    await page.getByRole("link", { name: "Réglages" }).first().click();
+    await page.getByLabel("Signaler un projet comme dormant après").selectOption({ label: "1 an" });
+    await expect(page.getByLabel("Signaler un projet comme dormant après")).toHaveValue("365");
+    await page.getByRole("link", { name: "Ce qui se vide" }).first().click();
+    await finDeMesure(page);
+    await expect(page.locator('.ligne[data-id="node-modules"] .ligne__meta')).not.toContainText("projet dormant");
+  });
+
+  test("corbeille : valeur par défaut dite, tailles proposées, la taille choisie marquée", async ({ page }) => {
+    await page.goto("/#reglages");
+    await expect(page.locator("#note-taille")).toContainText("valeur par défaut");
+    const choix = page.locator("#choix-taille button");
+    await expect(choix).toHaveText(["48 Go", "100 Go", "250 Go"]);
+    // 924 Go : les trois tailles restent sous 30 % du disque (les bornes sont testées dans le cœur).
+    for (const i of [0, 1, 2]) await expect(choix.nth(i)).toBeEnabled();
+    await choix.nth(1).click();
+    await expect(choix.nth(1)).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator("#note-taille")).toContainText("Réglée à 100,0 Go");
+  });
+
+  test("thème : le réglage et le bouton de l’en-tête restent d’accord", async ({ page }) => {
+    await page.goto("/#reglages");
+    await expect(page.getByRole("radio", { name: "Celui du système" })).toBeChecked();
+    await page.getByRole("radio", { name: "Sombre" }).check();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+    await expect(page.locator("#bouton-theme")).toHaveAttribute("aria-label", /sombre/);
+    await page.locator("#bouton-theme").click();
+    await expect(page.getByRole("radio", { name: "Celui du système" })).toBeChecked();
+  });
+
+  test("scan rapide à l’ouverture : désactivé par défaut, et lancé au démarrage quand il est choisi", async ({ page }) => {
+    await page.goto("/#reglages");
+    await expect(page.getByLabel("Lancer le scan rapide à l’ouverture")).not.toBeChecked();
+    await page.getByLabel("Lancer le scan rapide à l’ouverture").check();
+    expect((await appels(page)).some((a) => a.commande === "regler_scan_ouverture")).toBe(true);
+    await page.goto("/?scenario=rapide-ouverture#disque");
+    await expect(page.locator("#vue-disque")).toBeVisible({ timeout: 15_000 });
+    await expect(page.locator("#note-disque")).toContainText("par le scan rapide");
+  });
+
+  test("À propos : version, licence, dépôt sans lien qui s’ouvre, rien ne quitte le PC", async ({ page }) => {
+    await page.goto("/#reglages");
+    const propos = page.locator('section[aria-labelledby="titre-a-propos"]');
+    await expect(propos).toContainText("licence MIT");
+    await expect(propos).toContainText("github.com/gharel/clean");
+    await expect(propos.locator("a")).toHaveCount(0);
+    await expect(propos).toContainText("Clean ne se connecte jamais à Internet");
+  });
+
+  for (const largeur of [320, 390, 820, 1440]) {
+    for (const theme of ["light", "dark"] as const) {
+      test(`${largeur} px, thème ${theme === "light" ? "clair" : "sombre"} : accessible, sans débordement`, async ({ page }) => {
+        const erreurs = erreursConsole(page);
+        await page.setViewportSize({ width: largeur, height: 900 });
+        await page.emulateMedia({ colorScheme: theme });
+        await page.goto("/#reglages");
+        await page.getByRole("button", { name: "Ajouter un dossier de projets" }).click();
+        await expect(page.locator("#liste-projets li")).toHaveCount(2);
+        await page.getByRole("button", { name: "Ajouter un dossier à exclure" }).click();
+        await expect(page.locator("#liste-exclus")).toContainText("Vidéos");
+        const deborde = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
+        expect(deborde).toBe(false);
+        const axe = await new AxeBuilder({ page }).analyze();
+        expect(axe.violations.map((v) => `${v.id} : ${v.nodes.map((n) => n.target).join(" | ")}`)).toEqual([]);
+        expect(erreurs).toEqual([]);
+      });
+    }
+  }
 });

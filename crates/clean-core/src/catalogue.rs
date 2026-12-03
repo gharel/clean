@@ -235,7 +235,17 @@ impl Catalogue {
     /// écartés (sauf en information, où Clean ne fait que montrer), et une règle générique cède
     /// tout ce qu'une règle dédiée couvre déjà, pour ne jamais compter deux fois.
     pub fn emplacements(&self, regle: &Regle, env: Environnement<'_>) -> Vec<Emplacement> {
-        let mut liste = resoudre(regle, env);
+        self.emplacements_dans(regle, env, &Perimetre::default())
+    }
+
+    /// Comme [`Catalogue::emplacements`], avec les réglages (spec 007) : les dossiers de projets
+    /// ajoutés aux recherches de projets, et les dossiers exclus jamais parcourus ni proposés.
+    /// Un emplacement qui contient un dossier exclu est écarté entier : rien d'exclu ne part.
+    pub fn emplacements_dans(&self, regle: &Regle, env: Environnement<'_>, perimetre: &Perimetre) -> Vec<Emplacement> {
+        let mut liste = resoudre_dans(regle, env, perimetre);
+        if !perimetre.exclus.is_empty() {
+            liste.retain(|e| !perimetre.touche_un_exclu(&e.chemin));
+        }
         if regle.niveau != Niveau::Information {
             liste.retain(|e| match e.methode {
                 Methode::Fichiers => self.interdits.verifier_hors_arbres(&e.chemin).is_ok(),
@@ -449,11 +459,35 @@ impl Emplacement {
     }
 }
 
+/// Ce que les réglages changent au catalogue (spec 007).
+#[derive(Debug, Clone, Default)]
+pub struct Perimetre {
+    /// Dossiers de projets ajoutés au profil, pour les recherches de projets.
+    pub projets: Vec<PathBuf>,
+    /// Dossiers jamais parcourus.
+    pub exclus: Vec<PathBuf>,
+}
+
+impl Perimetre {
+    /// Vrai si `chemin` est exclu, sous un exclu, ou en contient un.
+    pub fn touche_un_exclu(&self, chemin: &Path) -> bool {
+        self.exclus.iter().any(|x| chemins::est_dans(chemin, x) || chemins::est_dans(x, chemin))
+    }
+
+    fn est_exclu(&self, chemin: &Path) -> bool {
+        self.exclus.iter().any(|x| chemins::est_dans(chemin, x))
+    }
+}
+
 /// Les emplacements existants d'une règle, sans filtre (voir [`Catalogue::emplacements`]).
 pub fn resoudre(regle: &Regle, env: Environnement<'_>) -> Vec<Emplacement> {
+    resoudre_dans(regle, env, &Perimetre::default())
+}
+
+fn resoudre_dans(regle: &Regle, env: Environnement<'_>, perimetre: &Perimetre) -> Vec<Emplacement> {
     let mut liste = match (&regle.source, &regle.recherche) {
         (Some(source), _) => sources::resoudre(*source, regle, env),
-        (None, Some(recherche)) => chercher_tout(recherche, regle.methode, env),
+        (None, Some(recherche)) => chercher_tout(recherche, regle.methode, env, perimetre),
         (None, None) => fixes(regle, env),
     };
     if let Some(decouper) = &regle.decouper {
@@ -565,15 +599,26 @@ struct Trouve {
     projet: Option<u64>,
 }
 
-fn chercher_tout(recherche: &Recherche, methode: Methode, env: Environnement<'_>) -> Vec<Emplacement> {
+fn chercher_tout(
+    recherche: &Recherche,
+    methode: Methode,
+    env: Environnement<'_>,
+    perimetre: &Perimetre,
+) -> Vec<Emplacement> {
     let trouves = Mutex::new(Vec::new());
-    for racine in recherche.racines.iter().filter_map(|m| developper(m, env)).filter(|c| c.is_absolute()) {
-        if est_lien_ou_absent(&racine) {
+    let mut racines: Vec<PathBuf> =
+        recherche.racines.iter().filter_map(|m| developper(m, env)).filter(|c| c.is_absolute()).collect();
+    if recherche.projet {
+        racines.extend(perimetre.projets.iter().filter(|c| c.is_absolute()).cloned());
+    }
+    // Un dossier de projets sous le profil est relu depuis lui-même (sa profondeur repart de
+    // zéro) ; les doublons sont retirés par leur clé dans `resoudre_dans`.
+    for racine in racines {
+        if est_lien_ou_absent(&racine) || perimetre.est_exclu(&racine) {
             continue;
         }
-        if let Ok(racine) = fs::canonicalize(&racine) {
-            rayon::scope(|portee| explorer(portee, racine, None, recherche, 1, &trouves));
-        }
+        let Ok(racine) = fs::canonicalize(&racine) else { continue };
+        rayon::scope(|portee| explorer(portee, racine, None, recherche, &perimetre.exclus, 1, &trouves));
     }
     let mut trouves = trouves.into_inner().unwrap_or_default();
     trouves.sort_by(|a, b| a.chemin.cmp(&b.chemin));
@@ -592,9 +637,13 @@ fn explorer<'a>(
     dossier: PathBuf,
     appli: Option<String>,
     recherche: &'a Recherche,
+    exclus: &'a [PathBuf],
     profondeur: u32,
     trouves: &'a Mutex<Vec<Trouve>>,
 ) {
+    if exclus.iter().any(|x| chemins::est_dans(&dossier, x)) {
+        return;
+    }
     let Ok(entrees) = fs::read_dir(&dossier) else { return };
     let entrees: Vec<_> = entrees.flatten().collect();
     let nom_de = |e: &fs::DirEntry| e.file_name().to_string_lossy().into_owned();
@@ -637,7 +686,7 @@ fn explorer<'a>(
             Some(a) => Some(a.clone()),
         };
         let chemin = entree.path();
-        portee.spawn(move |portee| explorer(portee, chemin, appli, recherche, profondeur + 1, trouves));
+        portee.spawn(move |portee| explorer(portee, chemin, appli, recherche, exclus, profondeur + 1, trouves));
     }
 }
 

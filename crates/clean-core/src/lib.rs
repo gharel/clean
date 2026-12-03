@@ -16,6 +16,7 @@ pub mod format;
 pub mod journal;
 pub mod mesure;
 pub mod mft;
+pub mod reglages;
 mod sources;
 
 #[allow(unsafe_code)]

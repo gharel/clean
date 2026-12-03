@@ -6,7 +6,7 @@ Les demandes explicites de l'utilisateur priment sur ce document.
 
 ## État du projet
 
-**Cadrage validé le 3 décembre 2026** : nom Clean, dépôt public `gharel/clean` (licence MIT), Tauri 2 et Rust (ADR 0001), Windows 11 x64 seulement, tout passe par la corbeille (ADR 0002), scan rapide en administrateur demandé au clic (ADR 0003), catalogue écrit en données (ADR 0004), couleur de marque **olive**. La maquette de référence est `maquette/index.html`. **Spec 001 livrée le 4 décembre 2026** (`docs/specs/001-coeur-et-corbeille.md`) : le cœur et la ligne de commande mesurent, prévisualisent et mettent à la corbeille, testés et éprouvés sur un vrai vidage. **Spec 002 codée le 4 décembre 2026** (l'application : écrans « Ce qui se vide » et « Journal et corbeille ») ; reste sa vérification à la main avec l'utilisateur. **Spec 003 codée le 4 décembre 2026** (catalogue complet : 69 règles, choix emplacement par emplacement par clé opaque, jeux lus dans les lanceurs, projets dormants) ; reste un vidage réel par famille avec l'utilisateur. **Spec 004 codée le 4 décembre 2026** (flux de version en brouillon, contrôles de publication, README, CHANGELOG). **Spec 005 codée le 4 décembre 2026** (tout le disque sans droits : arbre compact, carte en `canvas`, `clean disque`) ; reste la comparaison avec WizTree. **Spec 006 codée le 4 décembre 2026** (scan rapide : aide élevée d'un seul scan qui lit la MFT, ADR 0005) ; reste le banc sur ce PC avec l'invite UAC. Validées : 007 (Réglages et 0.2), 008 (compacter WSL et Docker), 009 (doublons, rappel et 0.3).
+**Cadrage validé le 3 décembre 2026** : nom Clean, dépôt public `gharel/clean` (licence MIT), Tauri 2 et Rust (ADR 0001), Windows 11 x64 seulement, tout passe par la corbeille (ADR 0002), scan rapide en administrateur demandé au clic (ADR 0003), catalogue écrit en données (ADR 0004), couleur de marque **olive**. La maquette de référence est `maquette/index.html`. **Spec 001 livrée le 4 décembre 2026** (`docs/specs/001-coeur-et-corbeille.md`) : le cœur et la ligne de commande mesurent, prévisualisent et mettent à la corbeille, testés et éprouvés sur un vrai vidage. **Spec 002 codée le 4 décembre 2026** (l'application : écrans « Ce qui se vide » et « Journal et corbeille ») ; reste sa vérification à la main avec l'utilisateur. **Spec 003 codée le 4 décembre 2026** (catalogue complet : 69 règles, choix emplacement par emplacement par clé opaque, jeux lus dans les lanceurs, projets dormants) ; reste un vidage réel par famille avec l'utilisateur. **Spec 004 codée le 4 décembre 2026** (flux de version en brouillon, contrôles de publication, README, CHANGELOG). **Spec 005 codée le 4 décembre 2026** (tout le disque sans droits : arbre compact, carte en `canvas`, `clean disque`) ; reste la comparaison avec WizTree. **Spec 006 codée le 4 décembre 2026** (scan rapide : aide élevée d'un seul scan qui lit la MFT, ADR 0005) ; égalité des deux scans vérifiée dans l'intégration continue ; reste le banc sur ce PC avec l'invite UAC. **Spec 007 codée le 4 décembre 2026** (Réglages, exclusions, dossiers de projets, projets dormants cochés d'office, agrandir la corbeille, version 0.2.0) ; reste le sélecteur et la vraie corbeille avec l'utilisateur. Validées : 008 (compacter WSL et Docker), 009 (doublons, rappel et 0.3).
 
 ## Le produit
 
@@ -16,12 +16,14 @@ Un petit logiciel Windows qui répond en quelques secondes à « qu'est-ce qui r
 
 ```
 crates/clean-core/   Bibliothèque sans interface : chemins et interdits, catalogue, mesure, aperçu, corbeille, journal,
-                     disque.rs (arbre compact du disque entier), mft.rs (analyseur de la MFT), eleve.rs (aide élevée)
+                     disque.rs (arbre compact du disque entier), mft.rs (analyseur de la MFT), eleve.rs (aide élevée),
+                     reglages.rs (reglages.json, sélecteur de dossiers)
                      (src/win/ : seuls appels Windows `unsafe` ; tests/ : garde-fous, mesure, catalogue, propriétés, vraie corbeille)
 crates/clean-cli/    Ligne de commande : clean caches [--json], clean vider <cible> (aperçu), --oui pour agir, clean disque C:
 src-tauri/           L'application : src/service.rs (logique testable sans fenêtre), vue_disque.rs (niveau affiché de l'arbre),
-                     src/lib.rs (commandes, simple colle)
-src/                 Interface (Vite + TypeScript sans framework), socle shadcn, un module par écran (carte.ts : treemap) ;
+                     vue_reglages.rs (Réglages, choix fermés), src/lib.rs (commandes, simple colle)
+src/                 Interface (Vite + TypeScript sans framework), socle shadcn, un module par écran (carte.ts : treemap,
+                     reglages.ts, theme.ts : thème commun au bouton et aux Réglages) ;
                      api-simulee.ts : faux cœur anonymisé du mode « essai » (tests-ui/ : Playwright)
 catalogue/           Une règle TOML par cible (famille, emplacements, niveau, conséquence, méthode)
 maquette/            Maquette HTML autonome, avec les mesures réelles et anonymisées du 3 décembre 2026 (disque.js)
@@ -44,11 +46,11 @@ docs/                PLAN.md, BENCHMARK.md, adr/, specs/, captures/
 | `cargo run --release -p clean-core --example chrono_disque -- C:` | Chronomètre le parcours du disque et la mémoire de crête |
 | `cargo run --release -p clean-cli -- disque C: --rapide` | Scan rapide par la MFT, dans un terminal administrateur (lecture seule) |
 | `npm ci` puis `npm run tauri dev` | Développement de l'application (vraies mesures, lecture seule tant qu'on ne valide rien) |
-| `npm run essai` | La fenêtre dans le navigateur avec le faux cœur (`?scenario=premier`, `programme`, `trop-gros`, `refus`, `lien`, `charge`, `lent`) |
+| `npm run essai` | La fenêtre dans le navigateur avec le faux cœur (`?scenario=premier`, `programme`, `trop-gros`, `refus`, `lien`, `charge`, `lent`, `uac-refusee`, `selecteur-annule`, `dossier-refuse`, `rapide-ouverture`) |
 | `npm test` puis `npm run test:ui` | Tests unitaires de l'interface, puis Playwright (axe-core, largeurs, thèmes) |
 | `npm run tauri build` | Installateur NSIS et exécutable portable (`@tauri-apps/api` de la même version mineure que la crate `tauri`) |
 
-Les tests destructifs ne touchent que leur bac à sable (`%TEMP%\clean-essai\…`) : les corbeilles d'essai refusent tout autre chemin. Le test qui règle la corbeille trop petite ne tourne qu'avec `CLEAN_ESSAI_REGLER_CORBEILLE=1` (intégration continue). Le test d'égalité des deux scans ne tourne qu'avec `CLEAN_ESSAI_MFT_VOLUME` (un VHDX monté par l'intégration continue).
+Les tests destructifs ne touchent que leur bac à sable (`%TEMP%\clean-essai\…`) : les corbeilles d'essai refusent tout autre chemin. Les tests qui règlent la taille de la vraie corbeille ne tournent qu'avec `CLEAN_ESSAI_REGLER_CORBEILLE=1` (intégration continue), et la remettent comme avant. Le test d'égalité des deux scans ne tourne qu'avec `CLEAN_ESSAI_MFT_VOLUME` (un VHDX monté par l'intégration continue).
 
 ## Façon de travailler
 

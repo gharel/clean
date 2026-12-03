@@ -86,6 +86,8 @@ export interface ApercuVue {
   elements: number;
   programmes: string[];
   corbeille: EtatCorbeille | null;
+  /** Quand tout ne tient pas : la plus petite taille proposée (en Go) qui suffirait. */
+  agrandir: number | null;
   blocages: string[];
   avertissements: string[];
 }
@@ -168,6 +170,8 @@ export interface ElementDisque {
   taille: number;
   modifie: number;
   illisible: boolean;
+  /** Dossier exclu par les réglages : montré, jamais lu. */
+  exclu: boolean;
   nombre: number;
   regle: string | null;
   famille: Famille | null;
@@ -183,6 +187,37 @@ export interface NiveauDisque {
   elements: ElementDisque[];
   autres: number;
   autres_taille: number;
+}
+
+// ---------- Réglages (spec 007) ----------
+
+export type ListeDossiers = "projets" | "exclus";
+
+export interface ChoixTaille {
+  go: number;
+  /** Pourquoi cette taille n’est pas permise, sinon `null`. */
+  refus: string | null;
+}
+
+export interface CorbeilleReglee {
+  volume: string;
+  max: number;
+  occupee: number;
+  par_defaut: boolean;
+  desactivee: boolean;
+  total: number;
+  choix: ChoixTaille[];
+}
+
+export interface ReglagesVue {
+  profil: string;
+  projets: string[];
+  exclus: string[];
+  dormant_jours: number;
+  delais: number[];
+  scan_rapide_ouverture: boolean;
+  corbeille: CorbeilleReglee | null;
+  version: string;
 }
 
 /** Ce que la fenêtre peut demander au cœur. Jamais un chemin : des règles et des identifiants. */
@@ -209,4 +244,12 @@ export interface Api {
   annulerDisque(): Promise<void>;
   niveauDisque(generation: number, noeud: number): Promise<NiveauDisque>;
   ouvrirExplorateur(generation: number, noeud: number): Promise<void>;
+  reglages(): Promise<ReglagesVue>;
+  /** Ouvre le sélecteur de dossiers de Windows ; vrai si un dossier a été ajouté. */
+  ajouterDossier(liste: ListeDossiers): Promise<boolean>;
+  retirerDossier(liste: ListeDossiers, index: number): Promise<void>;
+  reglerDelai(jours: number): Promise<void>;
+  reglerScanOuverture(actif: boolean): Promise<void>;
+  /** Une taille proposée (48, 100 ou 250 Go), bornée par le cœur. */
+  agrandirCorbeille(go: number): Promise<CorbeilleReglee>;
 }

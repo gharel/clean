@@ -81,6 +81,8 @@ pub struct ElementDisque {
     pub taille: u64,
     pub modifie: u32,
     pub illisible: bool,
+    /// Dossier exclu par les réglages : montré, jamais lu (spec 007).
+    pub exclu: bool,
     /// Nombre d'enfants directs (dossier).
     pub nombre: u32,
     /// Règle du catalogue qui couvre cet élément, et sa famille (couleur de la carte).
@@ -121,10 +123,11 @@ impl Service {
     /// Parcourt la cible ; `rappel` reçoit l'avancement cinq fois par seconde. Un seul parcours à
     /// la fois ; [`Service::annuler_disque`] l'arrête et garde l'arbre partiel.
     pub fn scanner_disque(&self, cible: Cible, rappel: &(dyn Fn(&Avancee) + Sync)) -> Result<ResumeDisque, String> {
+        let exclus = self.exclus();
         let travail = |p: &Progression| {
             match &cible {
-                Cible::Volume(v) => disque::parcourir_volume(v, p),
-                Cible::Dossier(d) => disque::parcourir(d, p),
+                Cible::Volume(v) => disque::parcourir_volume_sans(v, p, &exclus),
+                Cible::Dossier(d) => disque::parcourir_sans(d, p, &exclus),
             }
             .map(Some)
             .map_err(|e| match e {
@@ -145,8 +148,13 @@ impl Service {
         eleve: bool,
         rappel: &(dyn Fn(&Avancee) + Sync),
     ) -> Result<Option<ResumeDisque>, String> {
+        // L'aide élevée ne reçoit aucun chemin : les dossiers exclus sont retirés ici, à réception.
+        let exclus = self.exclus();
         let travail = |p: &Progression| match eleve::scan_rapide(exe, volume, eleve, p) {
-            Ok(a) => Ok(Some(a)),
+            Ok(mut a) => {
+                a.exclure(&exclus);
+                Ok(Some(a))
+            }
             Err(ErreurRapide::Refusee) | Err(ErreurRapide::Annulee) => Ok(None),
             Err(e) => Err(format!("Le scan rapide n’a pas abouti : {e}.")),
         };
@@ -278,6 +286,7 @@ impl Service {
                     taille: m.taille,
                     modifie: m.modifie,
                     illisible: m.drapeaux & disque::ILLISIBLE != 0,
+                    exclu: m.drapeaux & disque::EXCLU != 0,
                     nombre: m.nombre,
                     famille: regle.as_ref().map(|r| r.1),
                     regle: regle.map(|r| r.0),

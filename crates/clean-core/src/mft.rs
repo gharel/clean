@@ -552,6 +552,17 @@ fn genre_de(i: Info) -> Genre {
 /// Lit la MFT d'un volume NTFS (« C: ») et construit son arbre. Demande les droits
 /// administrateur ; n'ouvre le volume qu'en lecture.
 pub fn scanner_volume(volume: &str, progression: &Progression) -> Result<Arbre, ErreurDisque> {
+    scanner_volume_sans(volume, progression, &[])
+}
+
+/// Comme [`scanner_volume`], puis retire les dossiers `exclus` de l'arbre ([`Arbre::exclure`]).
+pub fn scanner_volume_sans(volume: &str, progression: &Progression, exclus: &[PathBuf]) -> Result<Arbre, ErreurDisque> {
+    let mut arbre = lire_volume(volume, progression)?;
+    arbre.exclure(exclus);
+    Ok(arbre)
+}
+
+fn lire_volume(volume: &str, progression: &Progression) -> Result<Arbre, ErreurDisque> {
     let debut = Instant::now();
     let racine = disque::verifier_volume(volume)?;
     if !win::systeme_ntfs(&racine) {

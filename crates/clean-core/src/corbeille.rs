@@ -47,6 +47,42 @@ pub trait Corbeille {
         let _ = volume;
         Err(io::Error::new(io::ErrorKind::Unsupported, "cette corbeille ne se vide pas"))
     }
+    /// Règle la taille maximale de la corbeille du volume (spec 007), après
+    /// [`verifier_taille_max`].
+    fn regler_max(&self, volume: &str, octets: u64) -> io::Result<()> {
+        let _ = (volume, octets);
+        Err(io::Error::new(io::ErrorKind::Unsupported, "cette corbeille ne se règle pas"))
+    }
+}
+
+const GO: u64 = 1024 * 1024 * 1024;
+/// Tailles proposées pour la corbeille, en gigaoctets (spec 007).
+pub const TAILLES_PROPOSEES: [u32; 3] = [48, 100, 250];
+/// Une corbeille ne dépasse jamais cette part du disque (en pour cent).
+pub const PART_MAX_DU_DISQUE: u64 = 30;
+
+/// Refuse une taille maximale hors des valeurs proposées, au-delà de 30 % du disque, ou plus
+/// petite que ce que la corbeille contient déjà.
+pub fn verifier_taille_max(go: u32, total_volume: u64, occupee: u64) -> Result<u64, String> {
+    if !TAILLES_PROPOSEES.contains(&go) {
+        return Err(format!("{go} Go n’est pas une taille proposée"));
+    }
+    let octets = u64::from(go) * GO;
+    if octets > total_volume / 100 * PART_MAX_DU_DISQUE {
+        return Err(format!("{go} Go dépasserait 30 % du disque"));
+    }
+    if octets < occupee {
+        return Err(format!("la corbeille contient déjà plus de {go} Go"));
+    }
+    Ok(octets)
+}
+
+/// La plus petite taille proposée qui permet de garder `besoin` octets, si elle est permise.
+pub fn taille_suffisante(besoin: u64, total_volume: u64, occupee: u64) -> Option<u32> {
+    TAILLES_PROPOSEES
+        .iter()
+        .copied()
+        .find(|&go| u64::from(go) * GO >= besoin && verifier_taille_max(go, total_volume, occupee).is_ok())
 }
 
 /// Place libre et totale d'un volume (« C:\ »), en octets.
@@ -76,6 +112,19 @@ impl Corbeille for CorbeilleWindows {
 
     fn vider(&self, volume: &str) -> io::Result<()> {
         win::vider_corbeille(volume)
+    }
+
+    /// Écrit `MaxCapacity` (en mégaoctets) dans la clé de l'utilisateur (`HKCU`), sans droits
+    /// administrateur, puis relit la valeur.
+    fn regler_max(&self, volume: &str, octets: u64) -> io::Result<()> {
+        let guid = win::guid_volume(volume)?;
+        let cle = format!(r"Software\Microsoft\Windows\CurrentVersion\Explorer\BitBucket\Volume\{guid}");
+        let mo = u32::try_from(octets / (1024 * 1024)).map_err(|_| io::Error::other("taille trop grande"))?;
+        win::ecrire_dword_utilisateur(&cle, "MaxCapacity", mo)?;
+        if win::dword_utilisateur(&cle, "MaxCapacity") != Some(mo) {
+            return Err(io::Error::other("la taille de la corbeille n’a pas été enregistrée"));
+        }
+        Ok(())
     }
 }
 
@@ -277,5 +326,23 @@ fn raison(issue: &Issue) -> String {
         Issue::NonTraite => "non traité (opération interrompue)".into(),
         Issue::Definitif => "supprimé définitivement".into(),
         Issue::Corbeille(_) => String::new(),
+    }
+}
+
+#[cfg(test)]
+mod tests_taille {
+    use super::*;
+
+    #[test]
+    fn tailles_bornees() {
+        let disque = 1000 * GO;
+        assert_eq!(verifier_taille_max(48, disque, 0), Ok(48 * GO));
+        assert!(verifier_taille_max(47, disque, 0).is_err(), "hors des valeurs proposées");
+        assert!(verifier_taille_max(250, 500 * GO, 0).is_err(), "plus de 30 % du disque");
+        assert!(verifier_taille_max(48, disque, 60 * GO).is_err(), "plus petite que ce qu'elle contient");
+        assert_eq!(taille_suffisante(30 * GO, disque, 0), Some(48));
+        assert_eq!(taille_suffisante(60 * GO, disque, 0), Some(100));
+        assert_eq!(taille_suffisante(200 * GO, 500 * GO, 0), None, "250 Go dépasserait 30 %");
+        assert_eq!(taille_suffisante(30 * GO, disque, 70 * GO), Some(100));
     }
 }

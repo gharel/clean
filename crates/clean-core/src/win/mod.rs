@@ -314,6 +314,57 @@ pub(crate) fn volume_local_avec_corbeille(racine: &str) -> Result<(), String> {
     }
 }
 
+/// Écrit une valeur DWORD sous `HKEY_CURRENT_USER` (la clé est créée si besoin).
+pub(crate) fn ecrire_dword_utilisateur(cle: &str, valeur: &str, donnee: u32) -> io::Result<()> {
+    use windows::Win32::System::Registry::{REG_DWORD, RegSetKeyValueW};
+    let cle = large(OsStr::new(cle));
+    let valeur = large(OsStr::new(valeur));
+    let octets = donnee.to_le_bytes();
+    // SÛRETÉ : `cle` et `valeur` terminées par zéro ; `octets` vit pendant l'appel et sa
+    // longueur exacte est passée.
+    let code = unsafe {
+        RegSetKeyValueW(
+            HKEY_CURRENT_USER,
+            PCWSTR(cle.as_ptr()),
+            PCWSTR(valeur.as_ptr()),
+            REG_DWORD.0,
+            Some(octets.as_ptr().cast()),
+            octets.len() as u32,
+        )
+    };
+    if code == ERROR_SUCCESS { Ok(()) } else { Err(io::Error::from_raw_os_error(code.0 as i32)) }
+}
+
+/// Ouvre le sélecteur de dossiers de Windows ; `None` si l'utilisateur annule. `parent` est la
+/// fenêtre de Clean (HWND), pour que le sélecteur s'ouvre devant elle.
+pub(crate) fn choisir_dossier(titre: &str, parent: Option<isize>) -> io::Result<Option<PathBuf>> {
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::UI::Shell::{
+        FOS_FORCEFILESYSTEM, FOS_PATHMUSTEXIST, FOS_PICKFOLDERS, FileOpenDialog, IFileOpenDialog,
+    };
+    let _com = Com::initialiser()?;
+    // SÛRETÉ : COM initialisé sur ce fil (ci-dessus) ; l'objet est libéré par son `Drop`.
+    let dialogue: IFileOpenDialog =
+        unsafe { CoCreateInstance(&FileOpenDialog, None, CLSCTX_ALL) }.map_err(erreur_io)?;
+    let titre = large(OsStr::new(titre));
+    // SÛRETÉ : appels sur un objet COM valide ; `titre` terminé par zéro vit pendant l'appel.
+    unsafe {
+        let options = dialogue.GetOptions().map_err(erreur_io)?;
+        dialogue.SetOptions(options | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST).map_err(erreur_io)?;
+        dialogue.SetTitle(PCWSTR(titre.as_ptr())).map_err(erreur_io)?;
+    }
+    let fenetre = parent.map(|h| HWND(h as *mut c_void));
+    // SÛRETÉ : fenêtre parente valide ou absente ; l'appel est modal sur ce fil.
+    match unsafe { dialogue.Show(fenetre) } {
+        Ok(()) => {}
+        Err(e) if e.code() == windows::Win32::Foundation::ERROR_CANCELLED.to_hresult() => return Ok(None),
+        Err(e) => return Err(erreur_io(e)),
+    }
+    // SÛRETÉ : le dialogue a été validé : il a un résultat.
+    let element = unsafe { dialogue.GetResult() }.map_err(erreur_io)?;
+    Ok(chemin_element(&element).map(PathBuf::from))
+}
+
 /// Vrai si le volume (« C:\ ») est en NTFS, seul système que le scan rapide sait lire.
 pub(crate) fn systeme_ntfs(racine: &str) -> bool {
     let nom = large(OsStr::new(racine));

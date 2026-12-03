@@ -5,10 +5,11 @@
 
 pub mod service;
 pub mod vue_disque;
+pub mod vue_reglages;
 
 use std::sync::Arc;
 
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, Emitter, State, WebviewWindow};
 
 use clean_core::catalogue::{Catalogue, environnement_reel};
 use clean_core::chemins::Interdits;
@@ -19,6 +20,7 @@ use service::{
     ApercuVue, DemandeVidage, EntreeJournal, Espace, MesureSauvee, RapportVue, RegleVue, Service, dossier_donnees,
 };
 use vue_disque::{Cible, NiveauDisque, ResumeDisque, VolumeDisque};
+use vue_reglages::{CorbeilleReglee, Liste, ReglagesVue};
 
 struct Etat(Arc<Service>);
 
@@ -166,6 +168,38 @@ async fn ouvrir_explorateur(generation: u32, noeud: u32, etat: State<'_, Etat>) 
         .map_err(|e| e.to_string())
 }
 
+#[tauri::command]
+async fn reglages(etat: State<'_, Etat>) -> Result<ReglagesVue, String> {
+    a_part(&etat, |s| Ok(s.reglages())).await
+}
+
+/// Ouvre le sélecteur de dossiers de Windows devant la fenêtre ; vrai si un dossier a été ajouté.
+#[tauri::command]
+async fn ajouter_dossier(liste: Liste, fenetre: WebviewWindow, etat: State<'_, Etat>) -> Result<bool, String> {
+    let parent = fenetre.hwnd().ok().map(|h| h.0 as isize);
+    a_part(&etat, move |s| s.ajouter_dossier(liste, parent)).await
+}
+
+#[tauri::command]
+async fn retirer_dossier(liste: Liste, index: u32, etat: State<'_, Etat>) -> Result<(), String> {
+    a_part(&etat, move |s| s.retirer_dossier(liste, index)).await
+}
+
+#[tauri::command]
+async fn regler_delai(jours: u32, etat: State<'_, Etat>) -> Result<(), String> {
+    a_part(&etat, move |s| s.regler_delai(jours)).await
+}
+
+#[tauri::command]
+async fn regler_scan_ouverture(actif: bool, etat: State<'_, Etat>) -> Result<(), String> {
+    a_part(&etat, move |s| s.regler_scan_ouverture(actif)).await
+}
+
+#[tauri::command]
+async fn agrandir_corbeille(go: u32, etat: State<'_, Etat>) -> Result<CorbeilleReglee, String> {
+    a_part(&etat, move |s| s.agrandir_corbeille(go)).await
+}
+
 fn service() -> Result<Service, String> {
     let interdits = Interdits::du_systeme();
     let catalogue = Catalogue::integre(&interdits).map_err(|e| e.to_string())?;
@@ -211,7 +245,13 @@ pub fn lancer() {
             scan_rapide,
             annuler_disque,
             niveau_disque,
-            ouvrir_explorateur
+            ouvrir_explorateur,
+            reglages,
+            ajouter_dossier,
+            retirer_dossier,
+            regler_delai,
+            regler_scan_ouverture,
+            agrandir_corbeille
         ])
         .run(tauri::generate_context!());
     if let Err(e) = resultat {

@@ -2,6 +2,15 @@
 
 Ce qui change pour vous, version par version. Les versions sont publiées sur la page [Releases](https://github.com/gharel/clean/releases) du dépôt.
 
+## 0.2.0 (4 décembre 2026)
+
+- **Tout le disque** : la carte de tout ce qui occupe un disque, dossier par dossier, avec le classement des plus gros. Sans droits administrateur, Clean lit la liste de chaque dossier sans rien ouvrir ni modifier ; un dossier du catalogue y est reconnu et mène à « Ce qui se vide ».
+- **Scan rapide** : sur un disque NTFS, Clean lit directement la table des fichiers. Windows demande l'autorisation à chaque scan, et seule une petite aide, qui ne fait que lire, tourne avec ces droits, le temps du scan.
+- **Réglages** : vos dossiers de projets (en plus du profil), le délai avant qu'un projet soit « dormant » (30 jours, 90 jours, 6 mois ou 1 an), les dossiers à ne jamais analyser, le scan rapide à l'ouverture, le thème. Les dossiers se choisissent avec le sélecteur de Windows.
+- **Projets dormants cochés d'office** : leurs dossiers de build sont cochés à l'ouverture (et seulement eux) ; décochés à la main, ils le restent.
+- **Agrandir la corbeille** : depuis les Réglages ou depuis l'aperçu quand tout ne tient pas (48, 100 ou 250 Go, jamais plus de 30 % du disque ni moins que ce qu'elle contient). Une corbeille plus grande ne réserve aucune place.
+- **Ligne de commande** : `clean disque C:` (et `--rapide` dans un terminal administrateur) donne l'arbre du disque.
+
 ## 0.1.0 (4 décembre 2026)
 
 Première version.

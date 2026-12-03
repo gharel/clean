@@ -71,18 +71,25 @@ struct CorbeilleFactice {
     dossier: PathBuf,
     n: AtomicU64,
     vidages: Arc<Mutex<u32>>,
+    /// Taille maximale (réglable, spec 007) ; `None` : valeur par défaut.
+    max: Arc<Mutex<Option<u64>>>,
 }
 
 impl Corbeille for CorbeilleFactice {
     fn etat(&self, volume: &str) -> io::Result<EtatCorbeille> {
         let occupee = fs::read_dir(&self.dossier)?.count() as u64;
+        let max = *self.max.lock().unwrap();
         Ok(EtatCorbeille {
             volume: volume.into(),
-            max: u64::MAX / 2,
+            max: max.unwrap_or(u64::MAX / 2),
             occupee,
             desactivee: false,
-            max_par_defaut: false,
+            max_par_defaut: max.is_none(),
         })
+    }
+    fn regler_max(&self, _volume: &str, octets: u64) -> io::Result<()> {
+        *self.max.lock().unwrap() = Some(octets);
+        Ok(())
     }
     fn recycler(&self, chemins: &[PathBuf], garde: Garde) -> io::Result<Vec<ResultatRecyclage>> {
         Ok(chemins
@@ -118,10 +125,17 @@ struct Monde {
     service: Service,
     corbeille: PathBuf,
     vidages: Arc<Mutex<u32>>,
+    max: Arc<Mutex<Option<u64>>>,
 }
 
 fn monde(nom: &str) -> Monde {
+    monde_avec(nom, |_| {})
+}
+
+/// Un monde dont le bac est préparé par `avant` avant que le service ne démarre.
+fn monde_avec(nom: &str, avant: impl FnOnce(&Bac)) -> Monde {
     let bac = Bac::nouveau(nom);
+    avant(&bac);
     bac.fichier(r"Utilisateur\AppData\Local\npm-cache\_cacache\index\a", &[1u8; 30_000]);
     bac.fichier(r"Utilisateur\AppData\Local\npm-cache\_logs\b.log", b"journal npm");
     bac.fichier(r"Utilisateur\AppData\Local\Temp\vieux.tmp", &[2u8; 10_000]);
@@ -137,6 +151,7 @@ fn monde(nom: &str) -> Monde {
     let interdits = Interdits::du_systeme();
     let catalogue = Catalogue::charger(INTEGRE, &interdits, &lire).unwrap();
     let vidages = Arc::new(Mutex::new(0));
+    let max = Arc::new(Mutex::new(None));
     let service = Service::nouveau(
         interdits,
         catalogue,
@@ -146,12 +161,19 @@ fn monde(nom: &str) -> Monde {
             dossier: corbeille.clone(),
             n: AtomicU64::new(0),
             vidages: Arc::clone(&vidages),
+            max: Arc::clone(&max),
         }),
         Journal { chemin: bac.0.join(r"donnees\journal.jsonl") },
         bac.0.join(r"donnees\derniere-mesure.json"),
         "C:\\".to_string(),
     );
-    Monde { bac, service, corbeille, vidages }
+    Monde { bac, service, corbeille, vidages, max }
+}
+
+/// Un faux sélecteur de dossiers : rend, dans l'ordre, les dossiers donnés (`None` : annulé).
+fn selecteur(m: &mut Monde, reponses: Vec<Option<PathBuf>>) {
+    let reponses = Mutex::new(reponses.into_iter());
+    m.service.selecteur = Box::new(move |_, _| Ok(reponses.lock().unwrap().next().flatten()));
 }
 
 fn npm(m: &Monde) -> PathBuf {
@@ -323,7 +345,15 @@ fn aucune_commande_ne_prend_de_chemin() {
                 // Un volume (« C: »), vérifié par clean_core::disque::verifier_volume, puis des numéros de nœuds.
                 || parametre == "volume: String"
                 || parametre == "generation: u32"
-                || parametre == "noeud: u32";
+                || parametre == "noeud: u32"
+                // Réglages (spec 007) : une liste nommée (enum), un numéro, la fenêtre (pour le
+                // sélecteur de Windows), un délai et une taille vérifiés dans leur liste fermée.
+                || parametre == "liste: Liste"
+                || parametre == "index: u32"
+                || parametre == "fenetre: WebviewWindow"
+                || parametre == "jours: u32"
+                || parametre == "actif: bool"
+                || parametre == "go: u32";
             assert!(permis, "paramètre non prévu dans une commande : {parametre}");
         }
     }
@@ -460,4 +490,153 @@ fn scan_rapide_par_l_aide() {
     assert!(m.service.scan_rapide(r"C:\Windows", &exe, false, &|_| {}).is_err());
     let volumes = m.service.volumes_disque();
     assert!(volumes.iter().any(|v| v.racine == "C:\\" && v.ntfs));
+}
+
+/// Spec 007 : un dossier exclu (qui contient une cible du catalogue et un build) est absent de la
+/// mesure, de l'aperçu et de l'arbre ; il est montré dans l'arbre, jamais lu.
+#[test]
+fn dossiers_exclus_absents_de_la_mesure_de_l_apercu_et_de_l_arbre() {
+    use clean_app::vue_disque::Cible;
+    use clean_app::vue_reglages::Liste;
+    let mut m = monde("exclus");
+    m.bac.fichier(r"Utilisateur\Archives\ancien\Cargo.toml", b"[package]");
+    m.bac.fichier(r"Utilisateur\Archives\ancien\target\debug\app.exe", &[4u8; 2000]);
+    let mesure = m.service.mesurer(&|_| {}).unwrap();
+    let ligne = |mesure: &clean_app::service::MesureSauvee, id: &str| {
+        mesure.lignes.iter().find(|l| l.id == id).map(|l| l.emplacements.len()).unwrap_or(0)
+    };
+    assert_eq!(ligne(&mesure, "rust-target"), 1, "sans réglage, le build est vu");
+    assert!(ligne(&mesure, "npm") > 0);
+    let avant = m.service.scanner_disque(Cible::Dossier(m.bac.0.join("Utilisateur")), &|_| {}).unwrap();
+
+    let archives = m.bac.0.join(r"Utilisateur\Archives");
+    let cache = npm(&m);
+    selecteur(&mut m, vec![Some(archives.clone()), Some(archives), Some(cache), None]);
+    assert_eq!(m.service.ajouter_dossier(Liste::Exclus, None), Ok(true));
+    assert_eq!(m.service.ajouter_dossier(Liste::Exclus, None), Ok(false), "déjà dans la liste");
+    assert_eq!(m.service.ajouter_dossier(Liste::Exclus, None), Ok(true));
+    assert_eq!(m.service.ajouter_dossier(Liste::Exclus, None), Ok(false), "sélecteur annulé");
+    assert_eq!(m.service.reglages().exclus.len(), 2);
+
+    let avant_disque = empreinte(&m.bac.0);
+    let mesure = m.service.mesurer(&|_| {}).unwrap();
+    assert_eq!(ligne(&mesure, "rust-target"), 0, "build exclu");
+    assert_eq!(ligne(&mesure, "npm"), 0, "cache exclu");
+    for id in ["npm", "rust-target"] {
+        let apercu = m.service.preparer(&[id.to_string()]).unwrap();
+        assert_eq!(apercu.elements, 0, "{id} : {apercu:?}");
+    }
+    let resume = m.service.scanner_disque(Cible::Dossier(m.bac.0.join("Utilisateur")), &|_| {}).unwrap();
+    assert!(resume.fichiers < avant.fichiers && resume.taille < avant.taille, "{resume:?} / {avant:?}");
+    let n0 = m.service.niveau_disque(resume.generation, 0).unwrap();
+    let a = n0.elements.iter().find(|e| e.nom == "Archives").unwrap();
+    assert!(a.exclu && a.taille == 0 && a.nombre == 0, "{a:?}");
+    let empreinte_apres = empreinte(&m.bac.0);
+    let sans_donnees = |e: &BTreeMap<String, Vec<u8>>| {
+        e.iter().filter(|(k, _)| !k.starts_with("donnees")).map(|(k, v)| (k.clone(), v.clone())).collect::<Vec<_>>()
+    };
+    assert_eq!(sans_donnees(&empreinte_apres), sans_donnees(&avant_disque), "rien n'a bougé sur le disque");
+
+    // Gardé sur le disque, retiré par son numéro ; un numéro inconnu est refusé.
+    let lus = clean_core::reglages::Reglages::lire(&m.service.fichier_reglages);
+    assert_eq!(lus.exclus.len(), 2);
+    assert!(m.service.retirer_dossier(Liste::Exclus, 7).is_err());
+    m.service.retirer_dossier(Liste::Exclus, 1).unwrap();
+    assert_eq!(m.service.reglages().exclus.len(), 1);
+    assert!(m.service.fichier_reglages.with_extension("json.bak").exists());
+    assert!(ligne(&m.service.mesurer(&|_| {}).unwrap(), "npm") > 0, "npm de nouveau analysé");
+}
+
+/// Spec 007 : un dossier de projets ajouté est cherché ; une racine de disque, le profil ou un
+/// dossier système ne peuvent l'être (ils peuvent être exclus) ; délais et choix fermés.
+#[test]
+fn dossiers_de_projets_et_choix_fermes() {
+    use clean_app::vue_reglages::Liste;
+    let mut m = monde("projets");
+    m.bac.fichier(r"Projets\outil\Cargo.toml", b"[package]");
+    m.bac.fichier(r"Projets\outil\target\x", &[5u8; 1000]);
+    let windows = PathBuf::from(std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into()));
+    let profil = PathBuf::from(std::env::var("USERPROFILE").unwrap());
+    let projets = m.bac.0.join("Projets");
+    selecteur(
+        &mut m,
+        vec![
+            Some(PathBuf::from(r"C:\")),
+            Some(windows.clone()),
+            Some(profil),
+            Some(windows),
+            Some(PathBuf::from("relatif")),
+            Some(projets),
+        ],
+    );
+    for _ in 0..3 {
+        let refus = m.service.ajouter_dossier(Liste::Projets, None).unwrap_err();
+        assert!(refus.contains("ne peut pas servir de dossier de projets"), "{refus}");
+    }
+    assert_eq!(m.service.ajouter_dossier(Liste::Exclus, None), Ok(true), "un dossier système peut être exclu");
+    assert!(m.service.ajouter_dossier(Liste::Projets, None).is_err(), "chemin relatif");
+    assert_eq!(m.service.ajouter_dossier(Liste::Projets, None), Ok(true));
+    let r = m.service.reglages();
+    assert_eq!(r.projets.len(), 1);
+    assert!(r.profil.ends_with("Utilisateur"));
+
+    let mesure = m.service.mesurer(&|_| {}).unwrap();
+    let cibles = &mesure.lignes.iter().find(|l| l.id == "rust-target").unwrap().emplacements;
+    assert_eq!(cibles.iter().filter_map(|e| e.libelle.as_deref()).collect::<Vec<_>>(), ["outil"]);
+
+    assert!(m.service.regler_delai(12).is_err());
+    m.service.regler_delai(30).unwrap();
+    assert_eq!(m.service.reglages().dormant_jours, 30);
+    m.service.regler_scan_ouverture(true).unwrap();
+    assert!(m.service.reglages().scan_rapide_ouverture);
+}
+
+/// Spec 007 : un fichier de réglages corrompu donne les valeurs par défaut sans planter, et il est
+/// gardé en `.bak` au premier changement.
+#[test]
+fn reglages_corrompus_valeurs_par_defaut_et_bak() {
+    let corrompu = r#"{"format":1,"exclus":["C:\\Vid"#;
+    let m = monde_avec("corrompu", |bac| bac.fichier(r"donnees\reglages.json", corrompu.as_bytes()));
+    let r = m.service.reglages();
+    assert!(r.exclus.is_empty() && r.projets.is_empty() && r.dormant_jours == 90 && !r.scan_rapide_ouverture);
+    m.service.regler_delai(365).unwrap();
+    assert_eq!(fs::read_to_string(m.service.fichier_reglages.with_extension("json.bak")).unwrap(), corrompu);
+    assert_eq!(clean_core::reglages::Reglages::lire(&m.service.fichier_reglages).dormant_jours, 365);
+}
+
+/// Spec 007 : la taille de la corbeille est bornée par le cœur ; quand tout ne tient pas,
+/// l'aperçu propose la plus petite taille qui suffit, puis se refait.
+#[test]
+fn agrandir_la_corbeille_borne_et_propose() {
+    let m = monde("agrandir");
+    let r = m.service.reglages();
+    let c = r.corbeille.unwrap();
+    assert!(c.par_defaut);
+    assert_eq!(c.choix.iter().map(|x| x.go).collect::<Vec<_>>(), [48, 100, 250]);
+    assert!(m.service.agrandir_corbeille(47).is_err(), "hors des valeurs proposées");
+    assert!(m.service.agrandir_corbeille(u32::MAX).is_err());
+    for choix in &c.choix {
+        match &choix.refus {
+            Some(_) => assert!(m.service.agrandir_corbeille(choix.go).is_err(), "{choix:?}"),
+            None => {
+                let apres = m.service.agrandir_corbeille(choix.go).unwrap();
+                assert_eq!(apres.max, u64::from(choix.go) << 30);
+                assert!(!apres.par_defaut);
+            }
+        }
+    }
+
+    // Une corbeille trop petite : l'aperçu bloque et propose la taille qui suffit.
+    *m.max.lock().unwrap() = Some(1000);
+    let apercu = m.service.preparer(&["npm".to_string()]).unwrap();
+    assert!(apercu.blocages.iter().any(|b| b.contains("Tout ne tient pas")), "{:?}", apercu.blocages);
+    let total = clean_core::corbeille::espace_volume("C:\\").unwrap().1;
+    let attendu = clean_core::corbeille::taille_suffisante(apercu.taille, total, 0);
+    assert_eq!(apercu.agrandir, attendu);
+    if let Some(go) = apercu.agrandir {
+        m.service.agrandir_corbeille(go).unwrap();
+        let refait = m.service.preparer(&["npm".to_string()]).unwrap();
+        assert!(refait.blocages.is_empty(), "{:?}", refait.blocages);
+        assert_eq!(refait.agrandir, None);
+    }
 }

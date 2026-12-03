@@ -242,7 +242,24 @@ dialog.dialogue::backdrop { background: var(--overlay); }
 /* ---------- Ajouts de l'application ---------- */
 .nav a[aria-disabled='true'] { color: var(--muted-foreground); cursor: default; }
 .nav a[aria-disabled='true']:hover { background: none; }
-.bientot { margin-left: auto; font-size: var(--text-xs); color: var(--muted-foreground); }
+/* Réglages (spec 007) */
+.reglages { display: grid; gap: 16px; max-width: 720px; }
+.reglages .ui-card { display: grid; gap: 16px; }
+.reglage { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; }
+.reglage > div:first-child { display: grid; gap: 4px; flex: 1 1 260px; min-width: 0; }
+.reglage__choix { width: auto; }
+.dossiers { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.dossiers li { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 4px 4px 4px 12px; border: 1px solid var(--border); border-radius: var(--radius-md); font-size: var(--text-sm); }
+.dossiers li .mono { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.dossiers .dossiers__vide { color: var(--muted-foreground); border-style: dashed; padding-right: 12px; }
+.choix-taille { display: flex; flex-wrap: wrap; gap: 8px; }
+.choix-taille [aria-pressed="true"] { border-color: var(--primary); background: var(--accent); font-weight: 600; }
+.choix-theme { margin: 0; padding: 0; border: 0; min-width: 0; }
+.choix-theme legend { padding: 0; margin-bottom: 8px; }
+.choix-theme__options { display: flex; flex-wrap: wrap; gap: 8px 24px; }
+.choix-theme__options label { display: inline-flex; align-items: center; gap: 8px; min-height: 32px; font-size: var(--text-sm); cursor: pointer; }
+.radio { width: 16px; height: 16px; margin: 0; accent-color: var(--primary); }
+.agrandir { display: grid; gap: 8px; justify-items: start; }
 .onglets-bas a[aria-disabled='true'] { opacity: 0.55; }
 .marque__icone { width: 28px; height: 28px; flex: none; }
 .ecran__tete .ui-note time { font-variant-numeric: tabular-nums; }

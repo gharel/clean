@@ -1,10 +1,13 @@
 // Faux cœur pour le mode « essai » (tests Playwright, essais dans un navigateur) : mesures du
 // 3 décembre 2026, anonymisées. Rien ne touche au disque. Scénario choisi par `?scenario=` :
 // normal, premier (aucune mesure enregistrée), programme (un programme bloque),
-// trop-gros (la corbeille est trop petite), refus (le cœur refuse d'agir), lien (le lanceur refuse).
+// trop-gros (la corbeille est trop petite), refus (le cœur refuse d'agir), lien (le lanceur refuse),
+// selecteur-annule (le sélecteur de dossiers est fermé), dossier-refuse (le dossier choisi est
+// interdit en dossier de projets), rapide-ouverture (le scan rapide se lance à l'ouverture).
 import type {
   Api,
   ApercuVue,
+  CorbeilleReglee,
   EmplacementMesure,
   EntreeJournal,
   EtatCorbeille,
@@ -12,6 +15,7 @@ import type {
   MesureSauvee,
   RapportVue,
   RegleVue,
+  ReglagesVue,
 } from "./types";
 import { disqueSimule } from "./api-simulee-disque";
 
@@ -20,6 +24,22 @@ const MO = 1024 ** 2;
 const scenario = new URLSearchParams(location.search).get("scenario") ?? "normal";
 const attendre = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const maintenant = () => Math.floor(Date.now() / 1000);
+
+const reglages: ReglagesVue = {
+  profil: String.raw`C:\Users\Utilisateur`,
+  projets: [],
+  exclus: [],
+  dormant_jours: 90,
+  delais: [30, 90, 182, 365],
+  scan_rapide_ouverture: scenario === "rapide-ouverture",
+  corbeille: null,
+  version: "0.2.0",
+};
+/** Ce que rend le faux sélecteur de dossiers, à tour de rôle. */
+const FAUX_DOSSIERS = {
+  projets: [String.raw`D:\Projets`, String.raw`C:\Users\Utilisateur\code`],
+  exclus: [String.raw`C:\Users\Utilisateur\Vidéos`, String.raw`D:\Sauvegardes`],
+};
 
 /** Tout ce que la fenêtre a demandé, pour que les tests vérifient qu'aucun chemin n'est envoyé. */
 const appels: { commande: string; args: unknown }[] = [];
@@ -126,7 +146,7 @@ function emplacement(f: Faux): EmplacementMesure {
     modifie: il_y_a(f.jours),
     information: !!f.information,
     projet_modifie: f.projet !== undefined ? il_y_a(f.projet) : null,
-    dormant: f.projet !== undefined && f.projet > 90,
+    dormant: f.projet !== undefined && f.projet > reglages.dormant_jours,
     date: f.partie !== undefined ? il_y_a(f.partie) : null,
     lien: !!f.lien,
   };
@@ -160,8 +180,29 @@ const corbeille: EtatCorbeille = {
   max: scenario === "trop-gros" ? 1 * GO : 48.2 * GO,
   occupee: 0,
   desactivee: false,
-  max_par_defaut: false,
+  max_par_defaut: true,
 };
+const TOTAL_DISQUE = 924 * GO;
+
+/** Comme le cœur (corbeille.rs : verifier_taille_max). */
+function refusTaille(go: number): string | null {
+  if (![48, 100, 250].includes(go)) return `${go} Go n’est pas une taille proposée`;
+  if (go * GO > (TOTAL_DISQUE / 100) * 30) return `${go} Go dépasserait 30 % du disque`;
+  if (go * GO < corbeille.occupee) return `la corbeille contient déjà plus de ${go} Go`;
+  return null;
+}
+const tailleSuffisante = (besoin: number) => [48, 100, 250].find((go) => go * GO >= besoin && !refusTaille(go)) ?? null;
+function corbeilleReglee(): CorbeilleReglee {
+  return {
+    volume: corbeille.volume,
+    max: corbeille.max,
+    occupee: corbeille.occupee,
+    par_defaut: corbeille.max_par_defaut,
+    desactivee: false,
+    total: TOTAL_DISQUE,
+    choix: [48, 100, 250].map((go) => ({ go, refus: refusTaille(go) })),
+  };
+}
 const journal: EntreeJournal[] = [];
 const apercus = new Map<number, [string, string[]][]>();
 let prochain = 1;
@@ -250,6 +291,7 @@ export const api: Api = {
       elements: groupes.reduce((s, g) => s + g.elements.length, 0),
       programmes,
       corbeille: { ...corbeille },
+      agrandir: taille > corbeille.max ? tailleSuffisante(taille) : null,
       blocages,
       avertissements: taille + corbeille.occupee > corbeille.max && !blocages.length ? ["Pour faire de la place, Windows retirera de la corbeille ses éléments les plus anciens."] : [],
     };
@@ -336,5 +378,43 @@ export const api: Api = {
   },
   async ouvrirExplorateur(generation, noeud) {
     noter("ouvrir_explorateur", { generation, noeud });
+  },
+  async reglages() {
+    noter("reglages");
+    return { ...reglages, projets: [...reglages.projets], exclus: [...reglages.exclus], corbeille: corbeilleReglee() };
+  },
+  async ajouterDossier(liste) {
+    noter("ajouter_dossier", { liste });
+    await attendre(100);
+    if (scenario === "selecteur-annule") return false;
+    if (scenario === "dossier-refuse" && liste === "projets") {
+      throw "C:\\ ne peut pas servir de dossier de projets (racine d’un disque). Vous pouvez en revanche l’exclure.";
+    }
+    const suivant = FAUX_DOSSIERS[liste].find((c) => !reglages[liste].includes(c));
+    if (!suivant) return false;
+    reglages[liste].push(suivant);
+    return true;
+  },
+  async retirerDossier(liste, index) {
+    noter("retirer_dossier", { liste, index });
+    if (index >= reglages[liste].length) throw "Ce dossier n’est plus dans la liste.";
+    reglages[liste].splice(index, 1);
+  },
+  async reglerDelai(jours) {
+    noter("regler_delai", { jours });
+    if (!reglages.delais.includes(jours)) throw `${jours} jours n’est pas un délai proposé.`;
+    reglages.dormant_jours = jours;
+  },
+  async reglerScanOuverture(actif) {
+    noter("regler_scan_ouverture", { actif });
+    reglages.scan_rapide_ouverture = actif;
+  },
+  async agrandirCorbeille(go) {
+    noter("agrandir_corbeille", { go });
+    const refus = refusTaille(go);
+    if (refus) throw `Refusé : ${refus}.`;
+    corbeille.max = go * GO;
+    corbeille.max_par_defaut = false;
+    return corbeilleReglee();
   },
 };

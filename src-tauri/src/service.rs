@@ -16,11 +16,12 @@ use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 
 use clean_core::apercu::{self, Apercu};
-use clean_core::catalogue::{self, Catalogue, Famille, Niveau};
+use clean_core::catalogue::{self, Catalogue, Famille, Niveau, Perimetre};
 use clean_core::chemins::Interdits;
 use clean_core::corbeille::{self, Corbeille, EtatCorbeille};
 use clean_core::journal::Journal;
 use clean_core::mesure::mesurer_emplacement_rapide;
+use clean_core::reglages::{self, Reglages};
 
 /// Un aperçu sert une fois, et dans les dix minutes.
 pub const VALIDITE_APERCU: Duration = Duration::from_secs(10 * 60);
@@ -28,6 +29,8 @@ pub const VALIDITE_APERCU: Duration = Duration::from_secs(10 * 60);
 pub const VALIDITE_JETON: Duration = Duration::from_secs(2 * 60);
 
 pub type Env = Box<dyn Fn(&str) -> Option<String> + Send + Sync>;
+/// Le sélecteur de dossiers : un titre et la fenêtre parente (HWND) ; `None` si l'utilisateur annule.
+pub type Selecteur = Box<dyn Fn(&str, Option<isize>) -> io::Result<Option<std::path::PathBuf>> + Send + Sync>;
 
 // ---------------------------------------------------------------------------------------------
 // Ce que reçoit la fenêtre
@@ -130,6 +133,8 @@ pub struct ApercuVue {
     pub elements: usize,
     pub programmes: Vec<String>,
     pub corbeille: Option<EtatCorbeille>,
+    /// Quand tout ne tient pas : la plus petite taille proposée (en Go) qui suffirait (spec 007).
+    pub agrandir: Option<u32>,
     /// Ce qui empêche d'agir (programme ouvert, corbeille trop petite ou désactivée).
     pub blocages: Vec<String>,
     /// Ce qui mérite d'être su sans empêcher d'agir.
@@ -206,10 +211,15 @@ pub struct Service {
     pub dormant_jours: std::sync::atomic::AtomicU32,
     /// « Tout le disque » : l'arbre du dernier parcours (spec 005).
     pub disque: crate::vue_disque::EtatDisque,
+    /// `%LOCALAPPDATA%\Clean\reglages.json` (spec 007), à côté de la dernière mesure.
+    pub fichier_reglages: PathBuf,
+    pub(crate) reglages: Mutex<Reglages>,
+    /// Le sélecteur de dossiers de Windows ; un faux dans les tests.
+    pub selecteur: Selecteur,
 }
 
 /// Délai par défaut avant qu'un projet soit dit « dormant ».
-pub const DORMANT_PAR_DEFAUT: u32 = 90;
+pub const DORMANT_PAR_DEFAUT: u32 = reglages::DELAI_PAR_DEFAUT;
 
 fn erreur(message: impl Into<String>) -> String {
     message.into()
@@ -234,6 +244,8 @@ impl Service {
         fichier_mesure: PathBuf,
         volume: String,
     ) -> Service {
+        let fichier_reglages = fichier_mesure.with_file_name("reglages.json");
+        let lus = Reglages::lire(&fichier_reglages);
         Service {
             interdits: Arc::new(interdits),
             catalogue,
@@ -246,14 +258,23 @@ impl Service {
             jetons: Mutex::new(HashMap::new()),
             compteur: AtomicU64::new(1),
             mesure_en_cours: AtomicBool::new(false),
-            dormant_jours: std::sync::atomic::AtomicU32::new(DORMANT_PAR_DEFAUT),
+            dormant_jours: std::sync::atomic::AtomicU32::new(lus.dormant_jours),
             disque: crate::vue_disque::EtatDisque::default(),
+            fichier_reglages,
+            reglages: Mutex::new(lus),
+            selecteur: Box::new(reglages::choisir_dossier),
         }
     }
 
     fn prochain_id(&self) -> u64 {
         // Mélangé à l'heure pour qu'un identifiant d'une session précédente ne serve pas.
         (maintenant() << 20) ^ self.compteur.fetch_add(1, Ordering::SeqCst)
+    }
+
+    /// Ce que les réglages changent au catalogue : dossiers de projets et dossiers exclus.
+    pub fn perimetre(&self) -> Perimetre {
+        let r = self.reglages.lock().map(|r| r.clone()).unwrap_or_default();
+        Perimetre { projets: r.projets.iter().map(PathBuf::from).collect(), exclus: r.exclus() }
     }
 
     pub fn catalogue(&self) -> Vec<RegleVue> {
@@ -285,6 +306,7 @@ impl Service {
         let debut = Instant::now();
         let env: &(dyn Fn(&str) -> Option<String> + Sync) = &*self.env;
         let limite = maintenant().saturating_sub(u64::from(self.dormant_jours.load(Ordering::SeqCst)) * 86_400);
+        let perimetre = self.perimetre();
         let mut lignes: Vec<LigneMesure> = self
             .catalogue
             .regles
@@ -292,7 +314,7 @@ impl Service {
             .map(|regle| {
                 let mut emplacements: Vec<EmplacementMesure> = self
                     .catalogue
-                    .emplacements(regle, env)
+                    .emplacements_dans(regle, env, &perimetre)
                     .into_iter()
                     .map(|e| {
                         let m = mesurer_emplacement_rapide(&e, &regle.exclure);
@@ -347,6 +369,7 @@ impl Service {
     /// Les emplacements choisis : « regle » (tous ceux qu'on peut vider) ou « regle/cle » (un seul).
     fn choisir(&self, choix: &[String]) -> Result<Vec<(&catalogue::Regle, Vec<catalogue::Emplacement>)>, String> {
         let mut retenus: Vec<(&catalogue::Regle, Vec<catalogue::Emplacement>)> = Vec::new();
+        let perimetre = self.perimetre();
         for texte in choix {
             let (id, cle) = match texte.split_once('/') {
                 Some((id, cle)) => (id, Some(cle)),
@@ -358,7 +381,7 @@ impl Service {
             if regle.niveau == Niveau::Information {
                 return Err(format!("{} est en information seulement : Clean n’y touche pas.", regle.nom));
             }
-            let tous = self.catalogue.emplacements(regle, &*self.env);
+            let tous = self.catalogue.emplacements_dans(regle, &*self.env, &perimetre);
             let choisis: Vec<catalogue::Emplacement> = match cle {
                 None => tous.into_iter().filter(|e| !e.information).collect(),
                 Some(cle) => {
@@ -447,15 +470,20 @@ impl Service {
             blocages.push(format!("Fermez d’abord : {}.", programmes.join(", ")));
         }
         let corbeille = self.corbeille.etat(&self.volume).ok();
+        let mut agrandir = None;
         match &corbeille {
             Some(etat) if etat.desactivee => {
                 blocages.push("La corbeille de ce disque est désactivée : Windows supprimerait définitivement.".into());
             }
-            Some(etat) if taille > etat.max => blocages.push(format!(
-                "Tout ne tient pas dans la corbeille : {} au plus pour {} à déplacer. Agrandissez-la ou cochez moins à la fois.",
-                clean_core::format::taille(etat.max),
-                clean_core::format::taille(taille)
-            )),
+            Some(etat) if taille > etat.max => {
+                blocages.push(format!(
+                    "Tout ne tient pas dans la corbeille : {} au plus pour {} à déplacer. Agrandissez-la ou cochez moins à la fois.",
+                    clean_core::format::taille(etat.max),
+                    clean_core::format::taille(taille)
+                ));
+                let total = corbeille::espace_volume(&self.volume).map(|(_, t)| t).unwrap_or(0);
+                agrandir = corbeille::taille_suffisante(taille, total, etat.occupee);
+            }
             Some(etat) if taille + etat.occupee > etat.max => avertissements
                 .push("Pour faire de la place, Windows retirera de la corbeille ses éléments les plus anciens.".into()),
             Some(_) => {}
@@ -470,7 +498,18 @@ impl Service {
             table.retain(|_, g| g.cree.elapsed() < VALIDITE_APERCU);
             table.insert(id, ApercuGarde { cree: Instant::now(), regles: gardes, programmes_regles });
         }
-        Ok(ApercuVue { id, groupes, taille, fichiers, elements, programmes, corbeille, blocages, avertissements })
+        Ok(ApercuVue {
+            id,
+            groupes,
+            taille,
+            fichiers,
+            elements,
+            programmes,
+            corbeille,
+            agrandir,
+            blocages,
+            avertissements,
+        })
     }
 
     /// Met à la corbeille exactement ce que l'aperçu `id` listait. L'aperçu est consommé, même

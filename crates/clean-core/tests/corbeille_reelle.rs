@@ -207,3 +207,36 @@ fn vider_la_corbeille_la_vide() {
     assert_eq!(CorbeilleWindows.etat(&volume).unwrap().occupee, 0);
     CorbeilleWindows.vider(&volume).unwrap();
 }
+
+/// Agrandir la corbeille (spec 007) : la valeur est écrite dans `HKCU` par le cœur, relue, puis
+/// remise comme avant. Modifie le registre : seulement sur la machine jetable.
+#[test]
+#[ignore = "modifie la taille de la corbeille : CLEAN_ESSAI_REGLER_CORBEILLE=1 et --include-ignored"]
+fn regler_la_taille_de_la_corbeille() {
+    if std::env::var("CLEAN_ESSAI_REGLER_CORBEILLE").as_deref() != Ok("1") {
+        eprintln!("CLEAN_ESSAI_REGLER_CORBEILLE absent : test sauté");
+        return;
+    }
+    let volume = "C:\\";
+    let sortie = Command::new("mountvol").arg(volume).arg("/L").output().unwrap();
+    let texte = String::from_utf8_lossy(&sortie.stdout);
+    let guid = &texte[texte.find('{').unwrap()..=texte.find('}').unwrap()];
+    let cle = format!(r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\BitBucket\Volume\{guid}");
+    let ancien = Command::new("reg").args(["query", &cle, "/v", "MaxCapacity"]).output().ok().and_then(|s| {
+        let texte = String::from_utf8_lossy(&s.stdout).to_string();
+        texte.split_whitespace().last().and_then(|v| u32::from_str_radix(v.trim_start_matches("0x"), 16).ok())
+    });
+    let _remettre = ReglageCorbeille { cle, ancien };
+    let vraie = corbeille::CorbeilleWindows;
+    let (_, total) = corbeille::espace_volume(volume).unwrap();
+    let occupee = vraie.etat(volume).unwrap().occupee;
+    let go = corbeille::TAILLES_PROPOSEES
+        .into_iter()
+        .find(|&g| corbeille::verifier_taille_max(g, total, occupee).is_ok())
+        .expect("une taille proposée permise sur la machine d'essai");
+    let octets = corbeille::verifier_taille_max(go, total, occupee).unwrap();
+    vraie.regler_max(volume, octets).unwrap();
+    let etat = vraie.etat(volume).unwrap();
+    assert_eq!(etat.max, octets);
+    assert!(!etat.max_par_defaut);
+}

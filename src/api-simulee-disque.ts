@@ -201,6 +201,7 @@ export const disqueSimule = {
         taille: e.taille,
         modifie: e.modifie,
         illisible: !!e.illisible,
+        exclu: false,
         nombre: e.enfants.length,
         regle: r?.[0] ?? null,
         famille: r?.[1] ?? null,
