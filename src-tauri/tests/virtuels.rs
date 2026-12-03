@@ -433,7 +433,7 @@ fn compacter_un_vhdx_par_l_aide() {
     let _ = fs::remove_dir_all(&dossier);
     fs::create_dir_all(&dossier).unwrap();
     let dossier = fs::canonicalize(&dossier).unwrap();
-    let dossier = PathBuf::from(dossier.display().to_string().trim_start_matches(r"\?\"));
+    let dossier = PathBuf::from(dossier.display().to_string().trim_start_matches(r"\\?\"));
     let vhdx = dossier.join("ext4.vhdx");
     let _nettoyage = Nettoyage { vhdx: vhdx.clone(), dossier: dossier.clone() };
     let choisir = format!("select vdisk file=\"{}\"", vhdx.display());
