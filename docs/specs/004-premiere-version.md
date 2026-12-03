@@ -1,6 +1,6 @@
 # 004 : la première version publiée
 
-- Statut : proposée (4 décembre 2026)
+- Statut : validée le 4 décembre 2026
 - Étape : 1 (docs/PLAN.md § 6), livrable
 
 ## Contexte

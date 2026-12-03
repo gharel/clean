@@ -1,6 +1,6 @@
 # 005 : « Tout le disque », sans droits
 
-- Statut : proposée (4 décembre 2026)
+- Statut : validée le 4 décembre 2026
 - Étape : 2 (docs/PLAN.md § 6), première moitié
 
 ## Contexte

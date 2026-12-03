@@ -1,6 +1,6 @@
 # 003 : le catalogue complet de la V1
 
-- Statut : proposée (4 décembre 2026)
+- Statut : validée le 4 décembre 2026
 - Étape : 1 (docs/PLAN.md § 6)
 
 ## Contexte
