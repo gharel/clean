@@ -31,6 +31,9 @@ use windows::Win32::UI::Shell::{
 use windows::core::{HRESULT, PCWSTR, Ref};
 use windows_core::implement;
 
+pub(crate) mod eleve;
+pub(crate) mod volume;
+
 /// Drapeaux de l'opération de mise à la corbeille : annulable (corbeille), sans fenêtre,
 /// **avec** l'avertissement avant toute suppression définitive, et la corbeille demandée
 /// explicitement. `FOFX_EARLYFAILURE` est absent : un fichier verrouillé n'arrête pas le reste.
@@ -309,6 +312,15 @@ pub(crate) fn volume_local_avec_corbeille(racine: &str) -> Result<(), String> {
     } else {
         Err(format!("{racine} est en {systeme}, sans corbeille fiable"))
     }
+}
+
+/// Vrai si le volume (« C:\ ») est en NTFS, seul système que le scan rapide sait lire.
+pub(crate) fn systeme_ntfs(racine: &str) -> bool {
+    let nom = large(OsStr::new(racine));
+    let mut systeme = [0u16; 64];
+    // SÛRETÉ : `nom` terminé par zéro ; `systeme` possédé ici, longueur passée par la tranche.
+    unsafe { GetVolumeInformationW(PCWSTR(nom.as_ptr()), None, None, None, None, Some(&mut systeme)) }.is_ok()
+        && depuis_large(&systeme).to_string_lossy().eq_ignore_ascii_case("NTFS")
 }
 
 /// Vrai si la lettre est un lecteur créé par `subst` (un dossier présenté comme un disque).

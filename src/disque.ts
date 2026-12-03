@@ -5,13 +5,15 @@ import { $, $$, FAMILLES } from "./etat";
 import { carte, type Case, type Rect, sous } from "./carte";
 import { date, duree, echapper, nombre, pluriel, taille } from "./format";
 import { I } from "./icones";
-import type { AvanceeDisque, ElementDisque, NiveauDisque, ResumeDisque } from "./types";
+import type { AvanceeDisque, ElementDisque, NiveauDisque, ResumeDisque, VolumeDisque } from "./types";
 
 const HAUTEUR_RANG = 56;
 
 const d = {
-  volumes: [] as string[],
+  volumes: [] as VolumeDisque[],
   volume: "",
+  /** Le parcours en cours est un scan rapide (table des fichiers). */
+  rapide: false,
   resume: null as ResumeDisque | null,
   niveau: null as NiveauDisque | null,
   enCours: false,
@@ -23,6 +25,7 @@ let cases: Case<ElementDisque>[] = [];
 let allerVers: (regle: string) => void = () => {};
 
 const volumeCourt = (v: string) => v.replace(/\\$/, "");
+const heure = (s: number) => new Date(s * 1000).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
 const part = (t: number, total: number) => (total > 0 ? Math.round((t / total) * 1000) / 10 : 0);
 const pourcent = (p: number) => `${String(p).replace(".", ",")}\u00a0%`;
 
@@ -40,32 +43,43 @@ const ICONES = {
 
 export async function chargerVolumes() {
   if (d.volumes.length) return;
-  d.volumes = await api.volumes().catch(() => ["C:\\"]);
-  d.volume = d.volumes[0] ?? "C:\\";
+  d.volumes = await api.volumes().catch(() => [{ racine: "C:\\", ntfs: true }]);
+  d.volume = d.volumes[0]?.racine ?? "C:\\";
   rendreDisque();
 }
 
-async function scanner() {
+const volumeNtfs = () => d.volumes.find((v) => v.racine === d.volume)?.ntfs ?? false;
+
+/** Analyse standard (sans droits) ou scan rapide (invite UAC, table des fichiers). */
+async function scanner(rapide = false) {
   if (d.enCours) return;
   d.enCours = true;
+  d.rapide = rapide;
   d.avancee = null;
   statut("");
   rendreDisque();
   $<HTMLButtonElement>('[data-action="annuler-disque"]').focus();
+  const suivre = (a: AvanceeDisque) => {
+    d.avancee = a;
+    rendreAvancee();
+  };
   try {
-    const resume = await api.scannerDisque(d.volume, (a) => {
-      d.avancee = a;
-      rendreAvancee();
-    });
-    d.resume = resume;
+    const resume = rapide ? await api.scanRapide(d.volume, suivre) : await api.scannerDisque(d.volume, suivre);
     d.enCours = false;
+    // Invite refusée (ou scan rapide arrêté) : rien ne change, en silence.
+    if (!resume) {
+      rendreDisque();
+      $<HTMLButtonElement>('[data-action="scan-rapide"]').focus();
+      return;
+    }
+    d.resume = resume;
     await ouvrir(0);
     if (!resume.complet) {
       statut(alerte("Analyse arrêtée", "La carte montre ce qui avait été lu avant l’arrêt.", "info"));
     }
   } catch (e) {
     d.enCours = false;
-    statut(alerte("L’analyse du disque a échoué", echapper(String(e))));
+    statut(alerte(rapide ? "Le scan rapide a échoué" : "L’analyse du disque a échoué", echapper(String(e))));
   } finally {
     d.enCours = false;
     rendreDisque();
@@ -99,9 +113,15 @@ function statut(html: string) {
 
 function rendreAvancee() {
   const a = d.avancee;
-  $("#avancee-texte").innerHTML = a
-    ? `<span class="chiffre">${nombre(a.fichiers)}</span> ${pluriel(a.fichiers, "fichier", "fichiers")} lus, <span class="chiffre">${taille(a.taille)}</span>`
-    : "Lecture des dossiers…";
+  $("#titre-avancee").textContent = d.rapide ? "Scan rapide en cours" : "Analyse en cours";
+  $("#avancee-texte").innerHTML =
+    a && a.a_lire > 0
+      ? `Table des fichiers lue à <span class="chiffre">${pourcent(Math.floor((a.lus / a.a_lire) * 100))}</span>, <span class="chiffre">${nombre(a.fichiers)}</span> ${pluriel(a.fichiers, "fichier", "fichiers")}`
+      : a && !d.rapide
+        ? `<span class="chiffre">${nombre(a.fichiers)}</span> ${pluriel(a.fichiers, "fichier", "fichiers")} lus, <span class="chiffre">${taille(a.taille)}</span>`
+        : d.rapide
+          ? "Windows demande l’autorisation…"
+          : "Lecture des dossiers…";
   $("#avancee-chemin").textContent = a?.en_cours ?? "";
 }
 
@@ -110,7 +130,7 @@ export function rendreDisque() {
   const v = volumeCourt(d.volume || "C:");
   const choix = $<HTMLSelectElement>("#choix-volume");
   if (choix.options.length !== d.volumes.length) {
-    choix.innerHTML = d.volumes.map((x) => `<option value="${echapper(x)}">${echapper(volumeCourt(x))}</option>`).join("");
+    choix.innerHTML = d.volumes.map((x) => `<option value="${echapper(x.racine)}">${echapper(volumeCourt(x.racine))}</option>`).join("");
   }
   choix.value = d.volume;
   choix.disabled = d.enCours;
@@ -118,13 +138,20 @@ export function rendreDisque() {
   const lancer = $<HTMLButtonElement>('[data-action="scanner"]');
   lancer.hidden = d.enCours;
   lancer.textContent = r ? `Relancer l’analyse de ${v}` : `Analyser ${v}`;
+  const rapide = $<HTMLButtonElement>('[data-action="scan-rapide"]');
+  const ntfs = volumeNtfs();
+  rapide.hidden = d.enCours;
+  rapide.disabled = !ntfs;
+  $("#aide-rapide").textContent = ntfs
+    ? "Scan rapide : Windows vous demandera l’autorisation. Clean ne fera que lire le disque."
+    : `Scan rapide indisponible\u00a0: ${v} n’est pas en NTFS, seul système que Clean sait lire directement. L’analyse standard reste possible.`;
   $('[data-action="annuler-disque"]').hidden = !d.enCours;
   $("#avancee-disque").hidden = !d.enCours;
   if (d.enCours) rendreAvancee();
   $("#accueil-disque").hidden = d.enCours || !!d.niveau;
   $("#vue-disque").hidden = d.enCours || !d.niveau;
   $("#note-disque").textContent = r
-    ? `${volumeCourt(r.racine)} : ${taille(r.taille)} sur le disque, ${nombre(r.fichiers)} ${pluriel(r.fichiers, "fichier", "fichiers")}, lus en ${duree(r.duree_ms)}${r.illisibles ? `\u00a0; ${nombre(r.illisibles)} ${pluriel(r.illisibles, "dossier illisible", "dossiers illisibles")} sans droits` : ""}.`
+    ? `${volumeCourt(r.racine)} : ${taille(r.taille)} sur le disque, ${nombre(r.fichiers)} ${pluriel(r.fichiers, "fichier", "fichiers")}, lus en ${duree(r.duree_ms)}${r.rapide ? ` par le scan rapide, à ${heure(r.date)}` : ""}${r.illisibles ? `\u00a0; ${nombre(r.illisibles)} ${pluriel(r.illisibles, "dossier illisible", "dossiers illisibles")} sans droits` : ""}${r.rejetes ? `\u00a0; ${nombre(r.rejetes)} ${pluriel(r.rejetes, "enregistrement illisible ignoré", "enregistrements illisibles ignorés")}` : ""}.`
     : "Ce qui occupe le disque, dossier par dossier. Rien n’est modifié.";
   if (!d.niveau || d.enCours) return;
   rendreFil();
@@ -354,6 +381,7 @@ export function brancherDisque(voirRegle: (regle: string) => void) {
     const b = (ev.target as HTMLElement).closest<HTMLElement>("button");
     if (!b) return;
     if (b.dataset.action === "scanner") void scanner();
+    else if (b.dataset.action === "scan-rapide") void scanner(true);
     else if (b.dataset.action === "annuler-disque") void api.annulerDisque();
     else if (b.dataset.entrer !== undefined) void ouvrir(Number(b.dataset.entrer));
     else if (b.dataset.explorer !== undefined && d.resume) {

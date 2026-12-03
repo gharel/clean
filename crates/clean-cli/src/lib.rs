@@ -39,8 +39,9 @@ Utilisation :
   clean vider <cible>            Aperçu : la liste exacte de ce qui partirait (rien ne bouge)
   clean vider <cible>/<clé>      Un seul emplacement de la cible (clé donnée par caches --json)
   clean vider <cible> --oui      Met à la corbeille ce que l’aperçu liste
-  clean disque C: [--json] [--profondeur N]
-                                 Tout le disque (ou un dossier) : les plus gros, niveau par niveau
+  clean disque C: [--json] [--profondeur N] [--rapide]
+                                 Tout le disque (ou un dossier) : les plus gros, niveau par niveau ;
+                                 --rapide lit la table des fichiers de NTFS (terminal administrateur)
   clean aide | --version
 
 Rien n’est supprimé : tout passe par la corbeille de Windows.";
@@ -411,12 +412,14 @@ fn ecrire_niveau(
 
 fn disque_cmd(args: &[&str], sortie: &mut dyn Write) -> std::io::Result<i32> {
     let mut json = false;
+    let mut rapide = false;
     let mut profondeur = 1u32;
     let mut cible = None;
     let mut morceaux = args.iter();
     while let Some(&a) = morceaux.next() {
         match a {
             "--json" => json = true,
+            "--rapide" => rapide = true,
             "--profondeur" => match morceaux.next().and_then(|p| p.parse::<u32>().ok()) {
                 Some(p) if (1..=20).contains(&p) => profondeur = p,
                 _ => {
@@ -437,7 +440,16 @@ fn disque_cmd(args: &[&str], sortie: &mut dyn Write) -> std::io::Result<i32> {
     };
     let progression = Progression::default();
     // « C: » : un volume entier, vérifié ; sinon un dossier existant.
-    let resultat = if cible.len() <= 3 && cible.chars().nth(1) == Some(':') {
+    let resultat = if rapide {
+        if !clean_core::eleve::est_administrateur() {
+            writeln!(
+                sortie,
+                "Le scan rapide lit la table des fichiers de NTFS : il demande un terminal administrateur.\nSans droits : clean disque {cible}"
+            )?;
+            return Ok(REFUS);
+        }
+        clean_core::mft::scanner_volume(cible, &progression)
+    } else if cible.len() <= 3 && cible.chars().nth(1) == Some(':') {
         disque::parcourir_volume(cible, &progression)
     } else {
         disque::parcourir(std::path::Path::new(cible), &progression)

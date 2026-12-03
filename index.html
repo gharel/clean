@@ -83,10 +83,12 @@
           </div>
           <div class="ecran__actions">
             <span id="choix-volume-zone" hidden><label class="sr-only" for="choix-volume">Volume</label><select id="choix-volume" class="ui-select ui-select--sm"></select></span>
+            <button type="button" class="ui-btn ui-btn--outline ui-btn--sm" data-action="scan-rapide" aria-describedby="aide-rapide"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/></svg>Scan rapide</button>
             <button type="button" class="ui-btn ui-btn--sm" data-action="scanner">Analyser C:</button>
             <button type="button" class="ui-btn ui-btn--outline ui-btn--sm" data-action="annuler-disque" hidden>Arrêter l’analyse</button>
           </div>
         </div>
+        <p class="ui-note aide-rapide" id="aide-rapide"></p>
         <div id="statut-disque" role="status" aria-live="polite"></div>
         <section class="ui-card" id="avancee-disque" aria-labelledby="titre-avancee" hidden>
           <h2 class="ui-card__title" id="titre-avancee">Analyse en cours</h2>

@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize};
 
 use clean_core::catalogue::Famille;
 use clean_core::disque::{self, Arbre, Avancee, ErreurDisque, Genre, Progression};
+use clean_core::eleve::{self, ErreurRapide};
 
 use crate::service::Service;
 
@@ -34,6 +35,13 @@ pub enum Cible {
     Dossier(PathBuf),
 }
 
+/// Un volume qu'on peut parcourir ; le scan rapide n'est possible qu'en NTFS.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct VolumeDisque {
+    pub racine: String,
+    pub ntfs: bool,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct ResumeDisque {
     pub generation: u32,
@@ -45,6 +53,11 @@ pub struct ResumeDisque {
     pub liens: u64,
     pub complet: bool,
     pub duree_ms: u64,
+    /// Vrai pour un scan rapide (MFT), daté de `date` (secondes depuis 1970).
+    pub rapide: bool,
+    pub date: u64,
+    /// Enregistrements de la MFT ignorés parce qu'invalides.
+    pub rejetes: u64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -101,13 +114,51 @@ fn sans_prefixe(chemin: &Path) -> String {
 
 impl Service {
     /// Volumes qu'on peut parcourir : disques fixes locaux en NTFS ou ReFS.
-    pub fn volumes_disque(&self) -> Vec<String> {
-        disque::volumes()
+    pub fn volumes_disque(&self) -> Vec<VolumeDisque> {
+        disque::volumes().into_iter().map(|r| VolumeDisque { ntfs: disque::est_ntfs(&r), racine: r }).collect()
     }
 
     /// Parcourt la cible ; `rappel` reçoit l'avancement cinq fois par seconde. Un seul parcours à
     /// la fois ; [`Service::annuler_disque`] l'arrête et garde l'arbre partiel.
     pub fn scanner_disque(&self, cible: Cible, rappel: &(dyn Fn(&Avancee) + Sync)) -> Result<ResumeDisque, String> {
+        let travail = |p: &Progression| {
+            match &cible {
+                Cible::Volume(v) => disque::parcourir_volume(v, p),
+                Cible::Dossier(d) => disque::parcourir(d, p),
+            }
+            .map(Some)
+            .map_err(|e| match e {
+                ErreurDisque::Refuse(m) => format!("Clean ne parcourt pas ce volume : {m}."),
+                e => e.to_string(),
+            })
+        };
+        self.parcourir_avec(&travail, rappel)?.ok_or_else(|| "Analyse arrêtée.".into())
+    }
+
+    /// Scan rapide (spec 006) : relance cet exécutable par l'invite UAC (`eleve`) pour lire la MFT
+    /// du volume. `Ok(None)` si l'invite est refusée : rien ne change, en silence. L'arbre reçu
+    /// remplace celui du parcours standard.
+    pub fn scan_rapide(
+        &self,
+        volume: &str,
+        exe: &Path,
+        eleve: bool,
+        rappel: &(dyn Fn(&Avancee) + Sync),
+    ) -> Result<Option<ResumeDisque>, String> {
+        let travail = |p: &Progression| match eleve::scan_rapide(exe, volume, eleve, p) {
+            Ok(a) => Ok(Some(a)),
+            Err(ErreurRapide::Refusee) | Err(ErreurRapide::Annulee) => Ok(None),
+            Err(e) => Err(format!("Le scan rapide n’a pas abouti : {e}.")),
+        };
+        self.parcourir_avec(&travail, rappel)
+    }
+
+    /// Un parcours à la fois, avancée relayée, arbre gardé : commun aux deux scans.
+    fn parcourir_avec(
+        &self,
+        travail: &(dyn Fn(&Progression) -> Result<Option<Arbre>, String> + Sync),
+        rappel: &(dyn Fn(&Avancee) + Sync),
+    ) -> Result<Option<ResumeDisque>, String> {
         let progression = Arc::new(Progression::default());
         {
             let mut en_cours = verrou(&self.disque.en_cours);
@@ -117,10 +168,7 @@ impl Service {
             *en_cours = Some(Arc::clone(&progression));
         }
         let resultat = std::thread::scope(|s| {
-            let fil = s.spawn(|| match &cible {
-                Cible::Volume(v) => disque::parcourir_volume(v, &progression),
-                Cible::Dossier(d) => disque::parcourir(d, &progression),
-            });
+            let fil = s.spawn(|| travail(&progression));
             while !fil.is_finished() {
                 std::thread::sleep(Duration::from_millis(200));
                 rappel(&progression.instantane());
@@ -129,9 +177,9 @@ impl Service {
         });
         *verrou(&self.disque.en_cours) = None;
         let arbre = match resultat {
-            Ok(Ok(a)) => a,
-            Ok(Err(ErreurDisque::Refuse(m))) => return Err(format!("Clean ne parcourt pas ce volume : {m}.")),
-            Ok(Err(e)) => return Err(e.to_string()),
+            Ok(Ok(Some(a))) => a,
+            Ok(Ok(None)) => return Ok(None),
+            Ok(Err(e)) => return Err(e),
             Err(_) => return Err("L’analyse du disque s’est arrêtée sur une erreur.".into()),
         };
         rappel(&progression.instantane());
@@ -146,9 +194,12 @@ impl Service {
             liens: arbre.liens,
             complet: arbre.complet,
             duree_ms: arbre.duree_ms,
+            rapide: arbre.rapide,
+            date: std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0),
+            rejetes: arbre.rejetes,
         };
         *verrou(&self.disque.arbre) = Some(Arc::new(arbre));
-        Ok(resume)
+        Ok(Some(resume))
     }
 
     pub fn annuler_disque(&self) {

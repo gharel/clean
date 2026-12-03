@@ -9,8 +9,12 @@
 //! Mêmes règles que la mesure de la 001 : taille sur le disque, lien physique compté une fois,
 //! jonctions et liens symboliques ni suivis ni comptés (mais montrés), fichiers « en ligne
 //! seulement » comptés zéro, dossiers illisibles comptés et signalés.
+//!
+//! Le scan rapide (spec 006, module `mft`) produit le même arbre par [`Batisseur`], et l'aide
+//! élevée le renvoie au processus principal par [`Arbre::ecrire`] et [`Arbre::lire`].
 
 use std::collections::HashSet;
+use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard};
@@ -94,11 +98,21 @@ impl Noeuds {
 }
 
 #[derive(Default)]
-struct Noms {
+pub(crate) struct Noms {
     blocs: Vec<Vec<u8>>,
 }
 
 impl Noms {
+    /// Range un nom (tronqué à 65 535 octets) ; rend sa position et sa longueur.
+    pub(crate) fn ranger(&mut self, nom: &str) -> (u32, u16) {
+        let mut fin = nom.len().min(usize::from(u16::MAX));
+        while !nom.is_char_boundary(fin) {
+            fin -= 1;
+        }
+        let nom = &nom[..fin];
+        (self.ajouter(nom), nom.len() as u16)
+    }
+
     fn ajouter(&mut self, nom: &str) -> u32 {
         if self.blocs.last().is_none_or(|b| b.len() + nom.len() > BLOC_NOMS) {
             self.blocs.push(Vec::with_capacity(BLOC_NOMS));
@@ -134,6 +148,10 @@ pub struct Arbre {
     /// Faux si le parcours a été annulé : l'arbre partiel reste consultable.
     pub complet: bool,
     pub duree_ms: u64,
+    /// Vrai si l'arbre vient de la MFT (scan rapide, spec 006).
+    pub rapide: bool,
+    /// Enregistrements de la MFT ignorés parce qu'invalides (scan rapide).
+    pub rejetes: u64,
 }
 
 impl Arbre {
@@ -227,6 +245,9 @@ pub struct Progression {
     pub fichiers: AtomicU64,
     pub taille: AtomicU64,
     pub dossiers: AtomicU64,
+    /// Scan rapide : octets de la MFT lus, sur combien.
+    pub lus: AtomicU64,
+    pub a_lire: AtomicU64,
     en_cours: Mutex<String>,
     arreter: AtomicBool,
 }
@@ -238,6 +259,9 @@ pub struct Avancee {
     pub taille: u64,
     pub dossiers: u64,
     pub en_cours: String,
+    /// Scan rapide : part de la MFT lue (`lus` sur `a_lire`) ; zéro pour le parcours standard.
+    pub lus: u64,
+    pub a_lire: u64,
 }
 
 impl Progression {
@@ -255,6 +279,14 @@ impl Progression {
             taille: self.taille.load(Ordering::Relaxed),
             dossiers: self.dossiers.load(Ordering::Relaxed),
             en_cours: verrou(&self.en_cours).clone(),
+            lus: self.lus.load(Ordering::Relaxed),
+            a_lire: self.a_lire.load(Ordering::Relaxed),
+        }
+    }
+
+    pub(crate) fn decrire(&self, texte: &str) {
+        if let Ok(mut en_cours) = self.en_cours.try_lock() {
+            texte.clone_into(&mut en_cours);
         }
     }
 }
@@ -288,6 +320,11 @@ pub fn verifier_volume(texte: &str) -> Result<String, ErreurDisque> {
     }
     win::volume_local_avec_corbeille(&racine).map_err(ErreurDisque::Refuse)?;
     Ok(racine)
+}
+
+/// Vrai si le volume (« C:\ ») est en NTFS : le scan rapide (spec 006) n'est possible que là.
+pub fn est_ntfs(racine: &str) -> bool {
+    win::systeme_ntfs(racine)
 }
 
 /// Les volumes qu'on peut parcourir sur ce PC (« C:\ », « D:\ »…).
@@ -383,6 +420,8 @@ pub fn parcourir(racine: &Path, progression: &Progression) -> Result<Arbre, Erre
         en_ligne: partage.en_ligne.load(Ordering::Relaxed),
         complet: !progression.annule(),
         duree_ms: debut.elapsed().as_millis() as u64,
+        rapide: false,
+        rejetes: 0,
     })
 }
 
@@ -479,4 +518,262 @@ fn explorer<'a>(index: u32, chemin: PathBuf, p: &'a Partage<'a>, portee: &rayon:
 /// Plus grande mémoire occupée par ce processus (pour les bancs).
 pub fn memoire_crete() -> Option<u64> {
     win::memoire_crete()
+}
+
+/// Construit un arbre nœud par nœud, dans l'ordre où les enfants d'un dossier sont contigus et
+/// rangés après lui (scan rapide, lecture d'un arbre reçu de l'aide élevée).
+pub(crate) struct Batisseur {
+    noeuds: Noeuds,
+    pub(crate) noms: Noms,
+}
+
+impl Batisseur {
+    /// Commence par la racine (nœud 0), avec des noms déjà rangés.
+    pub(crate) fn nouveau(noms: Noms, modifie: u32) -> Self {
+        let mut noeuds = Noeuds::default();
+        noeuds.pousser(Noeud {
+            taille: 0,
+            parent: AUCUN,
+            premier: 0,
+            nombre: 0,
+            nom: 0,
+            modifie,
+            nom_long: 0,
+            genre: Genre::Dossier,
+            drapeaux: 0,
+        });
+        Batisseur { noeuds, noms }
+    }
+
+    pub(crate) fn len(&self) -> u32 {
+        self.noeuds.longueur as u32
+    }
+
+    pub(crate) fn genre(&self, i: u32) -> Option<Genre> {
+        self.noeuds.lire(i).map(|n| n.genre)
+    }
+
+    /// Ajoute un nœud dont le nom est déjà rangé ; rend son numéro.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn pousser(
+        &mut self,
+        parent: u32,
+        nom: (u32, u16),
+        genre: Genre,
+        taille: u64,
+        modifie: u32,
+        drapeaux: u8,
+    ) -> u32 {
+        let i = self.len();
+        self.noeuds.pousser(Noeud {
+            taille,
+            parent,
+            premier: 0,
+            nombre: 0,
+            nom: nom.0,
+            modifie,
+            nom_long: nom.1,
+            genre,
+            drapeaux,
+        });
+        i
+    }
+
+    pub(crate) fn fixer_enfants(&mut self, parent: u32, premier: u32, nombre: u32) {
+        if let Some(n) = self.noeuds.modifier(parent) {
+            n.premier = premier;
+            n.nombre = nombre;
+        }
+    }
+
+    /// Agrège les tailles et les dates à rebours, et rend l'arbre.
+    pub(crate) fn finir(mut self, racine: PathBuf, compteurs: Compteurs) -> Arbre {
+        agreger(&mut self.noeuds);
+        Arbre {
+            noeuds: self.noeuds,
+            noms: self.noms,
+            racine,
+            fichiers: compteurs.fichiers,
+            dossiers: compteurs.dossiers,
+            illisibles: compteurs.illisibles,
+            liens: compteurs.liens,
+            en_ligne: compteurs.en_ligne,
+            complet: compteurs.complet,
+            duree_ms: compteurs.duree_ms,
+            rapide: compteurs.rapide,
+            rejetes: compteurs.rejetes,
+        }
+    }
+}
+
+/// Les totaux d'un arbre, à part des nœuds.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Compteurs {
+    pub fichiers: u64,
+    pub dossiers: u64,
+    pub illisibles: u64,
+    pub liens: u64,
+    pub en_ligne: u64,
+    pub complet: bool,
+    pub duree_ms: u64,
+    pub rapide: bool,
+    pub rejetes: u64,
+}
+
+fn agreger(noeuds: &mut Noeuds) {
+    for i in (1..noeuds.longueur as u32).rev() {
+        let Some(&n) = noeuds.lire(i) else { continue };
+        if let Some(p) = noeuds.modifier(n.parent) {
+            p.taille = p.taille.saturating_add(n.taille);
+            p.modifie = p.modifie.max(n.modifie);
+        }
+    }
+}
+
+const MAGIQUE: &[u8; 8] = b"CLNARB01";
+/// Au-delà, un arbre reçu est refusé (aucun volume réel n'en approche).
+const NOEUDS_MAX: u64 = 500_000_000;
+
+fn ecrire_u64(w: &mut impl Write, v: u64) -> io::Result<()> {
+    w.write_all(&v.to_le_bytes())
+}
+
+fn lire_octets<const N: usize>(r: &mut impl Read) -> io::Result<[u8; N]> {
+    let mut b = [0u8; N];
+    r.read_exact(&mut b)?;
+    Ok(b)
+}
+
+fn lire_u64(r: &mut impl Read) -> io::Result<u64> {
+    Ok(u64::from_le_bytes(lire_octets::<8>(r)?))
+}
+
+fn invalide(raison: &str) -> io::Error {
+    io::Error::new(io::ErrorKind::InvalidData, format!("arbre reçu invalide : {raison}"))
+}
+
+impl Arbre {
+    /// Écrit l'arbre en binaire (aide élevée vers processus principal) : les tailles déjà
+    /// agrégées, nœud par nœud dans l'ordre.
+    pub fn ecrire(&self, w: &mut impl Write) -> io::Result<()> {
+        w.write_all(MAGIQUE)?;
+        ecrire_u64(w, self.len() as u64)?;
+        let racine = self.racine.to_string_lossy();
+        ecrire_u64(w, racine.len() as u64)?;
+        w.write_all(racine.as_bytes())?;
+        for v in [self.fichiers, self.dossiers, self.illisibles, self.liens, self.en_ligne, self.duree_ms, self.rejetes]
+        {
+            ecrire_u64(w, v)?;
+        }
+        w.write_all(&[u8::from(self.complet), u8::from(self.rapide)])?;
+        for i in 0..self.len() as u32 {
+            let Some(n) = self.noeud(i) else { break };
+            let nom = self.noms.lire(n.nom, n.nom_long).as_bytes();
+            let mut tete = [0u8; 28];
+            tete[0..8].copy_from_slice(&n.taille.to_le_bytes());
+            tete[8..12].copy_from_slice(&n.parent.to_le_bytes());
+            tete[12..16].copy_from_slice(&n.premier.to_le_bytes());
+            tete[16..20].copy_from_slice(&n.nombre.to_le_bytes());
+            tete[20..24].copy_from_slice(&n.modifie.to_le_bytes());
+            tete[24] = n.genre as u8;
+            tete[25] = n.drapeaux;
+            tete[26..28].copy_from_slice(&(nom.len() as u16).to_le_bytes());
+            w.write_all(&tete)?;
+            w.write_all(nom)?;
+        }
+        w.flush()
+    }
+
+    /// Relit un arbre écrit par [`Arbre::ecrire`], en vérifiant tout : un arbre incohérent est
+    /// refusé, jamais de panique ni d'indice hors bornes.
+    pub fn lire(r: &mut impl Read) -> io::Result<Arbre> {
+        if &lire_octets::<8>(r)? != MAGIQUE {
+            return Err(invalide("en-tête"));
+        }
+        let longueur = lire_u64(r)?;
+        if longueur == 0 || longueur > NOEUDS_MAX {
+            return Err(invalide("nombre de nœuds"));
+        }
+        let long_racine = lire_u64(r)?;
+        if long_racine > 4096 {
+            return Err(invalide("racine"));
+        }
+        let mut racine = vec![0u8; long_racine as usize];
+        r.read_exact(&mut racine)?;
+        let racine = String::from_utf8(racine).map_err(|_| invalide("racine"))?;
+        let mut c = Compteurs {
+            fichiers: lire_u64(r)?,
+            dossiers: lire_u64(r)?,
+            illisibles: lire_u64(r)?,
+            liens: lire_u64(r)?,
+            en_ligne: lire_u64(r)?,
+            duree_ms: lire_u64(r)?,
+            rejetes: lire_u64(r)?,
+            ..Compteurs::default()
+        };
+        let [complet, rapide] = lire_octets::<2>(r)?;
+        c.complet = complet == 1;
+        c.rapide = rapide == 1;
+        let mut noeuds = Noeuds::default();
+        let mut noms = Noms::default();
+        let mut nom = Vec::new();
+        for i in 0..longueur as u32 {
+            let tete = lire_octets::<28>(r)?;
+            let u32_a = |o: usize| u32::from_le_bytes([tete[o], tete[o + 1], tete[o + 2], tete[o + 3]]);
+            let mut taille = [0u8; 8];
+            taille.copy_from_slice(&tete[0..8]);
+            let parent = u32_a(8);
+            let genre = match tete[24] {
+                0 => Genre::Dossier,
+                1 => Genre::Fichier,
+                2 => Genre::Lien,
+                _ => return Err(invalide("genre")),
+            };
+            if (i == 0) != (parent == AUCUN) || (i > 0 && parent >= i) {
+                return Err(invalide("parent"));
+            }
+            nom.resize(usize::from(u16::from_le_bytes([tete[26], tete[27]])), 0);
+            r.read_exact(&mut nom)?;
+            let texte = std::str::from_utf8(&nom).map_err(|_| invalide("nom"))?;
+            let (position, long) = noms.ranger(texte);
+            noeuds.pousser(Noeud {
+                taille: u64::from_le_bytes(taille),
+                parent,
+                premier: u32_a(12),
+                nombre: u32_a(16),
+                nom: position,
+                modifie: u32_a(20),
+                nom_long: long,
+                genre,
+                drapeaux: tete[25],
+            });
+        }
+        // Chaque nœud est dans la plage d'enfants de son parent, et chaque plage reste dans l'arbre.
+        for i in 0..longueur as u32 {
+            let Some(&n) = noeuds.lire(i) else { return Err(invalide("nœud")) };
+            if n.nombre > 0 && (n.premier <= i || u64::from(n.premier) + u64::from(n.nombre) > longueur) {
+                return Err(invalide("enfants"));
+            }
+            if i > 0 {
+                let p = noeuds.lire(n.parent).ok_or_else(|| invalide("parent"))?;
+                if i < p.premier || i >= p.premier + p.nombre {
+                    return Err(invalide("enfants"));
+                }
+            }
+        }
+        Ok(Arbre {
+            noeuds,
+            noms,
+            racine: PathBuf::from(racine),
+            fichiers: c.fichiers,
+            dossiers: c.dossiers,
+            illisibles: c.illisibles,
+            liens: c.liens,
+            en_ligne: c.en_ligne,
+            complet: c.complet,
+            duree_ms: c.duree_ms,
+            rapide: c.rapide,
+            rejetes: c.rejetes,
+        })
+    }
 }

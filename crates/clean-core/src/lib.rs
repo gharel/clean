@@ -11,9 +11,11 @@ pub mod catalogue;
 pub mod chemins;
 pub mod corbeille;
 pub mod disque;
+pub mod eleve;
 pub mod format;
 pub mod journal;
 pub mod mesure;
+pub mod mft;
 mod sources;
 
 #[allow(unsafe_code)]

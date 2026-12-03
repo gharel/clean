@@ -437,3 +437,27 @@ fn tout_le_disque_niveau_par_niveau() {
     // Un volume qui n'en est pas un est refusé.
     assert!(m.service.scanner_disque(Cible::Volume(r"C:\Windows".into()), &|_| {}).is_err());
 }
+
+/// L'aide du scan rapide, lancée pour de vrai (sans l'invite : `eleve` à faux). Sans droits, elle
+/// le dit par le tube ; en administrateur (intégration continue), elle renvoie l'arbre du volume.
+#[test]
+fn scan_rapide_par_l_aide() {
+    let m = monde("rapide");
+    let exe = PathBuf::from(env!("CARGO_BIN_EXE_clean-app"));
+    let volume = std::env::var("CLEAN_ESSAI_MFT_VOLUME").unwrap_or_else(|_| "C:".into());
+    let vus = Mutex::new(0u32);
+    let resultat = m.service.scan_rapide(&volume, &exe, false, &|_| *vus.lock().unwrap() += 1);
+    if clean_core::eleve::est_administrateur() {
+        let resume = resultat.unwrap().expect("un arbre");
+        assert!(resume.rapide && resume.complet && resume.fichiers > 0 && resume.date > 0);
+        let n0 = m.service.niveau_disque(resume.generation, 0).unwrap();
+        assert!(n0.elements.iter().any(|e| e.nom == clean_core::mft::SYSTEME_DE_FICHIERS));
+    } else {
+        let erreur = resultat.unwrap_err();
+        assert!(erreur.contains("administrateur"), "{erreur}");
+    }
+    // Un volume refusé ne lance rien.
+    assert!(m.service.scan_rapide(r"C:\Windows", &exe, false, &|_| {}).is_err());
+    let volumes = m.service.volumes_disque();
+    assert!(volumes.iter().any(|v| v.racine == "C:\\" && v.ntfs));
+}

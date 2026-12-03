@@ -11,31 +11,31 @@ Le parcours sans droits de la 005 bute sur le coût d'ouverture de chaque dossie
 
 ### Forme de l'élévation (ADR 0005, écrit au début de la spec)
 
-- [ ] Clean ne demande jamais à tourner tout entier en administrateur. Un **petit processus d'aide élevé** lit la MFT et renvoie l'arbre. Il est lancé par l'invite UAC de Windows (`ShellExecuteExW`, verbe `runas`) au clic sur « Scan rapide ». Il fait un seul scan, puis s'arrête.
-- [ ] L'aide est le même exécutable (`clean-app.exe`), lancé avec un seul argument d'entrée (`--mft C:`) plus le nom du canal de réponse. Il n'y a pas de second fichier à installer.
-- [ ] L'arbre revient par un tube nommé au nom aléatoire. Ses droits sont limités à l'utilisateur courant et il n'accepte qu'un seul client. Le processus principal vérifie que l'autre bout du tube est bien le processus qu'il a lancé, par son identifiant.
-- [ ] L'ADR compare cette forme aux deux autres (relancer toute l'appli élevée, ou un service Windows) et note les mesures qui ont décidé.
+- [x] Clean ne demande jamais à tourner tout entier en administrateur. Un **petit processus d'aide élevé** lit la MFT et renvoie l'arbre. Il est lancé par l'invite UAC de Windows (`ShellExecuteExW`, verbe `runas`) au clic sur « Scan rapide ». Il fait un seul scan, puis s'arrête.
+- [x] L'aide est le même exécutable (`clean-app.exe`), lancé avec un seul argument d'entrée (`--mft C:`) plus le nom du canal de réponse. Il n'y a pas de second fichier à installer.
+- [x] L'arbre revient par un tube nommé au nom aléatoire. Ses droits sont limités à l'utilisateur courant et il n'accepte qu'un seul client. Le processus principal vérifie que l'autre bout du tube est bien le processus qu'il a lancé, par son identifiant.
+- [x] L'ADR compare cette forme aux deux autres (relancer toute l'appli élevée, ou un service Windows) et note les mesures qui ont décidé.
 
 ### Lecture de la MFT
 
-- [ ] L'aide ouvre le volume (`\\.\C:`) **en lecture seule**, lit les plages de `$MFT` (`FSCTL_GET_NTFS_VOLUME_DATA`, puis la liste des extents de `$MFT`) par gros blocs, et analyse les enregistrements de fichier.
-- [ ] L'analyseur est en Rust sûr, sur des tranches d'octets, hors de `win/`. Il applique les corrections de secteur (fixups), suit les listes d'attributs (`$ATTRIBUTE_LIST`) des fichiers fragmentés et ignore les enregistrements libres ou invalides sans s'arrêter.
-- [ ] Les tailles suivent les mêmes règles que la 005 :
+- [x] L'aide ouvre le volume (`\\.\C:`) **en lecture seule**, lit les plages de `$MFT` (`FSCTL_GET_NTFS_VOLUME_DATA`, puis la liste des extents de `$MFT`) par gros blocs, et analyse les enregistrements de fichier.
+- [x] L'analyseur est en Rust sûr, sur des tranches d'octets, hors de `win/`. Il applique les corrections de secteur (fixups), suit les listes d'attributs (`$ATTRIBUTE_LIST`) des fichiers fragmentés et ignore les enregistrements libres ou invalides sans s'arrêter.
+- [x] Les tailles suivent les mêmes règles que la 005 :
   - taille sur le disque : la taille allouée de tous les flux `$DATA`, ou la taille compressée pour un fichier compressé ou creux ;
   - un fichier à plusieurs liens physiques compté une seule fois ;
   - les fichiers « en ligne seulement » comptent zéro ;
   - les points d'analyse sont montrés comme tels, sans être suivis ;
   - les métadonnées NTFS (`$MFT`, `$LogFile`…) forment une entrée « Système de fichiers ».
 - [ ] Vitesse : **moins de 5 s pour un million de fichiers** sur ce PC, de la réponse à l'invite UAC jusqu'à l'arbre affiché. Mémoire : moins de 250 Mo pour deux millions de fichiers, dans chacun des deux processus.
-- [ ] Progression au moins 4 fois par seconde : la part de la MFT lue, et le nombre de fichiers vus.
-- [ ] Annulable : le processus principal ferme le tube et l'aide s'arrête d'elle-même dans la seconde.
+- [x] Progression au moins 4 fois par seconde : la part de la MFT lue, et le nombre de fichiers vus.
+- [x] Annulable : le processus principal ferme le tube et l'aide s'arrête d'elle-même dans la seconde.
 
 ### Écran et ligne de commande
 
-- [ ] « Tout le disque » propose **« Scan rapide »** avec l'icône du bouclier. Le texte dit : « Windows vous demandera l'autorisation. Clean ne fera que lire le disque. »
-- [ ] Si l'invite est refusée, rien ne se passe, en silence : le scan standard reste affiché et le bouton reste disponible. Si le volume n'est pas en NTFS (ReFS, FAT), le bouton est désactivé avec sa raison.
-- [ ] Le résultat d'un scan rapide est daté et marqué « rapide ». Il remplace l'arbre du scan standard pour la session.
-- [ ] `clean disque C: --rapide` fait la même chose depuis un terminal déjà en administrateur. Sans droits, la commande le dit et suggère le scan standard.
+- [x] « Tout le disque » propose **« Scan rapide »** avec l'icône du bouclier. Le texte dit : « Windows vous demandera l'autorisation. Clean ne fera que lire le disque. »
+- [x] Si l'invite est refusée, rien ne se passe, en silence : le scan standard reste affiché et le bouton reste disponible. Si le volume n'est pas en NTFS (ReFS, FAT), le bouton est désactivé avec sa raison.
+- [x] Le résultat d'un scan rapide est daté et marqué « rapide ». Il remplace l'arbre du scan standard pour la session.
+- [x] `clean disque C: --rapide` fait la même chose depuis un terminal déjà en administrateur. Sans droits, la commande le dit et suggère le scan standard.
 
 ## Garde-fous
 
@@ -67,4 +67,15 @@ Le parcours sans droits de la 005 bute sur le coût d'ouverture de chaque dossie
 
 ## Notes de livraison
 
-(à remplir)
+Codée le 4 décembre 2026. Décision de forme : ADR 0005 (aide élevée d'un seul scan, même exécutable, tube réservé à l'utilisateur).
+
+- **Analyseur** (`crates/clean-core/src/mft.rs`, Rust sûr) : corrections de secteur, attributs bornés un par un, plages de clusters, noms DOS ignorés, liens physiques, flux nommés, fichiers compressés ou creux (taille réellement allouée), points d'analyse. Les enregistrements d'extension (ceux d'une `$ATTRIBUTE_LIST`) sont rattachés à leur enregistrement de base par sa référence, dans n'importe quel ordre ; la `$ATTRIBUTE_LIST` de la MFT elle-même est suivie pour trouver toutes ses plages. Lecture par blocs de 8 Mo dans un fil, analyse dans un autre. L'arbre est bâti en largeur depuis la racine avec le même `Batisseur` que le parcours standard ; chaque dossier n'est déplié qu'une fois (pas de boucle possible), les métadonnées vont dans « Système de fichiers ».
+- **Aide élevée** (`crates/clean-core/src/eleve.rs`, appels Windows dans `win/eleve.rs` et `win/volume.rs`) : arguments vérifiés avant toute ouverture, volume ouvert avec `GENERIC_READ` seulement, avancée cinq fois par seconde, arbre envoyé puis arrêt ; annulation par fermeture du tube ; chien de garde de deux minutes. Le principal vérifie le PID du client et relit l'arbre en vérifiant toutes ses bornes.
+- **Application** : bouton « Scan rapide » (bouclier) à côté de « Analyser », texte « Windows vous demandera l'autorisation. Clean ne fera que lire le disque. » ; invite refusée : rien ne change, en silence ; volume non NTFS : bouton désactivé avec la raison. Résultat marqué « par le scan rapide, à HH:MM », qui remplace l'arbre de la session. Commande Tauri `scan_rapide(volume)`, volume revérifié par le cœur.
+- **Ligne de commande** : `clean disque C: --rapide` dans un terminal administrateur ; sans droits, la commande le dit et propose l'analyse standard.
+- **Tests** : analyseur sur enregistrements fabriqués (résident, non résident, compressé, creux, flux nommé, extension, lien physique, jonction, lien symbolique, en ligne seulement, supprimé, orphelin, corrompu) ; données aléatoires (`proptest`, 3 000 enregistrements au hasard et 3 000 abîmés, volumes au hasard) : jamais de panique, sommes justes ; arbre reçu abîmé octet par octet : refusé ou cohérent ; arguments de l'aide ; client du tube inattendu rejeté ; code de l'aide lu (une seule ouverture du volume, en lecture ; aucun appel d'écriture ni de corbeille) ; aide lancée pour de vrai sans invite (sans droits : refus dit par le tube) ; Playwright (scan rapide, invite refusée, volume non NTFS).
+- **Égalité des deux scans** : dans l'intégration continue (administrateur), un VHDX de 1 Go formaté en NTFS (`diskpart`) reçoit un bac à sable (2 000 fichiers, liens physiques, 200 noms pour forcer une liste d'attributs, compressé, creux, jonction, lien symbolique, Unicode) ; scan standard et MFT comparés nœud par nœud, empreinte du bac identique avant et après.
+
+Vérifié sur ce PC (sans droits) : toute la chaîne jusqu'au refus des droits par le tube. Pas vérifié sur ce PC : la lecture réelle de la MFT, sa vitesse et sa mémoire (il faut accepter l'invite UAC) ; la comparaison avec WizTree.
+
+Reste à faire avec l'utilisateur : le banc sur ce PC (temps de l'invite à l'arbre, mémoire des deux processus, total comparé à WizTree et au scan standard), l'invite refusée et acceptée, l'annulation pendant la lecture, et vérifier qu'aucun processus Clean élevé ne reste dans le Gestionnaire des tâches.

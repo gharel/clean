@@ -301,6 +301,35 @@ test.describe("Tout le disque", () => {
     await expect(page.locator("#fil-disque li")).toHaveCount(2);
   });
 
+  test("scan rapide : invite, table des fichiers, résultat daté et marqué", async ({ page }) => {
+    const erreurs = erreursConsole(page);
+    await page.goto("/#disque");
+    const rapide = page.locator('[data-action="scan-rapide"]');
+    await expect(rapide).toBeEnabled();
+    await expect(page.locator("#aide-rapide")).toContainText("Windows vous demandera l’autorisation. Clean ne fera que lire le disque.");
+    await rapide.click();
+    await expect(page.locator("#avancee-texte")).toContainText("Table des fichiers lue à");
+    await expect(page.locator("#vue-disque")).toBeVisible({ timeout: 15_000 });
+    await expect(page.locator("#note-disque")).toContainText("par le scan rapide, à ");
+    expect((await appels(page)).find((a) => a.commande === "scan_rapide")?.args).toEqual({ volume: "C:\\" });
+    expect(erreurs).toEqual([]);
+  });
+
+  test("scan rapide : invite refusée, rien ne change ; volume non NTFS, bouton désactivé", async ({ page }) => {
+    await page.goto("/?scenario=uac-refusee#disque");
+    await page.locator('[data-action="scanner"]').click();
+    await expect(page.locator("#vue-disque")).toBeVisible({ timeout: 15_000 });
+    const note = await page.locator("#note-disque").textContent();
+    await page.locator('[data-action="scan-rapide"]').click();
+    await expect(page.locator('[data-action="scan-rapide"]')).toBeFocused();
+    await expect(page.locator("#vue-disque")).toBeVisible();
+    await expect(page.locator("#statut-disque")).toBeEmpty();
+    await expect(page.locator("#note-disque")).toHaveText(note ?? "");
+    await page.locator("#choix-volume").selectOption("D:\\");
+    await expect(page.locator('[data-action="scan-rapide"]')).toBeDisabled();
+    await expect(page.locator("#aide-rapide")).toContainText("D: n’est pas en NTFS");
+  });
+
   test("arrêter l’analyse garde la carte partielle", async ({ page }) => {
     await page.goto("/?scenario=lent#disque");
     await page.locator('[data-action="scanner"]').click();

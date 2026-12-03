@@ -322,6 +322,10 @@ export const api: Api = {
     noter("scanner_disque", { volume });
     return disqueSimule.scanner(volume, surAvancee);
   },
+  async scanRapide(volume, surAvancee) {
+    noter("scan_rapide", { volume });
+    return disqueSimule.rapide(volume, surAvancee);
+  },
   async annulerDisque() {
     noter("annuler_disque");
     return disqueSimule.annuler();

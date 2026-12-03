@@ -1,7 +1,8 @@
 // Faux disque pour le mode « essai » (spec 005) : un arbre anonymisé, construit en mémoire.
 // `?scenario=charge` ajoute un dossier de 5 000 éléments (test de charge de la carte et de la
-// liste) ; `?scenario=lent` fait durer l'analyse jusqu'à ce qu'on l'arrête.
-import type { AvanceeDisque, ElementDisque, Famille, GenreDisque, NiveauDisque, ResumeDisque } from "./types";
+// liste) ; `?scenario=lent` fait durer l'analyse jusqu'à ce qu'on l'arrête ; `?scenario=uac-refusee`
+// refuse l'invite du scan rapide (spec 006).
+import type { AvanceeDisque, ElementDisque, Famille, GenreDisque, NiveauDisque, ResumeDisque, VolumeDisque } from "./types";
 
 const GO = 1024 ** 3;
 const MO = 1024 ** 2;
@@ -113,8 +114,11 @@ function couverture(n: Faux): [string, Famille] | null {
 const tries = (n: Faux) => [...n.enfants].sort((a, b) => b.taille - a.taille);
 
 export const disqueSimule = {
-  async volumes(): Promise<string[]> {
-    return ["C:\\", "D:\\"];
+  async volumes(): Promise<VolumeDisque[]> {
+    return [
+      { racine: "C:\\", ntfs: true },
+      { racine: "D:\\", ntfs: false },
+    ];
   },
   async scanner(volume: string, surAvancee: (a: AvanceeDisque) => void): Promise<ResumeDisque> {
     if (!/^[A-Za-z]:\\?$/.test(volume)) throw `Clean ne parcourt pas ce volume : « ${volume} » n’est pas un volume.`;
@@ -129,6 +133,8 @@ export const disqueSimule = {
         taille: Math.floor(Math.min(1, part) * racine.taille),
         dossiers: Math.floor(Math.min(1, part) * 560_000),
         en_cours: String.raw`C:\Users\Utilisateur\AppData\Local\Temp`,
+        lus: 0,
+        a_lire: 0,
       });
     }
     generation++;
@@ -142,6 +148,37 @@ export const disqueSimule = {
       liens: 1,
       complet: !arreter,
       duree_ms: 21_200,
+      rapide: false,
+      date: Math.floor(Date.now() / 1000),
+      rejetes: 0,
+    };
+  },
+  async rapide(volume: string, surAvancee: (a: AvanceeDisque) => void): Promise<ResumeDisque | null> {
+    if (!/^[A-Za-z]:\\?$/.test(volume)) throw `Clean ne parcourt pas ce volume : « ${volume} » n’est pas un volume.`;
+    if (volume.toUpperCase().startsWith("D")) throw "Le scan rapide n’a pas abouti : D:\\ n’est pas en NTFS.";
+    await attendre(150);
+    if (scenario === "uac-refusee") return null;
+    arreter = false;
+    const total = 3_800 * MO;
+    for (let i = 1; i <= 5 && !arreter; i++) {
+      await attendre(80);
+      surAvancee({ fichiers: i * 630_000, taille: 0, dossiers: 0, en_cours: "C:\\ (table des fichiers)", lus: (total * i) / 5, a_lire: total });
+    }
+    if (arreter) return null;
+    generation++;
+    return {
+      generation,
+      racine: "C:\\",
+      taille: racine.taille,
+      fichiers,
+      dossiers,
+      illisibles: 0,
+      liens: 1,
+      complet: true,
+      duree_ms: 3_100,
+      rapide: true,
+      date: Math.floor(Date.now() / 1000),
+      rejetes: 0,
     };
   },
   async annuler(): Promise<void> {

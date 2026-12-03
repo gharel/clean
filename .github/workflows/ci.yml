@@ -39,6 +39,23 @@ jobs:
         run: cargo fmt --all --check
       - name: Lint
         run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Disque virtuel NTFS pour le scan rapide (spec 006)
+        # Un VHDX vierge de 1 Go, formaté en NTFS et monté en V: : le test compare le scan standard
+        # et la lecture de la MFT nœud par nœud, sans aucune donnée personnelle.
+        shell: pwsh
+        run: |
+          $vhd = Join-Path $env:RUNNER_TEMP "clean-essai.vhdx"
+          $script = Join-Path $env:RUNNER_TEMP "clean-vhd.txt"
+          @(
+            "create vdisk file=`"$vhd`" maximum=1024 type=expandable",
+            "attach vdisk",
+            "create partition primary",
+            "format fs=ntfs quick label=CleanEssai",
+            "assign letter=V"
+          ) | Set-Content -Encoding ascii $script
+          diskpart /s $script
+          if (-not (Test-Path "V:\")) { throw "V: absent" }
+          "CLEAN_ESSAI_MFT_VOLUME=V:" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
       - name: Tests, vraie corbeille comprise
         # En administrateur sur le runner : les liens symboliques sont testés aussi.
         timeout-minutes: 15

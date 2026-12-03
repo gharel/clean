@@ -128,6 +128,15 @@ export interface AvanceeDisque {
   taille: number;
   dossiers: number;
   en_cours: string;
+  /** Scan rapide : octets de la table des fichiers lus, sur combien (zéro sinon). */
+  lus: number;
+  a_lire: number;
+}
+
+/** Un volume qu’on peut parcourir ; le scan rapide n’est possible qu’en NTFS. */
+export interface VolumeDisque {
+  racine: string;
+  ntfs: boolean;
 }
 
 export interface ResumeDisque {
@@ -140,6 +149,10 @@ export interface ResumeDisque {
   liens: number;
   complet: boolean;
   duree_ms: number;
+  /** Scan rapide (table des fichiers), daté (secondes depuis 1970). */
+  rapide: boolean;
+  date: number;
+  rejetes: number;
 }
 
 export interface SousElement {
@@ -189,8 +202,10 @@ export interface Api {
   /** Ouvre l’outil d’une règle ou d’un emplacement (lanceur de jeux) : le lien vient du catalogue. */
   ouvrirLien(regle: string, cle: string | null): Promise<void>;
   /** Volumes qu’on peut parcourir (disques fixes NTFS ou ReFS). */
-  volumes(): Promise<string[]>;
+  volumes(): Promise<VolumeDisque[]>;
   scannerDisque(volume: string, surAvancee: (a: AvanceeDisque) => void): Promise<ResumeDisque>;
+  /** Scan rapide par l’invite UAC ; `null` si l’invite est refusée (rien ne change). */
+  scanRapide(volume: string, surAvancee: (a: AvanceeDisque) => void): Promise<ResumeDisque | null>;
   annulerDisque(): Promise<void>;
   niveauDisque(generation: number, noeud: number): Promise<NiveauDisque>;
   ouvrirExplorateur(generation: number, noeud: number): Promise<void>;

@@ -311,4 +311,12 @@ fn disque_dossier_et_json() {
     assert_eq!(code, USAGE);
     let (code, texte) = executer(&monde, &["disque", r"Q:\pas-un-volume\x"]);
     assert_eq!(code, REFUS, "{texte}");
+    // Le scan rapide : un volume, et un terminal administrateur.
+    let (code, texte) = executer(&monde, &["disque", &cible, "--rapide"]);
+    assert_eq!(code, REFUS, "{texte}");
+    if !clean_core::eleve::est_administrateur() {
+        let (code, texte) = executer(&monde, &["disque", "C:", "--rapide"]);
+        assert_eq!(code, REFUS, "{texte}");
+        assert!(texte.contains("administrateur"), "{texte}");
+    }
 }

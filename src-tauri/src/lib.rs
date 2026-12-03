@@ -18,7 +18,7 @@ use clean_core::journal::Journal;
 use service::{
     ApercuVue, DemandeVidage, EntreeJournal, Espace, MesureSauvee, RapportVue, RegleVue, Service, dossier_donnees,
 };
-use vue_disque::{Cible, NiveauDisque, ResumeDisque};
+use vue_disque::{Cible, NiveauDisque, ResumeDisque, VolumeDisque};
 
 struct Etat(Arc<Service>);
 
@@ -112,8 +112,22 @@ async fn ouvrir_lien(regle: String, cle: Option<String>, etat: State<'_, Etat>) 
 }
 
 #[tauri::command]
-async fn volumes(etat: State<'_, Etat>) -> Result<Vec<String>, String> {
+async fn volumes(etat: State<'_, Etat>) -> Result<Vec<VolumeDisque>, String> {
     a_part(&etat, |s| Ok(s.volumes_disque())).await
+}
+
+/// Scan rapide d'un volume (« C: ») par la MFT : l'invite UAC de Windows s'ouvre, l'aide élevée
+/// ne fait que lire. `null` si l'invite est refusée. Le volume est revérifié par le cœur (liste
+/// des volumes, NTFS) : la fenêtre ne donne jamais de chemin.
+#[tauri::command]
+async fn scan_rapide(volume: String, app: AppHandle, etat: State<'_, Etat>) -> Result<Option<ResumeDisque>, String> {
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    a_part(&etat, move |s| {
+        s.scan_rapide(&volume, &exe, true, &|a| {
+            let _ = app.emit("disque-avancee", a);
+        })
+    })
+    .await
 }
 
 /// Parcourt tout un volume (« C: ») ; l'avancement arrive par l'événement `disque-avancee`.
@@ -194,6 +208,7 @@ pub fn lancer() {
             ouvrir_lien,
             volumes,
             scanner_disque,
+            scan_rapide,
             annuler_disque,
             niveau_disque,
             ouvrir_explorateur
