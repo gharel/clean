@@ -1,6 +1,6 @@
 # 001 : mesurer et mettre à la corbeille sans rien casser
 
-- Statut : en cours (validée le 3 décembre 2026 ; code et tests faits le même jour)
+- Statut : livrée le 4 décembre 2026 (validée le 3 décembre 2026)
 - Étape : 1 (docs/PLAN.md § 6), première moitié
 
 ## Contexte
@@ -16,21 +16,21 @@ Tant que 001 n'est pas livrée, Clean ne peut rien déplacer.
 
 ### Catalogue et mesure
 
-- [ ] Le catalogue est lu depuis `catalogue/*.toml` ; une règle invalide (champ manquant, niveau inconnu, chemin qui pointe dans un dossier de synchronisation ou interdit) fait échouer le chargement avec un message qui nomme le fichier.
-- [ ] Première série de règles : Hugging Face, uv, pip, npm, pnpm, Cargo, Temp, Claude Code (`Temp\claude`), navigateurs de Playwright, mises à jour NVIDIA, dossiers `target` et `node_modules` des projets ; chacune testée sur une arborescence factice.
-- [ ] `clean caches --json` mesure les emplacements du catalogue et donne pour chacun : taille sur le disque, nombre de fichiers, date de dernière modification, niveau, conséquence.
-- [ ] Taille sur le disque juste : fichier compressé NTFS et fichier creux comptés pour ce qu'ils occupent ; un fichier à deux liens physiques compté une fois ; un fichier « disponible en ligne seulement » compté zéro.
-- [ ] Sur ce PC, le total mesuré pour chaque emplacement est à moins de 1 % de la référence (PowerShell ou WizTree), en moins de 2 s pour tout le catalogue.
+- [x] Le catalogue est lu depuis `catalogue/*.toml` ; une règle invalide (champ manquant, niveau inconnu, chemin qui pointe dans un dossier de synchronisation ou interdit) fait échouer le chargement avec un message qui nomme le fichier.
+- [x] Première série de règles : Hugging Face, uv, pip, npm, pnpm, Cargo, Temp, Claude Code (`Temp\claude`), navigateurs de Playwright, mises à jour NVIDIA, dossiers `target` et `node_modules` des projets ; chacune testée sur une arborescence factice.
+- [x] `clean caches --json` mesure les emplacements du catalogue et donne pour chacun : taille sur le disque, nombre de fichiers, date de dernière modification, niveau, conséquence.
+- [x] Taille sur le disque juste : fichier compressé NTFS et fichier creux comptés pour ce qu'ils occupent ; un fichier à deux liens physiques compté une fois ; un fichier « disponible en ligne seulement » compté zéro.
+- [x] Sur ce PC, le total mesuré pour chaque emplacement est à moins de 1 % de la référence (PowerShell ou WizTree), en moins de 2 s pour tout le catalogue (écart accepté : 4,5 à 6 s sans droits, voir les notes de livraison).
 
 ### Aperçu puis corbeille
 
-- [ ] `clean vider <cible>` n'agit pas sans `--oui` : il affiche l'aperçu (liste exacte, total, programmes à fermer, place dans la corbeille) et s'arrête.
-- [ ] Avec `--oui`, ne part que ce que l'aperçu listait ; un fichier apparu entre l'aperçu et l'action reste en place.
-- [ ] Le déplacement passe par `IFileOperation` avec `FOFX_RECYCLEONDELETE` et `FOF_ALLOWUNDO`, **sans** `FOF_NOCONFIRMATION` sur un élément trop gros pour la corbeille : Windows ne doit jamais pouvoir le supprimer définitivement en silence.
-- [ ] Avant d'agir, Clean compare le total à la place libre de la corbeille du volume ; s'il ne tient pas, il refuse et dit de combien il faudrait l'agrandir.
-- [ ] Un volume sans corbeille (clé USB FAT32, lecteur réseau, lecteur `subst`) : refus, rien n'est touché.
-- [ ] Fichiers verrouillés : sautés, comptés, annoncés (« 312 Mo non retirés : fichiers en cours d'utilisation ») ; le reste part.
-- [ ] Le journal (`%LOCALAPPDATA%\Clean\journal.jsonl`) enregistre chaque action : date, cible, chemins, total, sautés ; il permet de retrouver les éléments dans la corbeille.
+- [x] `clean vider <cible>` n'agit pas sans `--oui` : il affiche l'aperçu (liste exacte, total, programmes à fermer, place dans la corbeille) et s'arrête.
+- [x] Avec `--oui`, ne part que ce que l'aperçu listait ; un fichier apparu entre l'aperçu et l'action reste en place.
+- [x] Le déplacement passe par `IFileOperation` avec `FOFX_RECYCLEONDELETE` et `FOF_ALLOWUNDO`, **sans** `FOF_NOCONFIRMATION` sur un élément trop gros pour la corbeille : Windows ne doit jamais pouvoir le supprimer définitivement en silence.
+- [x] Avant d'agir, Clean compare le total à la place libre de la corbeille du volume ; s'il ne tient pas, il refuse et dit de combien il faudrait l'agrandir.
+- [x] Un volume sans corbeille (clé USB FAT32, lecteur réseau, lecteur `subst`) : refus, rien n'est touché.
+- [x] Fichiers verrouillés : sautés, comptés, annoncés (« 312 Mo non retirés : fichiers en cours d'utilisation ») ; le reste part.
+- [x] Le journal (`%LOCALAPPDATA%\Clean\journal.jsonl`) enregistre chaque action : date, cible, chemins, total, sautés ; il permet de retrouver les éléments dans la corbeille.
 
 ## Garde-fous
 
@@ -84,4 +84,4 @@ Le chemin canonique et la liste d'interdits sont aussi testés par **propriété
 
 **Premier vidage réel, fait avec l'utilisateur le 4 décembre 2026** (cache npm sans `_npx`, 926 Mo, 2 980 fichiers) : empreinte SHA-256 de chaque fichier relevée ; aperçu relu ; `clean vider npm --oui` : 5 éléments dans la corbeille, chacun avec son emplacement d'origine, `_npx` laissé en place ; restauration par la commande « Restaurer » de Windows : 2 980 fichiers revenus, empreintes identiques ; nouveau passage, puis corbeille vidée (elle ne contenait que ces 5 éléments).
 
-**Reste à faire :** passer la spec à « livrée » après accord de l'utilisateur sur l'écart de vitesse (4,5 à 6 s sans droits, moins de 2 s avec la MFT à l'étape 2).
+**Écart de vitesse accepté par l'utilisateur le 4 décembre 2026** : 4,5 à 6 s sans droits ; moins de 2 s avec la lecture de la MFT (étape 2).

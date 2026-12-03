@@ -6,7 +6,7 @@ Les demandes explicites de l'utilisateur priment sur ce document.
 
 ## État du projet
 
-**Cadrage validé le 3 décembre 2026** : nom Clean, dépôt public `gharel/clean` (licence MIT), Tauri 2 et Rust (ADR 0001), Windows 11 x64 seulement, tout passe par la corbeille (ADR 0002), scan rapide en administrateur demandé au clic (ADR 0003), catalogue écrit en données (ADR 0004), couleur de marque **olive**. La maquette de référence est `maquette/index.html`. **Spec 001 en cours** (`docs/specs/001-coeur-et-corbeille.md`) : le cœur et la ligne de commande existent et sont testés ; premier vidage réel fait avec l’utilisateur (cache npm) ; reste l’accord sur l’écart de vitesse (notes de livraison de la spec). L'interface (spec 002) n'est pas commencée.
+**Cadrage validé le 3 décembre 2026** : nom Clean, dépôt public `gharel/clean` (licence MIT), Tauri 2 et Rust (ADR 0001), Windows 11 x64 seulement, tout passe par la corbeille (ADR 0002), scan rapide en administrateur demandé au clic (ADR 0003), catalogue écrit en données (ADR 0004), couleur de marque **olive**. La maquette de référence est `maquette/index.html`. **Spec 001 livrée le 4 décembre 2026** (`docs/specs/001-coeur-et-corbeille.md`) : le cœur et la ligne de commande mesurent, prévisualisent et mettent à la corbeille, testés et éprouvés sur un vrai vidage. Prochaine étape : l'écran « Ce qui se vide » (spec 002, pas encore écrite).
 
 ## Le produit
 
