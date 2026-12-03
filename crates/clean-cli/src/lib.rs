@@ -441,7 +441,7 @@ fn disque_cmd(args: &[&str], sortie: &mut dyn Write) -> std::io::Result<i32> {
     let progression = Progression::default();
     // « C: » : un volume entier, vérifié ; sinon un dossier existant.
     let resultat = if rapide {
-        if !clean_core::eleve::est_administrateur() {
+        if !clean_core::eleve::peut_lire_la_mft(cible) {
             writeln!(
                 sortie,
                 "Le scan rapide lit la table des fichiers de NTFS : il demande un terminal administrateur.\nSans droits : clean disque {cible}"

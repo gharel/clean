@@ -1,5 +1,5 @@
 //! Aide élevée du scan rapide (spec 006, ADR 0005) côté Windows : le tube nommé réservé à
-//! l'utilisateur courant, le lancement par l'invite UAC, l'état d'élévation, le hasard.
+//! l'utilisateur courant, le lancement par l'invite UAC, le hasard.
 
 use std::ffi::{OsStr, c_void};
 use std::io;
@@ -13,8 +13,7 @@ use windows::Win32::Security::Authorization::{
 };
 use windows::Win32::Security::Cryptography::{BCRYPT_USE_SYSTEM_PREFERRED_RNG, BCryptGenRandom};
 use windows::Win32::Security::{
-    GetTokenInformation, PSECURITY_DESCRIPTOR, SECURITY_ATTRIBUTES, TOKEN_ELEVATION, TOKEN_QUERY, TOKEN_USER,
-    TokenElevation, TokenUser,
+    GetTokenInformation, PSECURITY_DESCRIPTOR, SECURITY_ATTRIBUTES, TOKEN_QUERY, TOKEN_USER, TokenUser,
 };
 use windows::Win32::Storage::FileSystem::{
     FILE_FLAG_FIRST_PIPE_INSTANCE, FILE_FLAG_OVERLAPPED, PIPE_ACCESS_INBOUND, ReadFile,
@@ -28,7 +27,7 @@ use windows::Win32::System::Threading::{
     CreateEventW, GetCurrentProcess, GetProcessId, OpenProcessToken, WaitForMultipleObjects, WaitForSingleObject,
 };
 use windows::Win32::UI::Shell::{
-    IsUserAnAdmin, SEE_MASK_FLAG_NO_UI, SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW, ShellExecuteExW,
+    SEE_MASK_FLAG_NO_UI, SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW, ShellExecuteExW,
 };
 use windows::Win32::UI::WindowsAndMessaging::SW_HIDE;
 use windows::core::{PCWSTR, PWSTR};
@@ -102,17 +101,6 @@ fn info_jeton(classe: windows::Win32::Security::TOKEN_INFORMATION_CLASS) -> io::
     }
     .map_err(erreur_io)?;
     Ok(tampon)
-}
-
-/// Vrai si ce processus tourne avec les droits administrateur (jeton élevé).
-pub(crate) fn est_eleve() -> bool {
-    let Ok(tampon) = info_jeton(TokenElevation) else { return false };
-    // SÛRETÉ : le tampon, aligné et assez grand, contient un TOKEN_ELEVATION rempli par Windows.
-    let elevation = unsafe { &*tampon.as_ptr().cast::<TOKEN_ELEVATION>() };
-    // Contrôle UAC désactivé (machines d'intégration continue) : le jeton n'est pas « élevé »
-    // mais porte le groupe Administrateurs actif, ce qui suffit pour ouvrir un volume.
-    // SÛRETÉ : fonction sans paramètre, qui interroge le jeton du processus courant.
-    elevation.TokenIsElevated != 0 || unsafe { IsUserAnAdmin() }.as_bool()
 }
 
 /// Identifiant de sécurité (SID) de l'utilisateur courant, en texte (« S-1-5-21-… »).

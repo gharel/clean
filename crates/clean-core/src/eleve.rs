@@ -87,9 +87,11 @@ pub fn nom_de_canal() -> io::Result<String> {
     Ok(format!("{PREFIXE_CANAL}{}", octets.iter().map(|o| format!("{o:02x}")).collect::<String>()))
 }
 
-/// Vrai si ce processus a les droits administrateur.
-pub fn est_administrateur() -> bool {
-    win::eleve::est_eleve()
+/// Vrai si ce processus peut ouvrir le volume (« C: ») pour lire sa table des fichiers : il a
+/// les droits administrateur, ou leur équivalent (machines d'intégration continue sans contrôle
+/// UAC, où le jeton ne se dit pas « élevé »). Ouvre le volume en lecture et le referme aussitôt.
+pub fn peut_lire_la_mft(volume: &str) -> bool {
+    volume.chars().next().is_some_and(|lettre| win::volume::ouvrir(lettre).is_ok())
 }
 
 /// Un message de l'aide.

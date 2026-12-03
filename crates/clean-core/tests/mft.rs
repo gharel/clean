@@ -63,11 +63,18 @@ fn un_client_inattendu_est_rejete() {
 
 #[test]
 fn sans_droits_le_scan_rapide_le_dit() {
-    if eleve::est_administrateur() {
-        return;
+    match mft::scanner_volume("C:", &Progression::default()) {
+        Err(erreur) => {
+            assert!(!eleve::peut_lire_la_mft("C:"));
+            assert!(eleve::droits_manquants(&erreur), "{erreur}");
+        }
+        // Intégration continue : la table des fichiers d'un vrai volume système est lue.
+        Ok(arbre) => {
+            assert!(eleve::peut_lire_la_mft("C:"));
+            assert!(arbre.rapide && arbre.complet && arbre.fichiers > 10_000, "{} fichiers", arbre.fichiers);
+            eprintln!("C: lu par la MFT : {} fichiers en {} ms", arbre.fichiers, arbre.duree_ms);
+        }
     }
-    let erreur = mft::scanner_volume("C:", &Progression::default()).err().expect("refusé sans droits");
-    assert!(eleve::droits_manquants(&erreur), "{erreur}");
 }
 
 /// Lit un fichier source du cœur sans ses commentaires.
@@ -224,7 +231,7 @@ fn scan_rapide_egal_au_scan_standard() {
         eprintln!("CLEAN_ESSAI_MFT_VOLUME absent : test sauté");
         return;
     };
-    assert!(eleve::est_administrateur(), "l'intégration continue tourne en administrateur");
+    assert!(eleve::peut_lire_la_mft(&volume), "l'intégration continue peut ouvrir le volume");
     let racine = PathBuf::from(format!("{volume}\\"));
     let essai = racine.join("essai");
     let flux = racine.join("flux");

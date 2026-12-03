@@ -447,7 +447,7 @@ fn scan_rapide_par_l_aide() {
     let volume = std::env::var("CLEAN_ESSAI_MFT_VOLUME").unwrap_or_else(|_| "C:".into());
     let vus = Mutex::new(0u32);
     let resultat = m.service.scan_rapide(&volume, &exe, false, &|_| *vus.lock().unwrap() += 1);
-    if clean_core::eleve::est_administrateur() {
+    if clean_core::eleve::peut_lire_la_mft(&volume) {
         let resume = resultat.unwrap().expect("un arbre");
         assert!(resume.rapide && resume.complet && resume.fichiers > 0 && resume.date > 0);
         let n0 = m.service.niveau_disque(resume.generation, 0).unwrap();
