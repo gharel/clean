@@ -25,7 +25,8 @@ fn tache_planifiee_creee_puis_retiree() {
     let requete = Command::new("schtasks").args(["/Query", "/TN", rappel::TACHE, "/XML"]).output().unwrap();
     let xml = String::from_utf8_lossy(&requete.stdout).to_string();
     eprintln!("{xml}");
-    assert!(xml.contains("LeastPrivilege"), "jamais élevée : {xml}");
+    // Le Planificateur n'écrit pas le niveau par défaut (LeastPrivilege) : seul compte qu'il ne soit pas élevé.
+    assert!(!xml.contains("HighestAvailable"), "jamais élevée : {xml}");
     assert!(xml.contains("InteractiveToken"), "{xml}");
     assert!(xml.contains("--verifier"), "{xml}");
     assert!(xml.contains("clean-app"), "{xml}");
