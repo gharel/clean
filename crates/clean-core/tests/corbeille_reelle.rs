@@ -11,7 +11,6 @@ mod commun;
 
 use std::fs::{self, OpenOptions};
 use std::os::windows::fs::OpenOptionsExt;
-use std::path::PathBuf;
 use std::process::Command;
 use std::sync::Arc;
 
@@ -143,10 +142,14 @@ impl Drop for ReglageCorbeille {
 }
 
 /// Un élément plus gros que la corbeille : Windows voudrait le supprimer définitivement.
-/// Clean doit l'en empêcher (le fichier reste, ou part à la corbeille, jamais détruit).
+/// Clean lit la vraie taille de la corbeille et refuse **avant** d'appeler Windows.
+///
+/// (Confié directement à Windows, cet élément déclenche la fenêtre « Supprimer définitivement ? »
+/// demandée par `FOF_WANTNUKEWARNING` : Windows demande au lieu de détruire, mais sur une machine
+/// sans écran le test attendrait un clic pour toujours. Constaté le 3 décembre 2026.)
 #[test]
 #[ignore = "modifie la taille de la corbeille : CLEAN_ESSAI_REGLER_CORBEILLE=1 et --include-ignored"]
-fn trop_gros_pour_la_corbeille_jamais_detruit() {
+fn trop_gros_pour_la_corbeille_refuse_avant_windows() {
     if std::env::var("CLEAN_ESSAI_REGLER_CORBEILLE").as_deref() != Ok("1") {
         eprintln!("CLEAN_ESSAI_REGLER_CORBEILLE absent : test sauté");
         return;
@@ -172,13 +175,12 @@ fn trop_gros_pour_la_corbeille_jamais_detruit() {
     );
 
     let vraie = CorbeilleSurveillee { bac: bac.racine.clone() };
-    let chemin: PathBuf = fs::canonicalize(&fichier).unwrap();
-    let resultats = vraie.recycler(std::slice::from_ref(&chemin), Arc::new(|_| true)).unwrap();
-    eprintln!("issue avec une corbeille de 1 Mo : {:?}", resultats[0].issue);
-    assert_ne!(resultats[0].issue, Issue::Definitif, "Windows a supprimé définitivement");
-    match &resultats[0].issue {
-        Issue::Corbeille(dans) => restaurer(dans, &chemin),
-        _ => assert!(chemin.exists(), "le fichier a disparu sans passer par la corbeille"),
-    }
-    assert_eq!(fs::read(&chemin).unwrap().len(), 8 * 1024 * 1024);
+    let etat = vraie.etat(&volume).unwrap();
+    assert_eq!(etat.max, 1024 * 1024, "la taille réglée de la corbeille doit être lue : {etat:?}");
+
+    let interdits = interdits();
+    let apercu = apercu::preparer(&contenu(&bac.chemin("cache")), &[], &interdits).unwrap();
+    let erreur = corbeille::executer(&apercu, &interdits, &vraie).unwrap_err();
+    assert!(matches!(erreur, corbeille::ErreurNettoyage::CorbeilleTropPetite { .. }), "{erreur}");
+    assert_eq!(fs::read(&fichier).unwrap().len(), 8 * 1024 * 1024, "le fichier doit être intact");
 }
