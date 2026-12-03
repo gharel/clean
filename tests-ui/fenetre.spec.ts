@@ -19,6 +19,19 @@ async function finDeMesure(page: Page) {
   await expect(page.locator("#note-vider")).toContainText("mesuré à l’instant", { timeout: 10_000 });
 }
 
+/** Attend la fin des transitions CSS en cours (pas des animations sans fin) : axe lirait sinon une couleur
+ * intermédiaire, par exemple un bouton qui passe de « principal » à « destructif ». */
+async function finDesTransitions(page: Page) {
+  await page.evaluate(() =>
+    Promise.all(
+      document
+        .getAnimations()
+        .filter((a) => a instanceof CSSTransition)
+        .map((a) => a.finished.catch(() => undefined)),
+    ),
+  );
+}
+
 /** Les projets dormants sont cochés d'office : on part d'une sélection vide. */
 async function toutDecocher(page: Page) {
   await page.getByRole("button", { name: "Tout décocher" }).click();
@@ -617,11 +630,13 @@ test.describe("Disques virtuels (WSL, Docker)", () => {
         expect(deborde).toBe(false);
         await page.getByRole("button", { name: "Compacter Ubuntu" }).click();
         await expect(page.locator("#dlg-virtuel")).toContainText("Quit Docker Desktop");
+        await finDesTransitions(page);
         const axe = await new AxeBuilder({ page }).analyze();
         expect(axe.violations.map((v) => `${v.id} : ${v.nodes.map((n) => n.target).join(" | ")}`)).toEqual([]);
         await page.locator("#dlg-virtuel [data-fermer]").click();
         await page.getByRole("button", { name: "Retirer ce que Docker n’utilise plus" }).click();
         await expect(page.locator("#dlg-virtuel")).toContainText("Définitif");
+        await finDesTransitions(page);
         const axe2 = await new AxeBuilder({ page }).analyze();
         expect(axe2.violations.map((v) => `${v.id} : ${v.nodes.map((n) => n.target).join(" | ")}`)).toEqual([]);
       });
