@@ -79,4 +79,6 @@ Le chemin canonique et la liste d'interdits sont aussi testés par **propriété
 - **« Un fichier apparu entre l'aperçu et l'action reste en place »** vaut pour les entrées de premier niveau : un fichier créé *dans* un dossier listé part avec lui.
 - Les liens symboliques ne peuvent pas être créés sur ce PC (ni mode développeur ni administrateur) : leurs tests tournent dans l'intégration continue. Le test « élément plus gros que la corbeille » modifie un réglage de la corbeille : il ne tourne que là aussi.
 
-**Reste à faire :** le premier vidage réel avec l'utilisateur (cache npm, 3,6 Go : aperçu relu, corbeille, restauration, nouveau passage, vidage), et le premier passage de l'intégration continue.
+**Intégration continue (windows-latest, administrateur)** : tout passe, liens symboliques et corbeille réglée à 1 Mo compris. Constat en route : un élément confié directement à Windows alors qu'il dépasse la corbeille ouvre la fenêtre « Supprimer définitivement ? » (Windows demande, il ne détruit pas en silence) ; Clean refuse avant d'en arriver là, et le test vérifie ce refus.
+
+**Reste à faire :** le premier vidage réel avec l'utilisateur (cache npm, 3,6 Go : aperçu relu, corbeille, restauration, nouveau passage, vidage), et la décision sur la vitesse.
