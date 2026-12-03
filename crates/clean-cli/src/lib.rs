@@ -6,13 +6,15 @@ use std::io::Write;
 use std::sync::Arc;
 use std::time::Instant;
 
+use rayon::prelude::*;
+
 use clean_core::apercu::{self, Apercu};
 use clean_core::catalogue::{self, Catalogue, Environnement, Methode, Niveau, Regle};
 use clean_core::chemins::Interdits;
 use clean_core::corbeille::{self, Corbeille, Rapport};
 use clean_core::format::{self, nombre, taille};
 use clean_core::journal::Journal;
-use clean_core::mesure::{Mesure, mesurer_sauf};
+use clean_core::mesure::{Mesure, mesurer_rapide_sauf};
 
 /// Tout ce dont la commande a besoin, injectable pour les tests.
 pub struct Contexte<'a> {
@@ -72,51 +74,67 @@ struct LigneCaches<'a> {
     taille: u64,
 }
 
+fn mesurer_regle<'a>(regle: &'a Regle, env: Environnement<'_>) -> LigneCaches<'a> {
+    let emplacements: Vec<(String, Mesure)> = catalogue::resoudre(regle, env)
+        .into_iter()
+        .map(|e| (e.chemin.display().to_string(), mesurer_rapide_sauf(&e.chemin, &regle.exclure)))
+        .collect();
+    let taille = emplacements.iter().map(|(_, m)| m.taille).sum();
+    LigneCaches {
+        id: &regle.id,
+        nom: &regle.nom,
+        famille: regle.famille,
+        niveau: regle.niveau,
+        consequence: &regle.consequence,
+        emplacements,
+        taille,
+    }
+}
+
+fn ecrire_ligne(ligne: &LigneCaches<'_>, sortie: &mut dyn Write) -> std::io::Result<()> {
+    let fichiers: u64 = ligne.emplacements.iter().map(|(_, m)| m.fichiers).sum();
+    writeln!(
+        sortie,
+        "{:>10}  {:<16} {:<20} {} ({} fichiers, {} emplacement{})",
+        taille(ligne.taille),
+        libelle(ligne.niveau),
+        ligne.id,
+        ligne.nom,
+        nombre(fichiers),
+        ligne.emplacements.len(),
+        if ligne.emplacements.len() > 1 { "s" } else { "" }
+    )?;
+    sortie.flush()
+}
+
 fn caches(ctx: &Contexte<'_>, json: bool, sortie: &mut dyn Write) -> std::io::Result<i32> {
     let debut = Instant::now();
-    let mut lignes: Vec<LigneCaches<'_>> = ctx
-        .catalogue
-        .regles
-        .iter()
-        .map(|regle| {
-            let emplacements: Vec<(String, Mesure)> = catalogue::resoudre(regle, ctx.env)
-                .into_iter()
-                .map(|e| (e.chemin.display().to_string(), mesurer_sauf(&e.chemin, &regle.exclure)))
-                .collect();
-            let taille = emplacements.iter().map(|(_, m)| m.taille).sum();
-            LigneCaches {
-                id: &regle.id,
-                nom: &regle.nom,
-                famille: regle.famille,
-                niveau: regle.niveau,
-                consequence: &regle.consequence,
-                emplacements,
-                taille,
-            }
-        })
-        .collect();
-    lignes.sort_by_key(|l| std::cmp::Reverse(l.taille));
-    let duree = debut.elapsed();
     if json {
+        let mut lignes: Vec<LigneCaches<'_>> =
+            ctx.catalogue.regles.par_iter().map(|regle| mesurer_regle(regle, ctx.env)).collect();
+        lignes.sort_by_key(|l| std::cmp::Reverse(l.taille));
         let texte = serde_json::to_string_pretty(&lignes).map_err(std::io::Error::other)?;
         writeln!(sortie, "{texte}")?;
         return Ok(OK);
     }
-    for ligne in &lignes {
-        let fichiers: u64 = ligne.emplacements.iter().map(|(_, m)| m.fichiers).sum();
-        writeln!(
-            sortie,
-            "{:>10}  {:<16} {:<20} {} ({} fichiers, {} emplacement{})",
-            taille(ligne.taille),
-            libelle(ligne.niveau),
-            ligne.id,
-            ligne.nom,
-            nombre(fichiers),
-            ligne.emplacements.len(),
-            if ligne.emplacements.len() > 1 { "s" } else { "" }
-        )?;
-    }
-    let total: u64 = lignes.iter().map(|l| l.taille).sum();
+    // Au fil de l'eau : chaque règle s'affiche dès qu'elle est mesurée, les plus rapides d'abord.
+    let (envoi, reception) = std::sync::mpsc::channel();
+    let mut total: u64 = 0;
+    let (regles, env) = (&ctx.catalogue.regles, ctx.env);
+    let resultat = std::thread::scope(|portee| {
+        portee.spawn(move || {
+            regles.par_iter().for_each_with(envoi, |envoi, regle| {
+                let _ = envoi.send(mesurer_regle(regle, env));
+            });
+        });
+        for ligne in reception {
+            total += ligne.taille;
+            ecrire_ligne(&ligne, sortie)?;
+        }
+        Ok::<(), std::io::Error>(())
+    });
+    resultat?;
+    let duree = debut.elapsed();
     writeln!(sortie, "\nTotal : {}, mesuré en {}.", taille(total), format::duree(duree.as_secs_f64()))?;
     Ok(OK)
 }

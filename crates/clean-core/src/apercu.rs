@@ -73,7 +73,7 @@ pub fn preparer(emplacement: &Emplacement, exclure: &[String], interdits: &Inter
     };
     elements.sort_by_key(|e| std::cmp::Reverse(e.mesure.taille));
     let taille = elements.iter().map(|e| e.mesure.taille).sum();
-    let liberable = elements.iter().map(|e| e.mesure.liberable).sum();
+    let liberable = elements.iter().map(|e| e.mesure.liberable.unwrap_or(0)).sum();
     let fichiers = elements.iter().map(|e| e.mesure.fichiers).sum();
     Ok(Apercu { emplacement: racine, methode: emplacement.methode, elements, laisses, taille, liberable, fichiers })
 }

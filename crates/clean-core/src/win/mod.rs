@@ -182,6 +182,103 @@ fn taille_compressee(chemin: &Path) -> io::Result<u64> {
     Ok((u64::from(haut) << 32) | u64::from(bas))
 }
 
+/// Une entrée lue dans la liste d'un dossier, sans ouvrir le fichier.
+pub(crate) struct EntreeDossier {
+    pub nom: OsString,
+    pub attributs: u32,
+    /// Taille allouée sur le disque, telle que la liste du dossier la donne.
+    pub taille_disque: u64,
+    /// Dernière écriture, en secondes depuis 1970.
+    pub modifie: Option<u64>,
+    pub id: [u8; 16],
+}
+
+const FILETIME_1970: i64 = 116_444_736_000_000_000;
+
+/// Lit la liste d'un dossier par blocs de 64 Ko (FileIdExtdDirectoryInfo) : tailles,
+/// attributs et identifiants de tous les fichiers, sans en ouvrir aucun.
+pub(crate) fn lire_dossier(dossier: &Path, rappel: &mut dyn FnMut(EntreeDossier)) -> io::Result<()> {
+    use windows::Win32::Storage::FileSystem::{FILE_ID_EXTD_DIR_INFO, FILE_LIST_DIRECTORY, FileIdExtdDirectoryInfo};
+    const DECALAGE_NOM: usize = std::mem::offset_of!(FILE_ID_EXTD_DIR_INFO, FileName);
+    let nom = large(dossier.as_os_str());
+    // SÛRETÉ : `nom` terminé par zéro, vivant pendant l'appel ; la poignée est fermée par `Poignee`.
+    let poignee = Poignee(
+        unsafe {
+            CreateFileW(
+                PCWSTR(nom.as_ptr()),
+                FILE_LIST_DIRECTORY.0,
+                FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                None,
+                OPEN_EXISTING,
+                FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT,
+                None,
+            )
+        }
+        .map_err(erreur_io)?,
+    );
+    // Tampon aligné sur 8 octets, comme l'exigent les structures rendues.
+    let mut tampon = vec![0u64; 64 * 1024 / 8];
+    let octets = tampon.len() * 8;
+    loop {
+        // SÛRETÉ : le tampon possédé ici fait `octets` octets, la taille passée ; la poignée est ouverte.
+        let lu = unsafe {
+            GetFileInformationByHandleEx(
+                poignee.0,
+                FileIdExtdDirectoryInfo,
+                tampon.as_mut_ptr().cast::<c_void>(),
+                octets as u32,
+            )
+        };
+        if let Err(e) = lu {
+            let e = erreur_io(e);
+            return if e.raw_os_error() == Some(18) { Ok(()) } else { Err(e) }; // 18 : plus de fichiers
+        }
+        let base = tampon.as_ptr().cast::<u8>();
+        let mut decalage = 0usize;
+        loop {
+            if decalage + DECALAGE_NOM > octets {
+                break;
+            }
+            // SÛRETÉ : Windows a écrit une suite d'entrées FILE_ID_EXTD_DIR_INFO dans le tampon ;
+            // `decalage` reste dans le tampon (vérifié ci-dessus) et la lecture est non alignée.
+            let info = unsafe { std::ptr::read_unaligned(base.add(decalage).cast::<FILE_ID_EXTD_DIR_INFO>()) };
+            let longueur = info.FileNameLength as usize / 2;
+            if decalage + DECALAGE_NOM + longueur * 2 > octets {
+                break;
+            }
+            let mut nom_large = vec![0u16; longueur];
+            // SÛRETÉ : le nom suit l'en-tête et tient dans le tampon (vérifié ci-dessus) ; copie octet à octet.
+            unsafe {
+                std::ptr::copy_nonoverlapping(
+                    base.add(decalage + DECALAGE_NOM),
+                    nom_large.as_mut_ptr().cast::<u8>(),
+                    longueur * 2,
+                );
+            }
+            if nom_large != [u16::from(b'.')] && nom_large != [u16::from(b'.'), u16::from(b'.')] {
+                let modifie = (info.LastWriteTime > FILETIME_1970)
+                    .then(|| ((info.LastWriteTime - FILETIME_1970) / 10_000_000) as u64);
+                rappel(EntreeDossier {
+                    nom: OsString::from_wide(&nom_large),
+                    attributs: info.FileAttributes,
+                    taille_disque: info.AllocationSize.max(0) as u64,
+                    modifie,
+                    id: info.FileId.Identifier,
+                });
+            }
+            if info.NextEntryOffset == 0 {
+                break;
+            }
+            decalage += info.NextEntryOffset as usize;
+        }
+    }
+}
+
+/// Taille réellement occupée par un fichier compressé ou creux.
+pub(crate) fn taille_occupee(chemin: &Path) -> io::Result<u64> {
+    taille_compressee(chemin)
+}
+
 /// Racine du volume qui porte `chemin` (« C:\ »).
 pub(crate) fn racine_volume(chemin: &Path) -> io::Result<String> {
     let nom = large(chemin_shell(chemin).as_os_str());

@@ -67,7 +67,7 @@ fn lien_physique_hors_cible_preserve() {
     let interdits = interdits();
     let apercu = apercu::preparer(&contenu(&cible), &[], &interdits).unwrap();
     let lie = apercu.elements.iter().find(|e| e.chemin.ends_with("modele.bin")).unwrap();
-    assert_eq!(lie.mesure.liberable, 0, "un fichier dont un autre lien reste ailleurs ne libère rien");
+    assert_eq!(lie.mesure.liberable, Some(0), "un fichier dont un autre lien reste ailleurs ne libère rien");
     assert!(lie.mesure.taille >= 50_000);
 
     let corbeille = CorbeilleFactice::nouvelle(&bac);

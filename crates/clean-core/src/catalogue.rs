@@ -95,7 +95,7 @@ pub struct ErreurCatalogue {
 }
 
 /// Variables d'environnement, injectables pour les tests.
-pub type Environnement<'a> = &'a dyn Fn(&str) -> Option<String>;
+pub type Environnement<'a> = &'a (dyn Fn(&str) -> Option<String> + Sync);
 
 /// L'environnement réel du processus.
 pub fn environnement_reel(nom: &str) -> Option<String> {

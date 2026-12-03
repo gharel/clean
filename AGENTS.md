@@ -35,7 +35,8 @@ docs/                PLAN.md, BENCHMARK.md, adr/, specs/, captures/
 | `cargo fmt --all --check` | Mise en forme (`rustfmt.toml` : 120 colonnes) |
 | `cargo run --release -p clean-cli -- caches` | Mesure du catalogue sur ce PC (lecture seule) |
 | `cargo run --release -p clean-cli -- vider <cible>` | Aperçu seulement ; `--oui` met à la corbeille : jamais sans l'accord de l'utilisateur |
-| `cargo run --release -p clean-core --example chrono -- <dossier>…` | Chronomètre la mesure de dossiers |
+| `cargo run --release -p clean-core --example chrono -- <dossier>…` | Chronomètre la mesure exacte de dossiers |
+| `cargo run --release -p clean-core --example chrono_catalogue` | Chronomètre chaque règle du catalogue (mesure rapide) |
 | `npm ci` puis `npm run tauri dev` | (spec 002) Développement de l'application |
 | `npm run tauri build` | (spec 002) Installateur NSIS et exécutable portable |
 
@@ -73,7 +74,7 @@ Les tests destructifs ne touchent que leur bac à sable (`%TEMP%\clean-essai\…
 
 ### Vitesse (budgets, vérifiés par les bancs)
 
-- Emplacements du catalogue : moins de 2 s. Disque entier par la MFT : moins de 5 s pour un million de fichiers sur SSD NVMe. Disque entier sans droits : moins de 30 s pour un million de fichiers (référence du 3 décembre 2026 : 3,1 millions de fichiers en 60 s avec un parcours C# parallèle).
+- Emplacements du catalogue : moins de 2 s (sans droits, 4,5 à 6 s mesurés : le plafond est l'ouverture des dossiers par Windows ; la liste utilise la mesure rapide et s'affiche au fil de l'eau, l'aperçu utilise la mesure exacte). Disque entier par la MFT : moins de 5 s pour un million de fichiers sur SSD NVMe. Disque entier sans droits : moins de 30 s pour un million de fichiers (référence du 3 décembre 2026 : 3,1 millions de fichiers en 60 s avec un parcours C# parallèle).
 - Mémoire : moins de 250 Mo pour deux millions de fichiers (nœuds indexés dans un tableau, noms dans un seul tampon).
 - L'interface ne reçoit que le niveau affiché, jamais l'arbre entier ; la carte de l'espace est dessinée en `canvas`, les listes sont virtualisées.
 

@@ -211,3 +211,16 @@ fn temp_ne_compte_pas_claude_deux_fois() {
     assert!(taille("claude-code-temp") >= 500_000);
     assert!(taille("temp") < 100_000, "Temp compte aussi le dossier claude : {}", taille("temp"));
 }
+
+#[test]
+fn caches_au_fil_de_l_eau_affiche_chaque_regle_et_le_total() {
+    let monde = monde("fil");
+    let avant = empreinte(&monde.bac.0);
+    let (code, sortie) = executer(&monde, &["caches"]);
+    assert_eq!(code, OK);
+    for id in ["npm", "temp", "claude-code-temp", "uv", "cargo"] {
+        assert_eq!(sortie.lines().filter(|l| l.contains(&format!(" {id} "))).count(), 1, "{id} :\n{sortie}");
+    }
+    assert!(sortie.contains("\nTotal : "), "{sortie}");
+    assert_eq!(empreinte(&monde.bac.0), avant, "mesurer ne modifie rien");
+}

@@ -91,6 +91,7 @@ name = "clean-cli"
 version = "0.1.0"
 dependencies = [
  "clean-core",
+ "rayon",
  "serde",
  "serde_json",
 ]
