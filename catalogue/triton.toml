@@ -1,0 +1,8 @@
+# Source : triton-lang : TRITON_CACHE_DIR
+id = "triton"
+famille = "ia"
+nom = "Cache de compilation de Triton"
+niveau = "se-recree"
+consequence = "Les noyaux se recompilent à la prochaine utilisation."
+methode = "contenu"
+emplacements = ['%TRITON_CACHE_DIR%', '%USERPROFILE%\.triton\cache']

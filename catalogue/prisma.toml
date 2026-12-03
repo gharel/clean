@@ -1,0 +1,8 @@
+# Source : prisma.io/docs (cache des moteurs)
+id = "prisma"
+famille = "dev"
+nom = "Moteurs de Prisma"
+niveau = "se-recree"
+consequence = "Prisma retélécharge ses moteurs à la prochaine commande."
+methode = "contenu"
+emplacements = ['%USERPROFILE%\.cache\prisma']

@@ -1,0 +1,9 @@
+# Source : dossier de données de Hermes Agent
+id = "hermes"
+famille = "ia"
+nom = "Hermes : caches et téléchargements"
+niveau = "a-verifier"
+consequence = "Hermes retélécharge ses outils et paquets au prochain usage. Ses sessions, réglages et données restent en place."
+methode = "contenu"
+emplacements = ['%LOCALAPPDATA%\hermes\cache\uv', '%LOCALAPPDATA%\hermes\cache\pnpm', '%LOCALAPPDATA%\hermes\cache\partials', '%LOCALAPPDATA%\hermes\bootstrap-cache', '%LOCALAPPDATA%\hermes\audio_cache']
+programmes = ["hermes.exe"]

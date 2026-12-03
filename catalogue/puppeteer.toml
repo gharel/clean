@@ -1,0 +1,8 @@
+# Source : pptr.dev (PUPPETEER_CACHE_DIR)
+id = "puppeteer"
+famille = "dev"
+nom = "Navigateurs de Puppeteer"
+niveau = "a-verifier"
+consequence = "Puppeteer ne se lance plus avant « npx puppeteer browsers install »."
+methode = "contenu"
+emplacements = ['%PUPPETEER_CACHE_DIR%', '%USERPROFILE%\.cache\puppeteer']

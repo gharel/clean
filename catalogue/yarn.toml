@@ -1,0 +1,9 @@
+# Source : yarnpkg.com (cache-folder)
+id = "yarn"
+famille = "dev"
+nom = "Cache Yarn"
+niveau = "se-recree"
+consequence = "Yarn retélécharge les paquets à la prochaine installation."
+methode = "contenu"
+emplacements = ['%YARN_CACHE_FOLDER%', '%LOCALAPPDATA%\Yarn\Cache', '%LOCALAPPDATA%\Yarn\Berry\cache']
+programmes = ["yarn.exe"]

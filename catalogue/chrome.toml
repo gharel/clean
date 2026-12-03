@@ -1,0 +1,9 @@
+# Source : chromium.googlesource.com : user_data_dir.md
+id = "chrome"
+famille = "nav"
+nom = "Chrome : caches"
+niveau = "se-recree"
+consequence = "Chrome recrée ses caches ; les pages se rechargent un peu plus lentement. Mots de passe, historique et sessions restent en place."
+methode = "contenu"
+emplacements = ['%LOCALAPPDATA%\Google\Chrome\User Data\*\Cache', '%LOCALAPPDATA%\Google\Chrome\User Data\*\Code Cache', '%LOCALAPPDATA%\Google\Chrome\User Data\*\GPUCache', '%LOCALAPPDATA%\Google\Chrome\User Data\*\Service Worker\CacheStorage', '%LOCALAPPDATA%\Google\Chrome\User Data\ShaderCache', '%LOCALAPPDATA%\Google\Chrome\User Data\GrShaderCache', '%LOCALAPPDATA%\Google\Chrome\User Data\GraphiteDawnCache']
+programmes = ["chrome.exe"]

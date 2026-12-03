@@ -1,0 +1,9 @@
+# Source : profils Chromium d’Opera (Local et Roaming)
+id = "opera"
+famille = "nav"
+nom = "Opera : caches"
+niveau = "se-recree"
+consequence = "Opera recrée ses caches ; mots de passe, historique et sessions restent en place."
+methode = "contenu"
+emplacements = ['%LOCALAPPDATA%\Opera Software\*\Cache', '%APPDATA%\Opera Software\*\Code Cache', '%APPDATA%\Opera Software\*\GPUCache']
+programmes = ["opera.exe"]

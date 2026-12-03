@@ -35,7 +35,7 @@ test("premier lancement : l’analyse remplit l’écran", async ({ page }) => {
   await page.goto("/?scenario=premier");
   await expect(page.locator("#note-vider")).toContainText(/analyse en cours|mesuré à l’instant/);
   await finDeMesure(page);
-  await expect(page.locator(".ligne")).toHaveCount(12);
+  await expect(page.locator(".ligne")).toHaveCount(16);
 });
 
 test("parcours complet : cocher, voir ce qui part, corbeille, journal, vidage", async ({ page }) => {
@@ -126,6 +126,67 @@ test("aucune case n’est cochée d’office ; « Cocher tout ce qui se recrée 
   await expect(page.getByLabel("Cocher Magasin pnpm")).toBeDisabled();
 });
 
+test("un seul emplacement : la fenêtre envoie une clé opaque, jamais un chemin", async ({ page }) => {
+  const erreurs = erreursConsole(page);
+  await page.goto("/");
+  await finDeMesure(page);
+  const ligne = page.locator('.ligne[data-id="rust-target"]');
+  await expect(ligne.locator(".ligne__meta")).toContainText("1 projet dormant");
+  await ligne.locator("[data-deplier]").click();
+  await expect(ligne.locator(".enfant")).toHaveCount(2);
+  await expect(ligne.locator(".enfant", { hasText: "projet-b" })).toContainText("Projet dormant");
+  await page.getByLabel("Cocher projet-b").check();
+  const caseRegle = page.getByLabel("Cocher Dossiers de build Rust (target)");
+  expect(await caseRegle.evaluate((c: HTMLInputElement) => c.indeterminate)).toBe(true);
+  await expect(page.locator("#action-texte")).toContainText("30,0 Go");
+  await expect(page.locator("#action-texte")).toContainText("1 emplacement");
+  await page.getByRole("button", { name: "Voir ce qui part" }).click();
+  await expect(page.locator("#apercu-groupes")).toContainText("projet-b");
+  await expect(page.locator("#apercu-groupes")).not.toContainText("projet-rust");
+  const preparer = (await appels(page)).find((a) => a.commande === "preparer");
+  const choix = (preparer?.args as { regles: string[] }).regles;
+  expect(choix).toHaveLength(1);
+  expect(choix[0]).toMatch(/^rust-target\/[0-9a-f]+$/);
+  await page.keyboard.press("Escape");
+  // Cocher la règle entière coche ses deux projets, et l'envoie comme « rust-target ».
+  await caseRegle.check();
+  await expect(page.getByLabel("Cocher projet-rust")).toBeChecked();
+  expect(erreurs).toEqual([]);
+});
+
+test("jeux et couches partagées : montrés, jamais cochables ; le bouton ouvre le lanceur", async ({ page }) => {
+  await page.goto("/");
+  await finDeMesure(page);
+  const steam = page.locator('.ligne[data-id="steam"]');
+  await expect(steam.locator("input")).toHaveCount(0);
+  await steam.locator("[data-deplier]").click();
+  await expect(steam.locator("input")).toHaveCount(0);
+  await expect(steam).toContainText("Dernière partie le");
+  await page.getByRole("button", { name: "Désinstaller avec Steam : Jeu de course" }).click();
+  const lien = (await appels(page)).find((a) => a.commande === "ouvrir_lien");
+  expect((lien?.args as { regle: string }).regle).toBe("steam");
+  expect(JSON.stringify(lien?.args)).not.toContain("\\\\");
+  const ollama = page.locator('.ligne[data-id="ollama"]');
+  await ollama.locator("[data-deplier]").click();
+  await expect(ollama.locator(".enfant", { hasText: "Couches partagées" }).locator("input")).toHaveCount(0);
+  await expect(page.getByLabel("Cocher Modèle A")).toBeEnabled();
+  // Les caches d'une même appli tiennent sur une ligne, cochée d'un coup.
+  const applis = page.locator('.ligne[data-id="caches-applis"]');
+  await applis.locator("[data-deplier]").click();
+  await expect(applis.locator(".enfant")).toHaveCount(3);
+  await expect(applis.locator(".enfant", { hasText: "Claude" })).toContainText("Cache, Code Cache");
+  await page.getByLabel("Cocher Claude", { exact: true }).check();
+  await expect(page.locator("#action-texte")).toContainText("2 emplacements");
+});
+
+test("le lanceur qui refuse de s’ouvrir est dit", async ({ page }) => {
+  await page.goto("/?scenario=lien");
+  await finDeMesure(page);
+  await page.locator('.ligne[data-id="steam"] [data-deplier]').click();
+  await page.getByRole("button", { name: "Désinstaller avec Steam : Jeu de stratégie" }).click();
+  await expect(page.locator("#statut-vider")).toContainText("Impossible d’ouvrir l’outil");
+});
+
 test("clavier seul : cocher, ouvrir l’aperçu, Échap le ferme", async ({ page }) => {
   await page.goto("/");
   await finDeMesure(page);
@@ -151,6 +212,8 @@ for (const largeur of [320, 390, 820, 1440]) {
       await finDeMesure(page);
       await page.getByLabel("Cocher Cache npm").check();
       await page.locator('[data-deplier="rust-target"]').click();
+      await page.locator('[data-deplier="steam"]').click();
+      await page.getByLabel("Cocher projet-b").check();
 
       const deborde = () =>
         page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);

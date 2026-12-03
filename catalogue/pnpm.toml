@@ -1,3 +1,4 @@
+# Source : pnpm.io/npmrc#store-dir
 id = "pnpm"
 famille = "dev"
 nom = "Magasin pnpm"

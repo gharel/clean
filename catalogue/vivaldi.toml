@@ -1,0 +1,9 @@
+# Source : profils Chromium de Vivaldi
+id = "vivaldi"
+famille = "nav"
+nom = "Vivaldi : caches"
+niveau = "se-recree"
+consequence = "Vivaldi recrée ses caches ; les pages se rechargent un peu plus lentement. Mots de passe, historique et sessions restent en place."
+methode = "contenu"
+emplacements = ['%LOCALAPPDATA%\Vivaldi\User Data\*\Cache', '%LOCALAPPDATA%\Vivaldi\User Data\*\Code Cache', '%LOCALAPPDATA%\Vivaldi\User Data\*\GPUCache', '%LOCALAPPDATA%\Vivaldi\User Data\*\Service Worker\CacheStorage', '%LOCALAPPDATA%\Vivaldi\User Data\ShaderCache', '%LOCALAPPDATA%\Vivaldi\User Data\GrShaderCache', '%LOCALAPPDATA%\Vivaldi\User Data\GraphiteDawnCache']
+programmes = ["vivaldi.exe"]

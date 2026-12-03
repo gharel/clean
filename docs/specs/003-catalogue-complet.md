@@ -1,6 +1,6 @@
 # 003 : le catalogue complet de la V1
 
-- Statut : validée le 4 décembre 2026
+- Statut : codée le 4 décembre 2026 (vidage réel par famille à faire avec l'utilisateur)
 - Étape : 1 (docs/PLAN.md § 6)
 
 ## Contexte
@@ -56,4 +56,28 @@ Le catalogue de la 001 compte 12 règles (Hugging Face, uv, pip, npm, npx, pnpm,
 
 ## Notes de livraison
 
-(à remplir)
+Codée le 4 décembre 2026. **69 règles** (12 de la 001), une par fichier TOML, intégrées à la compilation (`crates/clean-core/build.rs` lit `catalogue/*.toml`).
+
+Ce qui a été fait :
+
+- **Modèle du catalogue** : recherches par nom (`noms`, `voisins`, `parent`, `profondeur`, `ignorer`, `projet`), jokers `*` dans un segment, sources lues dans les lanceurs et les outils (`source = "ollama"`, `steam`, `epic`, `gog`, `ubisoft`, `anciennes-versions`, `rustup`), découpage d'un dossier en éléments (`[decouper]`, avec âge minimal), règles `generique` qui cèdent la place aux règles dédiées, liens vers les lanceurs limités à une liste blanche de schémas (`steam://`, `com.epicgames.launcher://`, `uplay://`, `goggalaxy://`, `eadesktop://`, `ms-settings:`).
+- **Choix emplacement par emplacement** : chaque emplacement porte une clé opaque (empreinte FNV-1a du chemin) ; la fenêtre envoie `regle` ou `regle/cle`, jamais un chemin. Les emplacements d'une même appli (Cache, Code Cache, GPUCache…) sont regroupés en une ligne dans la fenêtre. `clean vider <regle>/<cle>` fait de même en ligne de commande.
+- **Ollama** : un emplacement par modèle (manifeste et couches qu'il est seul à utiliser), les couches partagées en information, les couches orphelines proposées seulement si tous les manifestes ont été lus.
+- **Jeux** : lus dans `libraryfolders.vdf` et les `appmanifest_*.acf` (Steam, toutes bibliothèques), les `*.item` (Epic), le registre (GOG, Ubisoft) ; un jeu par ligne avec sa dernière partie, toujours en information, bouton « Désinstaller avec Steam » (`steam://uninstall/<id>`) ou « Ouvrir … » pour les autres lanceurs.
+- **Projets dormants** : date du projet = la plus récente des entrées de premier niveau du projet (hors dossiers de build) ; seuil de 90 jours (réglable en 007).
+- **Emplacements configurés** : `OLLAMA_MODELS`, `HF_HOME`, `cache=` du `.npmrc`, bibliothèques Steam, `CARGO_HOME`, `RUSTUP_HOME`, `GOMODCACHE`, `GRADLE_USER_HOME`.
+- **Rien n'est compté deux fois** : une règle générique ignore ce qu'une règle dédiée couvre ; test `aucune_regle_dediee_n_en_chevauche_une_autre` et test de somme (règles = dossier parent).
+
+Vérifié :
+
+- 12 tests du catalogue complet sur faux profils (`tests/catalogue_complet.rs`), dont les pièges de la spec (`Local Storage`, `IndexedDB`, `Cookies`, `Login Data`, `Preferences` jamais proposés ; couche Ollama partagée restée en place ; jeu refusé au retrait) ; tests du service (une seule clé, liens venus du catalogue) ; 19 tests Playwright (choix d'un seul projet, jeux sans case, couches partagées, lanceur qui refuse, 320 à 1440 px, clair et sombre, axe-core).
+- **Mesure réelle sur ce PC, en lecture seule** : `clean caches` mesure les 69 règles en **6,7 s** (budget 10 s), 375,7 Go au total. Par famille : développement 172,7 Go (dont 142,3 Go « se recrée seul »), IA 93,4 Go, synchronisation 92,3 Go (information), système 14,5 Go, navigateurs et applis 2,8 Go.
+
+Écarts avec le benchmark (§ 4), expliqués :
+
+- **LM Studio** : 0,6 Go de modèles, pas 8,4 Go : les 7,4 Go restants sont les moteurs d'exécution (`extensions`), que la règle ne vise pas (une appli qui ne démarre plus serait pire qu'un disque plein). Les modèles sont proposés fichier par fichier (`.gguf`, profondeur 3).
+- **Copies de PyTorch** : 2,6 Go de dossiers `torch`, pas 13,8 Go : le benchmark comptait les environnements entiers, la règle ne montre que les copies de PyTorch, en information.
+- **Shaders de Steam** : seul `%STEAM_PATH%\steamapps\shadercache` est visé ; le dossier dans `Program Files (x86)` reste interdit.
+- **Temp** : 11,4 Go, contre 41,2 Go au benchmark, car `Temp\claude` (31,7 Go) a sa règle à part.
+
+Reste à faire avec l'utilisateur : un vidage réel par famille nouvelle (une petite cible), comme pour le cache npm de la 001.

@@ -9,13 +9,28 @@ export interface RegleVue {
   famille: Famille;
   niveau: Niveau;
   consequence: string;
+  /** Texte du bouton qui ouvre l’outil concerné (lanceur de jeux), s’il y en a un. */
+  lien_texte: string | null;
 }
 
 export interface EmplacementMesure {
+  /** Identifiant opaque : la fenêtre choisit « regle/cle », jamais un chemin. */
+  cle: string;
   chemin: string;
+  /** Nom à afficher (appli, projet, modèle, jeu), sinon le chemin. */
+  libelle: string | null;
   taille: number;
   fichiers: number;
   modifie: number | null;
+  /** Montré, jamais proposé. */
+  information: boolean;
+  /** Dernière modification du projet voisin, et s’il dort depuis plus que le délai réglé. */
+  projet_modifie: number | null;
+  dormant: boolean;
+  /** Date propre (dernière partie d’un jeu). */
+  date: number | null;
+  /** Un bouton ouvre l’outil concerné (désinstaller ce jeu avec Steam). */
+  lien: boolean;
 }
 
 export interface LigneMesure {
@@ -111,10 +126,13 @@ export interface Api {
   mesurer(surLigne: (l: LigneMesure) => void): Promise<MesureSauvee>;
   espace(): Promise<Espace>;
   etatCorbeille(): Promise<EtatCorbeille>;
-  preparer(regles: string[]): Promise<ApercuVue>;
+  /** « regle » (tout ce qu’on peut vider) ou « regle/cle » (un emplacement). */
+  preparer(choix: string[]): Promise<ApercuVue>;
   executer(id: number, surAvancement: (a: Avancement) => void): Promise<RapportVue>;
   journal(): Promise<EntreeJournal[]>;
   demanderVidage(): Promise<DemandeVidage>;
   viderCorbeille(jeton: number): Promise<number>;
   ouvrirCorbeille(): Promise<void>;
+  /** Ouvre l’outil d’une règle ou d’un emplacement (lanceur de jeux) : le lien vient du catalogue. */
+  ouvrirLien(regle: string, cle: string | null): Promise<void>;
 }

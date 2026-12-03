@@ -14,7 +14,7 @@ use clean_core::chemins::Interdits;
 use clean_core::corbeille::{self, Corbeille, Rapport};
 use clean_core::format::{self, nombre, taille};
 use clean_core::journal::Journal;
-use clean_core::mesure::{Mesure, mesurer_rapide_sauf};
+use clean_core::mesure::{Mesure, mesurer_emplacement_rapide};
 
 /// Tout ce dont la commande a besoin, injectable pour les tests.
 pub struct Contexte<'a> {
@@ -35,6 +35,7 @@ const AIDE: &str = "Clean : ce qui remplit le disque, et ce qui se vide.
 Utilisation :
   clean caches [--json]          Mesure les emplacements connus du catalogue
   clean vider <cible>            Aperçu : la liste exacte de ce qui partirait (rien ne bouge)
+  clean vider <cible>/<clé>      Un seul emplacement de la cible (clé donnée par caches --json)
   clean vider <cible> --oui      Met à la corbeille ce que l’aperçu liste
   clean aide | --version
 
@@ -70,16 +71,34 @@ struct LigneCaches<'a> {
     famille: catalogue::Famille,
     niveau: Niveau,
     consequence: &'a str,
-    emplacements: Vec<(String, Mesure)>,
+    emplacements: Vec<EmplacementCaches>,
     taille: u64,
 }
 
-fn mesurer_regle<'a>(regle: &'a Regle, env: Environnement<'_>) -> LigneCaches<'a> {
-    let emplacements: Vec<(String, Mesure)> = catalogue::resoudre(regle, env)
+#[derive(serde::Serialize)]
+struct EmplacementCaches {
+    cle: String,
+    chemin: String,
+    libelle: Option<String>,
+    information: bool,
+    projet_modifie: Option<u64>,
+    mesure: Mesure,
+}
+
+fn mesurer_regle<'a>(regle: &'a Regle, catalogue: &Catalogue, env: Environnement<'_>) -> LigneCaches<'a> {
+    let emplacements: Vec<EmplacementCaches> = catalogue
+        .emplacements(regle, env)
         .into_iter()
-        .map(|e| (e.chemin.display().to_string(), mesurer_rapide_sauf(&e.chemin, &regle.exclure)))
+        .map(|e| EmplacementCaches {
+            cle: e.cle(),
+            chemin: e.chemin.display().to_string(),
+            libelle: e.libelle.clone(),
+            information: e.information,
+            projet_modifie: e.projet_modifie,
+            mesure: mesurer_emplacement_rapide(&e, &regle.exclure),
+        })
         .collect();
-    let taille = emplacements.iter().map(|(_, m)| m.taille).sum();
+    let taille = emplacements.iter().map(|e| e.mesure.taille).sum();
     LigneCaches {
         id: &regle.id,
         nom: &regle.nom,
@@ -92,7 +111,7 @@ fn mesurer_regle<'a>(regle: &'a Regle, env: Environnement<'_>) -> LigneCaches<'a
 }
 
 fn ecrire_ligne(ligne: &LigneCaches<'_>, sortie: &mut dyn Write) -> std::io::Result<()> {
-    let fichiers: u64 = ligne.emplacements.iter().map(|(_, m)| m.fichiers).sum();
+    let fichiers: u64 = ligne.emplacements.iter().map(|e| e.mesure.fichiers).sum();
     writeln!(
         sortie,
         "{:>10}  {:<16} {:<20} {} ({} fichiers, {} emplacement{})",
@@ -110,8 +129,9 @@ fn ecrire_ligne(ligne: &LigneCaches<'_>, sortie: &mut dyn Write) -> std::io::Res
 fn caches(ctx: &Contexte<'_>, json: bool, sortie: &mut dyn Write) -> std::io::Result<i32> {
     let debut = Instant::now();
     if json {
+        let (catalogue, env) = (&ctx.catalogue, ctx.env);
         let mut lignes: Vec<LigneCaches<'_>> =
-            ctx.catalogue.regles.par_iter().map(|regle| mesurer_regle(regle, ctx.env)).collect();
+            catalogue.regles.par_iter().map(|regle| mesurer_regle(regle, catalogue, env)).collect();
         lignes.sort_by_key(|l| std::cmp::Reverse(l.taille));
         let texte = serde_json::to_string_pretty(&lignes).map_err(std::io::Error::other)?;
         writeln!(sortie, "{texte}")?;
@@ -120,11 +140,11 @@ fn caches(ctx: &Contexte<'_>, json: bool, sortie: &mut dyn Write) -> std::io::Re
     // Au fil de l'eau : chaque règle s'affiche dès qu'elle est mesurée, les plus rapides d'abord.
     let (envoi, reception) = std::sync::mpsc::channel();
     let mut total: u64 = 0;
-    let (regles, env) = (&ctx.catalogue.regles, ctx.env);
+    let (catalogue, env) = (&ctx.catalogue, ctx.env);
     let resultat = std::thread::scope(|portee| {
         portee.spawn(move || {
-            regles.par_iter().for_each_with(envoi, |envoi, regle| {
-                let _ = envoi.send(mesurer_regle(regle, env));
+            catalogue.regles.par_iter().for_each_with(envoi, |envoi, regle| {
+                let _ = envoi.send(mesurer_regle(regle, catalogue, env));
             });
         });
         for ligne in reception {
@@ -140,7 +160,11 @@ fn caches(ctx: &Contexte<'_>, json: bool, sortie: &mut dyn Write) -> std::io::Re
 }
 
 fn vider(ctx: &Contexte<'_>, cible: &str, oui: bool, sortie: &mut dyn Write) -> std::io::Result<i32> {
-    let Some(regle) = ctx.catalogue.regle(cible) else {
+    let (id, cle) = match cible.split_once('/') {
+        Some((id, cle)) => (id, Some(cle)),
+        None => (cible, None),
+    };
+    let Some(regle) = ctx.catalogue.regle(id) else {
         writeln!(sortie, "Cible inconnue : {cible}. Liste des cibles : clean caches.")?;
         return Ok(USAGE);
     };
@@ -148,7 +172,15 @@ fn vider(ctx: &Contexte<'_>, cible: &str, oui: bool, sortie: &mut dyn Write) -> 
         writeln!(sortie, "{} est en information seulement : Clean n’y touche pas.", regle.nom)?;
         return Ok(REFUS);
     }
-    let apercus = preparer_tout(ctx, regle, sortie)?;
+    let Some(apercus) = preparer_tout(ctx, regle, cle, sortie)? else {
+        writeln!(
+            sortie,
+            "Emplacement inconnu pour {} : {}. Clés : clean caches --json.",
+            regle.nom,
+            cle.unwrap_or("")
+        )?;
+        return Ok(USAGE);
+    };
     let taille_totale: u64 = apercus.iter().map(|a| a.taille).sum();
     let nombre_elements: usize = apercus.iter().map(|a| a.elements.len()).sum();
     writeln!(
@@ -207,9 +239,24 @@ fn vider(ctx: &Contexte<'_>, cible: &str, oui: bool, sortie: &mut dyn Write) -> 
     Ok(code)
 }
 
-fn preparer_tout(ctx: &Contexte<'_>, regle: &Regle, sortie: &mut dyn Write) -> std::io::Result<Vec<Apercu>> {
+/// Les aperçus de la règle (ou du seul emplacement `cle`) ; `None` si la clé n'existe pas.
+fn preparer_tout(
+    ctx: &Contexte<'_>,
+    regle: &Regle,
+    cle: Option<&str>,
+    sortie: &mut dyn Write,
+) -> std::io::Result<Option<Vec<Apercu>>> {
     let mut apercus = Vec::new();
-    for emplacement in catalogue::resoudre(regle, ctx.env) {
+    let emplacements: Vec<_> = ctx
+        .catalogue
+        .emplacements(regle, ctx.env)
+        .into_iter()
+        .filter(|e| !e.information && cle.is_none_or(|c| e.cle() == c))
+        .collect();
+    if cle.is_some() && emplacements.is_empty() {
+        return Ok(None);
+    }
+    for emplacement in emplacements {
         match apercu::preparer(&emplacement, &regle.exclure, &ctx.interdits) {
             Ok(apercu) => {
                 afficher_apercu(&apercu, ctx, sortie)?;
@@ -221,13 +268,14 @@ fn preparer_tout(ctx: &Contexte<'_>, regle: &Regle, sortie: &mut dyn Write) -> s
     if apercus.is_empty() {
         writeln!(sortie, "Aucun emplacement trouvé pour {} sur ce PC.", regle.nom)?;
     }
-    Ok(apercus)
+    Ok(Some(apercus))
 }
 
 fn afficher_apercu(apercu: &Apercu, ctx: &Contexte<'_>, sortie: &mut dyn Write) -> std::io::Result<()> {
     let quoi = match apercu.methode {
         Methode::Contenu => "contenu de",
         Methode::Dossier => "dossier",
+        Methode::Fichiers => "fichiers de",
     };
     writeln!(sortie, "\nAperçu, {quoi} {}", affichable(&apercu.emplacement))?;
     for element in &apercu.elements {

@@ -1,0 +1,11 @@
+# Source : manifestes *.item du lanceur Epic
+id = "epic"
+famille = "jeux"
+nom = "Jeux Epic Games"
+niveau = "information"
+consequence = "Un jeu se désinstalle avec le lanceur Epic Games."
+methode = "dossier"
+source = "epic"
+emplacements = ['%ProgramData%\Epic\EpicGamesLauncher\Data\Manifests']
+lien = "com.epicgames.launcher://store"
+lien_texte = "Ouvrir Epic Games"

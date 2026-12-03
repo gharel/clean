@@ -1,0 +1,15 @@
+# Règle générique : copies de PyTorch des environnements Python embarqués
+id = "copies-pytorch"
+famille = "ia"
+nom = "Copies de PyTorch embarquées par les applis"
+niveau = "information"
+consequence = "Chaque appli d’IA embarque sa propre copie de PyTorch (souvent 5 Go). Clean les montre ensemble ; seule la désinstallation de l’appli les retire."
+methode = "dossier"
+generique = true
+
+[recherche]
+racines = ['%LOCALAPPDATA%', '%APPDATA%', '%USERPROFILE%\.unsloth']
+noms = ["torch"]
+parent = "site-packages"
+profondeur = 10
+ignorer = ["Packages", "Temp", "node_modules", "npm-cache", "pip", "uv", "Docker", "wsl", "JetBrains", "Google", "BraveSoftware", "Mozilla", "Microsoft"]

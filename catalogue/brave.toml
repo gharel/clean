@@ -1,0 +1,9 @@
+# Source : profils Chromium de Brave
+id = "brave"
+famille = "nav"
+nom = "Brave : caches"
+niveau = "se-recree"
+consequence = "Brave recrée ses caches ; les pages se rechargent un peu plus lentement. Mots de passe, historique et sessions restent en place."
+methode = "contenu"
+emplacements = ['%LOCALAPPDATA%\BraveSoftware\Brave-Browser\User Data\*\Cache', '%LOCALAPPDATA%\BraveSoftware\Brave-Browser\User Data\*\Code Cache', '%LOCALAPPDATA%\BraveSoftware\Brave-Browser\User Data\*\GPUCache', '%LOCALAPPDATA%\BraveSoftware\Brave-Browser\User Data\*\Service Worker\CacheStorage', '%LOCALAPPDATA%\BraveSoftware\Brave-Browser\User Data\ShaderCache', '%LOCALAPPDATA%\BraveSoftware\Brave-Browser\User Data\GrShaderCache', '%LOCALAPPDATA%\BraveSoftware\Brave-Browser\User Data\GraphiteDawnCache']
+programmes = ["brave.exe"]

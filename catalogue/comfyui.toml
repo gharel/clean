@@ -1,0 +1,9 @@
+# Source : docs.comfy.org (ComfyUI Desktop)
+id = "comfyui"
+famille = "ia"
+nom = "ComfyUI : cache et journaux"
+niveau = "a-verifier"
+consequence = "ComfyUI recrée son cache au prochain lancement. Vos modèles et images restent en place."
+methode = "contenu"
+emplacements = ['%LOCALAPPDATA%\Comfy-Desktop\ComfyUI-Cache', '%APPDATA%\ComfyUI\logs']
+programmes = ["ComfyUI.exe"]

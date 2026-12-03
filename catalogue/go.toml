@@ -1,0 +1,9 @@
+# Source : go.dev/ref/mod (GOMODCACHE), go help cache (GOCACHE)
+id = "go"
+famille = "dev"
+nom = "Caches de Go (modules et compilation)"
+niveau = "se-recree"
+consequence = "Go retélécharge les modules et recompile au prochain « go build »."
+methode = "contenu"
+emplacements = ['%GOMODCACHE%', '%USERPROFILE%\go\pkg\mod', '%GOCACHE%', '%LOCALAPPDATA%\go-build']
+programmes = ["go.exe", "gopls.exe"]

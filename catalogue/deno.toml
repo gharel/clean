@@ -1,0 +1,9 @@
+# Source : docs.deno.com (DENO_DIR)
+id = "deno"
+famille = "dev"
+nom = "Cache Deno"
+niveau = "se-recree"
+consequence = "Deno retélécharge les modules au prochain lancement."
+methode = "contenu"
+emplacements = ['%DENO_DIR%', '%LOCALAPPDATA%\deno']
+programmes = ["deno.exe"]

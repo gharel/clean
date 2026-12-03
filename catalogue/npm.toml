@@ -1,8 +1,9 @@
+# Source : docs.npmjs.com/cli/configuring-npm/npmrc (cache) et docs.npmjs.com/cli/commands/npm-cache
 id = "npm"
 famille = "dev"
 nom = "Cache npm"
 niveau = "se-recree"
 consequence = "npm retélécharge les paquets à la prochaine installation."
 methode = "contenu"
-emplacements = ['%npm_config_cache%', '%LOCALAPPDATA%\npm-cache']
+emplacements = ['%npm_config_cache%', '%NPMRC_CACHE%', '%LOCALAPPDATA%\npm-cache']
 exclure = ["_npx"]

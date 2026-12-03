@@ -1,0 +1,10 @@
+# Source : code.visualstudio.com/docs/editor/extension-marketplace
+id = "vscode-extensions-anciennes"
+famille = "dev"
+nom = "VS Code : anciennes versions des extensions"
+niveau = "se-recree"
+consequence = "Une version plus récente de chaque extension est installée ; VS Code n’utilise plus celles-ci."
+methode = "dossier"
+source = "anciennes-versions"
+emplacements = ['%USERPROFILE%\.vscode\extensions']
+programmes = ["Code.exe"]

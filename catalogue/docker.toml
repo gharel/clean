@@ -1,0 +1,8 @@
+# Source : docs.docker.com/desktop (emplacement du disque)
+id = "docker"
+famille = "dev"
+nom = "Docker Desktop : disque virtuel"
+niveau = "information"
+consequence = "Il grossit sans jamais rétrécir seul. « docker system prune » retire les images inutilisées, sans passer par la corbeille."
+methode = "contenu"
+emplacements = ['%LOCALAPPDATA%\Docker\wsl']

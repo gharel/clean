@@ -1,0 +1,13 @@
+# Source : lmstudio.ai/docs (dossier des modèles)
+id = "lm-studio"
+famille = "ia"
+nom = "Modèles LM Studio"
+niveau = "a-verifier"
+consequence = "Chaque modèle retiré se retélécharge depuis LM Studio."
+methode = "contenu"
+emplacements = ['%USERPROFILE%\.lmstudio\models', '%USERPROFILE%\.cache\lm-studio\models']
+programmes = ["LM Studio.exe", "lms.exe"]
+
+[decouper]
+profondeur = 3
+dossiers = false

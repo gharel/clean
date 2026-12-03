@@ -1,0 +1,9 @@
+# Source : bun.sh/docs/install/cache
+id = "bun"
+famille = "dev"
+nom = "Cache Bun"
+niveau = "se-recree"
+consequence = "Bun retélécharge les paquets à la prochaine installation."
+methode = "contenu"
+emplacements = ['%BUN_INSTALL_CACHE_DIR%', '%USERPROFILE%\.bun\install\cache']
+programmes = ["bun.exe"]

@@ -1,0 +1,9 @@
+# Source : même page JetBrains (un dossier par version)
+id = "jetbrains-anciennes"
+famille = "dev"
+nom = "JetBrains : données des anciennes versions"
+niveau = "se-recree"
+consequence = "Une version plus récente du même IDE est installée : ces caches ne servent plus."
+methode = "dossier"
+source = "anciennes-versions"
+emplacements = ['%LOCALAPPDATA%\JetBrains']

@@ -1,0 +1,13 @@
+# Source : cache des miniatures de l’Explorateur (thumbcache_*.db)
+id = "miniatures"
+famille = "systeme"
+nom = "Miniatures de l’Explorateur"
+niveau = "se-recree"
+consequence = "Windows les recrée en parcourant les dossiers ; celles que l’Explorateur utilise restent en place."
+methode = "contenu"
+emplacements = ['%LOCALAPPDATA%\Microsoft\Windows\Explorer']
+
+[decouper]
+profondeur = 1
+motif = "thumbcache_*"
+dossiers = false

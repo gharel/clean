@@ -1,0 +1,13 @@
+# Source : learn.microsoft.com : Collecting User-Mode Dumps (LocalDumps)
+id = "vidages-memoire"
+famille = "systeme"
+nom = "Vidages mémoire des applis plantées"
+niveau = "se-recree"
+consequence = "Ils ne servent qu’à analyser un plantage passé."
+methode = "contenu"
+emplacements = ['%LOCALAPPDATA%\CrashDumps', '%LOCALAPPDATA%']
+
+[decouper]
+profondeur = 1
+motif = "*.dmp"
+dossiers = false

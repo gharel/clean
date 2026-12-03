@@ -1,0 +1,9 @@
+# Source : code.visualstudio.com/docs (dossier de données utilisateur)
+id = "vscode-caches"
+famille = "dev"
+nom = "VS Code : caches"
+niveau = "se-recree"
+consequence = "VS Code recrée ces caches à sa prochaine ouverture."
+methode = "contenu"
+emplacements = ['%APPDATA%\Code\CachedData', '%APPDATA%\Code\CachedExtensionVSIXs', '%APPDATA%\Code\logs']
+programmes = ["Code.exe"]

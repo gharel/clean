@@ -101,6 +101,14 @@ async fn ouvrir_corbeille() -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
+/// Ouvre l'outil d'une règle ou d'un emplacement (lanceur de jeux, réglages de Windows). Le lien
+/// vient du catalogue, revérifié par le service : la fenêtre ne donne que des identifiants.
+#[tauri::command]
+async fn ouvrir_lien(regle: String, cle: Option<String>, etat: State<'_, Etat>) -> Result<(), String> {
+    let lien = a_part(&etat, move |s| s.lien(&regle, cle.as_deref())).await?;
+    std::process::Command::new("explorer.exe").arg(lien).spawn().map(|_| ()).map_err(|e| e.to_string())
+}
+
 fn service() -> Result<Service, String> {
     let interdits = Interdits::du_systeme();
     let catalogue = Catalogue::integre(&interdits).map_err(|e| e.to_string())?;
@@ -139,7 +147,8 @@ pub fn lancer() {
             journal,
             demander_vidage,
             vider_corbeille,
-            ouvrir_corbeille
+            ouvrir_corbeille,
+            ouvrir_lien
         ])
         .run(tauri::generate_context!());
     if let Err(e) = resultat {

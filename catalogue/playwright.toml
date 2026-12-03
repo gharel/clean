@@ -1,3 +1,4 @@
+# Source : playwright.dev/docs/browsers (PLAYWRIGHT_BROWSERS_PATH, ms-playwright)
 id = "playwright"
 famille = "dev"
 nom = "Navigateurs de Playwright"

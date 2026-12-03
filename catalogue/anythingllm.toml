@@ -1,0 +1,9 @@
+# Source : docs.anythingllm.com (dossier storage)
+id = "anythingllm"
+famille = "ia"
+nom = "AnythingLLM : modèles téléchargés et fichiers temporaires"
+niveau = "a-verifier"
+consequence = "Les modèles se retéléchargent depuis AnythingLLM ; vos espaces de travail et documents restent en place."
+methode = "contenu"
+emplacements = ['%APPDATA%\anythingllm-desktop\storage\models', '%APPDATA%\anythingllm-desktop\storage\tmp', '%APPDATA%\anythingllm-desktop\storage\logs']
+programmes = ["AnythingLLM.exe"]

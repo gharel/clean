@@ -1,10 +1,11 @@
 // Faux cœur pour le mode « essai » (tests Playwright, essais dans un navigateur) : mesures du
 // 3 décembre 2026, anonymisées. Rien ne touche au disque. Scénario choisi par `?scenario=` :
 // normal, premier (aucune mesure enregistrée), programme (un programme bloque),
-// trop-gros (la corbeille est trop petite), refus (le cœur refuse d'agir).
+// trop-gros (la corbeille est trop petite), refus (le cœur refuse d'agir), lien (le lanceur refuse).
 import type {
   Api,
   ApercuVue,
+  EmplacementMesure,
   EntreeJournal,
   EtatCorbeille,
   LigneMesure,
@@ -24,54 +25,134 @@ const appels: { commande: string; args: unknown }[] = [];
 (window as unknown as { __appels: typeof appels }).__appels = appels;
 const noter = (commande: string, args: unknown = null) => appels.push({ commande, args });
 
+const r = (
+  id: string,
+  nom: string,
+  famille: RegleVue["famille"],
+  niveau: RegleVue["niveau"],
+  consequence: string,
+  lien_texte: string | null = null,
+): RegleVue => ({ id, nom, famille, niveau, consequence, lien_texte });
+
 const REGLES: RegleVue[] = [
-  { id: "cargo", nom: "Registre Cargo", famille: "dev", niveau: "se-recree", consequence: "Cargo retélécharge les paquets à la prochaine compilation." },
-  { id: "claude-code-temp", nom: "Claude Code : fichiers temporaires", famille: "ia", niveau: "a-verifier", consequence: "Sorties de tâches des sessions passées ; celles d’une session ouverte sont sautées." },
-  { id: "huggingface", nom: "Modèles Hugging Face", famille: "ia", niveau: "a-verifier", consequence: "Un modèle retiré se retélécharge à sa prochaine utilisation." },
-  { id: "node-modules", nom: "Dépendances des projets JavaScript (node_modules)", famille: "dev", niveau: "se-recree", consequence: "npm install les réinstalle." },
-  { id: "npm", nom: "Cache npm", famille: "dev", niveau: "se-recree", consequence: "npm retélécharge les paquets à la prochaine installation." },
-  { id: "npx", nom: "Outils lancés par npx", famille: "dev", niveau: "a-verifier", consequence: "Les outils lancés par npx se retéléchargent à leur prochain lancement ; ceux qui tournent doivent être fermés d’abord." },
-  { id: "pip", nom: "Cache pip", famille: "dev", niveau: "se-recree", consequence: "pip retélécharge les paquets à la prochaine installation." },
-  { id: "playwright", nom: "Navigateurs de Playwright", famille: "dev", niveau: "a-verifier", consequence: "Les tests Playwright ne se lancent plus avant « npx playwright install »." },
-  { id: "pnpm", nom: "Magasin pnpm", famille: "dev", niveau: "se-recree", consequence: "pnpm retélécharge les paquets à la prochaine installation." },
-  { id: "rust-target", nom: "Dossiers de build Rust (target)", famille: "dev", niveau: "se-recree", consequence: "cargo build les recrée ; la prochaine compilation sera plus longue." },
-  { id: "temp", nom: "Fichiers temporaires", famille: "systeme", niveau: "se-recree", consequence: "Les fichiers en cours d’utilisation sont laissés en place ; le reste n’est plus utile." },
-  { id: "uv", nom: "Cache uv", famille: "dev", niveau: "se-recree", consequence: "Le prochain uv sync retéléchargera les paquets." },
+  r("caches-applis", "Caches des applis (Electron et Chromium)", "nav", "se-recree", "Chaque appli recrée ses caches à sa prochaine ouverture, un peu plus lente. Ses conversations, réglages et sessions ne sont jamais touchés."),
+  r("cargo", "Registre Cargo", "dev", "se-recree", "Cargo retélécharge les paquets à la prochaine compilation."),
+  r("claude-code-temp", "Claude Code : fichiers temporaires", "ia", "a-verifier", "Sorties de tâches des sessions passées ; celles d’une session ouverte sont sautées."),
+  r("google-drive", "Google Drive : cache", "sync", "information", "Clean n’y touche jamais : un fichier pas encore envoyé serait perdu. Réduisez le cache dans les préférences de Google Drive."),
+  r("huggingface", "Modèles Hugging Face", "ia", "a-verifier", "Un modèle retiré se retélécharge à sa prochaine utilisation."),
+  r("node-modules", "Dépendances des projets JavaScript (node_modules)", "dev", "se-recree", "Le projet ne se lance plus avant « npm install » (ou pnpm, yarn, bun)."),
+  r("npm", "Cache npm", "dev", "se-recree", "npm retélécharge les paquets à la prochaine installation."),
+  r("npx", "Outils lancés par npx", "dev", "a-verifier", "Les outils lancés par npx se retéléchargent à leur prochain lancement ; ceux qui tournent doivent être fermés d’abord."),
+  r("ollama", "Modèles Ollama", "ia", "a-verifier", "Chaque modèle retiré se retélécharge avec « ollama pull ». Les couches partagées par plusieurs modèles restent en place."),
+  r("pip", "Cache pip", "dev", "se-recree", "pip retélécharge les paquets à la prochaine installation."),
+  r("playwright", "Navigateurs de Playwright", "dev", "a-verifier", "Les tests Playwright ne se lancent plus avant « npx playwright install »."),
+  r("pnpm", "Magasin pnpm", "dev", "se-recree", "pnpm retélécharge les paquets à la prochaine installation."),
+  r("rust-target", "Dossiers de build Rust (target)", "dev", "se-recree", "La prochaine compilation du projet repart de zéro et prend plus de temps."),
+  r("steam", "Jeux Steam", "jeux", "information", "Un jeu se désinstalle avec Steam, qui libère aussi ses fichiers ailleurs. Ses sauvegardes dans le nuage restent.", "Désinstaller avec Steam"),
+  r("temp", "Fichiers temporaires", "systeme", "se-recree", "Les fichiers en cours d’utilisation sont laissés en place ; le reste n’est plus utile."),
+  r("uv", "Cache uv", "dev", "se-recree", "Le prochain uv sync retéléchargera les paquets."),
 ];
 
-const L = String.raw`C:\Users\Utilisateur\AppData\Local`;
+/** Un emplacement du faux PC : `jours` depuis la dernière modification. */
+interface Faux {
+  chemin: string;
+  taille: number;
+  fichiers: number;
+  jours: number;
+  libelle?: string;
+  information?: boolean;
+  projet?: number;
+  partie?: number;
+  lien?: boolean;
+}
+
+const U = String.raw`C:\Users\Utilisateur`;
+const L = String.raw`${U}\AppData\Local`;
 const il_y_a = (jours: number) => maintenant() - jours * 86400;
-let tailles: Record<string, [number, number, string[], number]> = {
-  "rust-target": [91.4 * GO, 102_522, [String.raw`C:\Users\Utilisateur\www\projet-rust\target`, String.raw`C:\Users\Utilisateur\www\projet-b\target`], 0],
-  huggingface: [39.1 * GO, 61, [String.raw`C:\Users\Utilisateur\.cache\huggingface\hub`], 1],
-  "claude-code-temp": [31.6 * GO, 223_231, [String.raw`${L}\Temp\claude`], 0],
-  uv: [22.9 * GO, 169_815, [String.raw`${L}\uv\cache`], 2],
-  temp: [11.4 * GO, 36_547, [String.raw`${L}\Temp`], 0],
-  playwright: [3.1 * GO, 3_136, [String.raw`${L}\ms-playwright`], 120],
-  "node-modules": [3.0 * GO, 157_843, [String.raw`C:\Users\Utilisateur\www\site\node_modules`], 40],
-  npx: [2.7 * GO, 346_151, [String.raw`${L}\npm-cache\_npx`], 1],
-  npm: [926 * MO, 2_980, [String.raw`${L}\npm-cache`], 5],
-  cargo: [895 * MO, 40_084, [String.raw`C:\Users\Utilisateur\.cargo\registry`], 10],
-  pip: [195 * MO, 287, [String.raw`${L}\pip\cache`], 400],
-  pnpm: [0, 0, [], 0],
+const un = (chemin: string, taille: number, fichiers: number, jours: number): Faux[] => [{ chemin, taille, fichiers, jours }];
+
+let donnees: Record<string, Faux[]> = {
+  "rust-target": [
+    { chemin: String.raw`${U}\www\projet-rust\target`, libelle: "projet-rust", taille: 61.4 * GO, fichiers: 70_311, jours: 0, projet: 2 },
+    { chemin: String.raw`${U}\www\projet-b\target`, libelle: "projet-b", taille: 30 * GO, fichiers: 32_211, jours: 150, projet: 151 },
+  ],
+  huggingface: un(String.raw`${U}\.cache\huggingface\hub`, 39.1 * GO, 61, 1),
+  "claude-code-temp": un(String.raw`${L}\Temp\claude`, 31.6 * GO, 223_231, 0),
+  uv: un(String.raw`${L}\uv\cache`, 22.9 * GO, 169_815, 2),
+  temp: un(String.raw`${L}\Temp`, 11.4 * GO, 36_547, 0),
+  ollama: [
+    { chemin: String.raw`${U}\.ollama\models\manifests\registry.ollama.ai\library\modele-a\latest`, libelle: "Modèle A", taille: 4.7 * GO, fichiers: 4, jours: 12 },
+    { chemin: String.raw`${U}\.ollama\models\manifests\registry.ollama.ai\library\modele-b\latest`, libelle: "Modèle B", taille: 2 * GO, fichiers: 3, jours: 90 },
+    { chemin: String.raw`${U}\.ollama\models\blobs`, libelle: "Couches partagées", taille: 1.1 * GO, fichiers: 2, jours: 90, information: true },
+  ],
+  playwright: un(String.raw`${L}\ms-playwright`, 3.1 * GO, 3_136, 120),
+  "node-modules": [
+    { chemin: String.raw`${U}\www\site\node_modules`, libelle: "site", taille: 1.8 * GO, fichiers: 98_320, jours: 40, projet: 12 },
+    { chemin: String.raw`${U}\www\projet-c\node_modules`, libelle: "projet-c", taille: 1.2 * GO, fichiers: 59_523, jours: 200, projet: 210 },
+  ],
+  npx: un(String.raw`${L}\npm-cache\_npx`, 2.7 * GO, 346_151, 1),
+  "caches-applis": [
+    { chemin: String.raw`${U}\AppData\Roaming\Claude\Cache`, libelle: "Claude", taille: 0.9 * GO, fichiers: 3_210, jours: 0 },
+    { chemin: String.raw`${U}\AppData\Roaming\Claude\Code Cache`, libelle: "Claude", taille: 0.3 * GO, fichiers: 1_000, jours: 0 },
+    { chemin: String.raw`${U}\AppData\Roaming\discord\Cache`, libelle: "Discord", taille: 820 * MO, fichiers: 2_904, jours: 3 },
+    { chemin: String.raw`${U}\AppData\Roaming\Slack\Cache`, libelle: "Slack", taille: 410 * MO, fichiers: 1_377, jours: 9 },
+  ],
+  npm: un(String.raw`${L}\npm-cache`, 926 * MO, 2_980, 5),
+  cargo: un(String.raw`${U}\.cargo\registry`, 895 * MO, 40_084, 10),
+  pip: un(String.raw`${L}\pip\cache`, 195 * MO, 287, 400),
+  pnpm: [],
+  steam: [
+    { chemin: String.raw`D:\SteamLibrary\steamapps\common\Jeu de course`, libelle: "Jeu de course", taille: 48.2 * GO, fichiers: 1_204, jours: 300, partie: 300, lien: true },
+    { chemin: String.raw`D:\SteamLibrary\steamapps\common\Jeu de stratégie`, libelle: "Jeu de stratégie", taille: 12.5 * GO, fichiers: 3_880, jours: 20, partie: 20, lien: true },
+  ],
+  "google-drive": un(String.raw`${L}\Google\DriveFS`, 91.3 * GO, 12_400, 0),
 };
 
+/** Même rôle que la clé du cœur : opaque, stable, jamais un chemin. */
+function cle(chemin: string): string {
+  let h = 0x811c9dc5;
+  for (const c of chemin.toLowerCase()) h = Math.imul(h ^ c.charCodeAt(0), 0x01000193) >>> 0;
+  return h.toString(16).padStart(8, "0");
+}
+
+function emplacement(f: Faux): EmplacementMesure {
+  return {
+    cle: cle(f.chemin),
+    chemin: f.chemin,
+    libelle: f.libelle ?? null,
+    taille: Math.floor(f.taille),
+    fichiers: f.fichiers,
+    modifie: il_y_a(f.jours),
+    information: !!f.information,
+    projet_modifie: f.projet !== undefined ? il_y_a(f.projet) : null,
+    dormant: f.projet !== undefined && f.projet > 90,
+    date: f.partie !== undefined ? il_y_a(f.partie) : null,
+    lien: !!f.lien,
+  };
+}
+
 function ligne(id: string): LigneMesure {
-  const [t, fichiers, chemins, jours] = tailles[id] ?? [0, 0, [], 0];
-  const part = chemins.length ? Math.floor(t / chemins.length) : 0;
+  const liste = (donnees[id] ?? []).map(emplacement).sort((a, b) => b.taille - a.taille);
   return {
     id,
-    taille: Math.floor(t),
-    fichiers,
-    modifie: chemins.length ? il_y_a(jours) : null,
-    emplacements: chemins.map((chemin) => ({ chemin, taille: part, fichiers: Math.floor(fichiers / chemins.length), modifie: il_y_a(jours) })),
+    taille: liste.reduce((s, e) => s + e.taille, 0),
+    fichiers: liste.reduce((s, e) => s + e.fichiers, 0),
+    modifie: liste.length ? Math.max(...liste.map((e) => e.modifie ?? 0)) : null,
+    emplacements: liste,
   };
 }
 
 let derniere: MesureSauvee | null =
   scenario === "premier"
     ? null
-    : { horodatage: il_y_a(3), duree_ms: 4600, lignes: REGLES.map((r) => ({ ...ligne(r.id), taille: Math.floor(ligne(r.id).taille * 0.97) })) };
+    : {
+        horodatage: il_y_a(3),
+        duree_ms: 4600,
+        lignes: REGLES.map((x) => {
+          const l = ligne(x.id);
+          return { ...l, taille: Math.floor(l.taille * 0.97) };
+        }),
+      };
 
 const corbeille: EtatCorbeille = {
   volume: "C:\\",
@@ -81,9 +162,32 @@ const corbeille: EtatCorbeille = {
   max_par_defaut: false,
 };
 const journal: EntreeJournal[] = [];
-const apercus = new Map<number, string[]>();
+const apercus = new Map<number, [string, string[]][]>();
 let prochain = 1;
 const jetons = new Set<number>();
+
+/** « regle » ou « regle/cle » → la règle et les clés choisies, comme le cœur (service.rs : choisir). */
+function choisir(choix: string[]): [RegleVue, EmplacementMesure[]][] {
+  const retenus: [RegleVue, EmplacementMesure[]][] = [];
+  for (const texte of choix) {
+    const [id, c] = texte.split("/");
+    const regle = REGLES.find((x) => x.id === id);
+    if (!regle) throw `Règle inconnue : ${id}.`;
+    if (regle.niveau === "information") throw `${regle.nom} est en information seulement : Clean n’y touche pas.`;
+    const tous = ligne(id).emplacements;
+    let choisis = tous.filter((e) => !e.information);
+    if (c !== undefined) {
+      const e = tous.find((x) => x.cle === c);
+      if (!e) throw `${regle.nom} : cet emplacement n’existe plus. Relancez l’analyse.`;
+      if (e.information) throw `${regle.nom} : cet emplacement est montré seulement.`;
+      choisis = [e];
+    }
+    const deja = retenus.find(([x]) => x.id === id);
+    if (deja) deja[1].push(...choisis.filter((e) => !deja[1].some((x) => x.cle === e.cle)));
+    else retenus.push([regle, choisis]);
+  }
+  return retenus;
+}
 
 export const api: Api = {
   async catalogue() {
@@ -96,12 +200,12 @@ export const api: Api = {
   },
   async mesurer(surLigne) {
     noter("mesurer");
-    const ordre = [...REGLES].sort((a, b) => (tailles[a.id]?.[1] ?? 0) - (tailles[b.id]?.[1] ?? 0));
-    for (const r of ordre) {
-      await attendre(60);
-      surLigne(ligne(r.id));
+    const ordre = [...REGLES].sort((a, b) => ligne(a.id).fichiers - ligne(b.id).fichiers);
+    for (const x of ordre) {
+      await attendre(50);
+      surLigne(ligne(x.id));
     }
-    derniere = { horodatage: maintenant(), duree_ms: 4400, lignes: REGLES.map((r) => ligne(r.id)) };
+    derniere = { horodatage: maintenant(), duree_ms: 4400, lignes: REGLES.map((x) => ligne(x.id)) };
     return derniere;
   },
   async espace() {
@@ -112,37 +216,31 @@ export const api: Api = {
     noter("etat_corbeille");
     return { ...corbeille };
   },
-  async preparer(regles) {
-    noter("preparer", { regles });
+  async preparer(choix) {
+    noter("preparer", { regles: choix });
     await attendre(150);
-    for (const id of regles) {
-      const r = REGLES.find((x) => x.id === id);
-      if (!r) throw `Règle inconnue : ${id}.`;
-      if (r.niveau === "information") throw `${r.nom} est en information seulement : Clean n’y touche pas.`;
-    }
-    const groupes = regles.flatMap((id) => {
-      const l = ligne(id);
-      const r = REGLES.find((x) => x.id === id) as RegleVue;
-      return l.emplacements.map((e) => ({
-        regle: id,
-        nom: r.nom,
+    const retenus = choisir(choix);
+    const groupes = retenus.flatMap(([regle, liste]) =>
+      liste.map((e) => ({
+        regle: regle.id,
+        nom: e.libelle ? `${regle.nom} : ${e.libelle}` : regle.nom,
         emplacement: e.chemin,
         elements: [
           { chemin: `${e.chemin}\\_cacache`, taille: Math.floor(e.taille * 0.8), fichiers: Math.floor(e.fichiers * 0.8), dossier: true },
           { chemin: `${e.chemin}\\journal.log`, taille: e.taille - Math.floor(e.taille * 0.8), fichiers: 1, dossier: false },
         ],
-        laisses: id === "temp" ? [{ chemin: `${e.chemin}\\claude`, raison: "exclu par la règle" }] : [],
+        laisses: regle.id === "temp" ? [{ chemin: `${e.chemin}\\claude`, raison: "exclu par la règle" }] : [],
         taille: e.taille,
         refus: null,
-      }));
-    });
+      })),
+    );
     const taille = groupes.reduce((s, g) => s + g.taille, 0);
     const programmes = scenario === "programme" ? ["node.exe (18 fois)"] : [];
     const blocages: string[] = [];
     if (programmes.length) blocages.push(`Fermez d’abord : ${programmes.join(", ")}.`);
     if (taille > corbeille.max) blocages.push("Tout ne tient pas dans la corbeille : 1,0 Go au plus. Agrandissez-la ou cochez moins à la fois.");
     const id = prochain++;
-    apercus.set(id, regles);
+    apercus.set(id, retenus.map(([regle, liste]) => [regle.id, liste.map((e) => e.cle)]));
     const vue: ApercuVue = {
       id,
       groupes,
@@ -158,28 +256,37 @@ export const api: Api = {
   },
   async executer(id, surAvancement) {
     noter("executer", { id });
-    const regles = apercus.get(id);
+    const choix = apercus.get(id);
     apercus.delete(id);
-    if (!regles) throw "Cet aperçu n’existe pas ou a déjà servi. Revoyez ce qui part.";
+    if (!choix) throw "Cet aperçu n’existe pas ou a déjà servi. Revoyez ce qui part.";
     if (scenario === "refus") throw "Rien n’a été déplacé : fermez d’abord node.exe.";
     const rapport: RapportVue = { deplace: 0, deplaces: 0, saute: 0, sautes: [], definitifs: [], erreurs: [] };
-    for (const [i, id2] of regles.entries()) {
-      const r = REGLES.find((x) => x.id === id2) as RegleVue;
-      surAvancement({ fait: i, total: regles.length, nom: r.nom });
+    for (const [i, [regleId, cles]] of choix.entries()) {
+      const regle = REGLES.find((x) => x.id === regleId) as RegleVue;
+      surAvancement({ fait: i, total: choix.length, nom: regle.nom });
       await attendre(120);
-      const t = ligne(id2).taille;
-      const saute = id2 === "temp" ? 312 * MO : 0;
-      rapport.deplace += t - saute;
-      rapport.deplaces += 2;
+      let deplace = 0;
+      let saute = 0;
+      donnees = {
+        ...donnees,
+        [regleId]: (donnees[regleId] ?? []).map((f) => {
+          if (!cles.includes(cle(f.chemin))) return f;
+          const reste = regleId === "temp" ? 312 * MO : 0;
+          deplace += f.taille - reste;
+          saute += reste;
+          return { ...f, taille: reste, fichiers: reste ? 3 : 0, jours: 0 };
+        }),
+      };
+      rapport.deplace += deplace;
+      rapport.deplaces += 2 * cles.length;
       if (saute) {
         rapport.saute += saute;
         rapport.sautes.push({ chemin: String.raw`${L}\Temp\verrou.tmp`, taille: saute, raison: "fichier en cours d’utilisation" });
       }
-      journal.push({ horodatage: maintenant(), regle: id2, nom: r.nom, deplace: t - saute, saute });
-      corbeille.occupee += t - saute;
-      tailles = { ...tailles, [id2]: [saute, saute ? 3 : 0, tailles[id2]?.[2] ?? [], 0] };
+      journal.push({ horodatage: maintenant(), regle: regleId, nom: regle.nom, deplace, saute });
+      corbeille.occupee += deplace;
     }
-    surAvancement({ fait: regles.length, total: regles.length, nom: "" });
+    surAvancement({ fait: choix.length, total: choix.length, nom: "" });
     return rapport;
   },
   async journal() {
@@ -201,5 +308,9 @@ export const api: Api = {
   },
   async ouvrirCorbeille() {
     noter("ouvrir_corbeille");
+  },
+  async ouvrirLien(regle, c) {
+    noter("ouvrir_lien", { regle, cle: c });
+    if (scenario === "lien") throw "Steam ne s’est pas ouvert.";
   },
 };

@@ -1,9 +1,22 @@
 // Écran « Ce qui se vide » : mesure au fil de l'eau, cases, aperçu exact, mise à la corbeille.
 import { api } from "./api";
-import { $, etat, FAMILLES, NIVEAUX, tailleDe } from "./etat";
+import {
+  $,
+  $$,
+  choixPourLeCoeur,
+  cleDe,
+  cocherRegle,
+  cochesDe,
+  etat,
+  FAMILLES,
+  NIVEAUX,
+  nettoyerCoches,
+  tailleCochee,
+  tailleDe,
+} from "./etat";
 import { age, date, depuis, duree, echapper, nombre, pluriel, taille } from "./format";
 import { I } from "./icones";
-import type { ApercuVue, LigneMesure, RegleVue } from "./types";
+import type { ApercuVue, EmplacementMesure, LigneMesure, RegleVue } from "./types";
 
 // ---------------------------------------------------------------------------------------------
 // Mesure
@@ -21,6 +34,7 @@ export async function mesurer(): Promise<void> {
   if (etat.mesureEnCours) return;
   etat.mesureEnCours = true;
   etat.erreurMesure = null;
+  delete $("#statut-vider").dataset.message;
   etat.enAttente = new Set(etat.regles.map((r) => r.id));
   rendreVider();
   try {
@@ -32,6 +46,7 @@ export async function mesurer(): Promise<void> {
     etat.lignes = new Map(mesure.lignes.map((l) => [l.id, l]));
     etat.horodatage = mesure.horodatage;
     etat.dureeMs = mesure.duree_ms;
+    nettoyerCoches();
   } catch (e) {
     etat.erreurMesure = String(e);
   } finally {
@@ -133,33 +148,80 @@ function rendreFiltres() {
     .join("");
 }
 
+/** Les emplacements d'une même appli (Cache, Code Cache, GPUCache…) forment une seule ligne. */
+function grouper(liste: EmplacementMesure[]): EmplacementMesure[][] {
+  const groupes = new Map<string, EmplacementMesure[]>();
+  for (const e of liste) {
+    const nom = e.libelle && !e.lien && !e.projet_modifie ? `n:${e.libelle}${e.information ? ":i" : ""}` : `c:${e.cle}`;
+    groupes.set(nom, [...(groupes.get(nom) ?? []), e]);
+  }
+  return [...groupes.values()].sort((a, b) => somme(b) - somme(a));
+}
+
+const somme = (g: EmplacementMesure[]) => g.reduce((s, e) => s + e.taille, 0);
+const dernier = (chemin: string) => chemin.split("\\").pop() ?? chemin;
+const parent = (chemin: string) => chemin.slice(0, Math.max(0, chemin.lastIndexOf("\\")));
+
+function emplacementHTML(r: RegleVue, groupe: EmplacementMesure[]): string {
+  const e = groupe[0] as EmplacementMesure;
+  const plusieurs = groupe.length > 1;
+  const nom = e.libelle ?? e.chemin;
+  const peut = r.niveau !== "information" && !e.information;
+  const cles = groupe.filter((x) => x.taille > 0).map((x) => cleDe(r.id, x));
+  const cochees = cles.filter((c) => etat.coches.has(c)).length;
+  const caseHTML = peut
+    ? `<label class="ligne__case"><input type="checkbox" class="case" data-cles="${echapper(cles.join(" "))}" ${cles.length && cochees === cles.length ? "checked" : ""} ${cochees > 0 && cochees < cles.length ? "data-partiel" : ""} ${cles.length === 0 ? "disabled" : ""} aria-label="Cocher ${echapper(nom)}"></label>`
+    : `<span class="ligne__case ligne__case--info" title="Information seulement">${I.info}</span>`;
+  const meta = [
+    plusieurs
+      ? `<span class="mono">${echapper(parent(e.chemin))}</span><span>${groupe.map((x) => echapper(dernier(x.chemin))).join(", ")}</span>`
+      : e.libelle
+        ? `<span class="mono">${echapper(e.chemin)}</span>`
+        : "",
+    e.projet_modifie ? `<span>Projet modifié le ${date(e.projet_modifie)}</span>` : "",
+    e.dormant ? `<span class="ui-badge ui-badge--warning">Projet dormant</span>` : "",
+    e.date ? `<span>Dernière partie le ${date(e.date)}</span>` : "",
+    e.information && r.niveau !== "information" ? "<span>Gardé\u00a0: partagé ou en usage</span>" : "",
+  ].join("");
+  const lien =
+    e.lien && r.lien_texte
+      ? `<button type="button" class="ui-btn ui-btn--outline ui-btn--sm" data-lien="${r.id}" data-lien-cle="${echapper(e.cle)}" aria-label="${echapper(r.lien_texte)} : ${echapper(nom)}">${echapper(r.lien_texte)}</button>`
+      : "";
+  return `<li class="enfant">
+    ${caseHTML}
+    <div class="enfant__corps"><span class="enfant__nom">${echapper(nom)}</span>${meta ? `<span class="enfant__meta">${meta}</span>` : ""}</div>
+    <div class="enfant__droite"><span class="chiffre">${taille(somme(groupe))}</span>${lien}</div>
+  </li>`;
+}
+
 function ligneHTML(r: RegleVue): string {
   const mesure = etat.lignes.get(r.id);
   const attente = etat.enAttente.has(r.id);
   const info = r.niveau === "information";
   const n = NIVEAUX[r.niveau];
-  const vide = !!mesure && mesure.taille === 0;
-  const coche = etat.coches.has(r.id);
+  const { n: cochees, sur } = cochesDe(r.id);
   const caseHTML = info
     ? `<span class="ligne__case ligne__case--info" title="Information seulement">${I.info}</span>`
-    : `<label class="ligne__case"><input type="checkbox" class="case" data-regle="${r.id}" ${coche ? "checked" : ""} ${vide || !mesure ? "disabled" : ""} aria-label="Cocher ${echapper(r.nom)}"></label>`;
+    : `<label class="ligne__case"><input type="checkbox" class="case" data-regle="${r.id}" ${cochees > 0 && cochees === sur ? "checked" : ""} ${cochees > 0 && cochees < sur ? "data-partiel" : ""} ${sur === 0 ? "disabled" : ""} aria-label="Cocher ${echapper(r.nom)}"></label>`;
   const emplacements = mesure?.emplacements ?? [];
   const ouvert = etat.ouverts.has(r.id);
   const vieux = mesure?.modifie ? age(mesure.modifie) : null;
+  const dormants = emplacements.filter((e) => e.dormant).length;
   const meta = [
     mesure ? `<span>${nombre(mesure.fichiers)} ${pluriel(mesure.fichiers, "fichier", "fichiers")}</span>` : "",
     mesure?.modifie ? `<span>Modifié le ${date(mesure.modifie)}</span>` : "",
     vieux ? `<span class="ancien">${vieux}</span>` : "",
+    dormants ? `<span class="ancien">${dormants} ${pluriel(dormants, "projet dormant", "projets dormants")}</span>` : "",
+    cochees > 0 && cochees < sur ? `<span>${cochees} sur ${sur} cochés</span>` : "",
     mesure && emplacements.length === 0 ? "<span>Absent de ce PC</span>" : "",
   ].join("");
-  const deplier = emplacements.length
-    ? `<button type="button" class="deplier" data-deplier="${r.id}" aria-expanded="${ouvert}">${I.chevron}${emplacements.length} ${pluriel(emplacements.length, "emplacement", "emplacements")}</button>`
+  const groupes = grouper(emplacements);
+  const deplier = groupes.length
+    ? `<button type="button" class="deplier" data-deplier="${r.id}" aria-expanded="${ouvert}">${I.chevron}${groupes.length} ${pluriel(groupes.length, "emplacement", "emplacements")}</button>`
     : "";
   const liste =
     ouvert && emplacements.length
-      ? `<ul class="ligne__emplacements">${emplacements
-          .map((e) => `<li><span class="mono">${echapper(e.chemin)}</span><span class="chiffre">${taille(e.taille)}</span></li>`)
-          .join("")}</ul>`
+      ? `<ul class="enfants" aria-label="${echapper(r.nom)} : emplacements">${groupes.map((g) => emplacementHTML(r, g)).join("")}</ul>`
       : "";
   const tailleTexte = mesure ? taille(mesure.taille) : "…";
   return `<li class="ligne" data-attente="${attente}" data-id="${r.id}">
@@ -168,9 +230,10 @@ function ligneHTML(r: RegleVue): string {
       <div class="ligne__titre"><span class="ligne__nom">${echapper(r.nom)}</span><span class="ui-badge ui-badge--${n.badge}">${n.nom}</span></div>
       <p class="ligne__desc">${echapper(r.consequence)}</p>
       <p class="ligne__meta">${meta}</p>
-      ${deplier}${liste}
+      ${deplier}
     </div>
     <div class="ligne__droite"><span class="chiffre ligne__taille" ${attente ? 'aria-label="En cours de mesure"' : ""}>${tailleTexte}</span></div>
+    ${liste}
   </li>`;
 }
 
@@ -191,19 +254,26 @@ function rendreFamilles() {
   const zone = $("#familles");
   // Garder le focus sur la case ou le bouton qu'on vient d'utiliser.
   const actif = document.activeElement as HTMLElement | null;
-  const cle = actif?.dataset.regle ? `[data-regle="${actif.dataset.regle}"]` : actif?.dataset.deplier ? `[data-deplier="${actif.dataset.deplier}"]` : null;
+  const cle = actif?.dataset.regle
+    ? `[data-regle="${actif.dataset.regle}"]`
+    : actif?.dataset.cles
+      ? `[data-cles="${CSS.escape(actif.dataset.cles)}"]`
+      : actif?.dataset.deplier
+        ? `[data-deplier="${actif.dataset.deplier}"]`
+        : null;
   zone.innerHTML =
     html ||
     (sansDonnees()
       ? `<div class="vide">${I.info}<span>Analyse en cours\u00a0: les emplacements apparaissent dès qu’ils sont mesurés.</span></div>`
       : `<p class="ui-note">Rien dans cette catégorie.</p>`);
+  for (const c of $$<HTMLInputElement>("input[data-partiel]", zone)) c.indeterminate = true;
   if (cle && zone.contains(actif) === false) $<HTMLElement>(cle, zone)?.focus();
 }
 
 export function rendreAction() {
   const barre = $("#barre-action");
   barre.hidden = etat.ecran !== "vider" || etat.coches.size === 0;
-  const total = [...etat.coches].reduce((s, id) => s + tailleDe(id), 0);
+  const total = tailleCochee();
   const n = etat.coches.size;
   $("#action-texte").innerHTML = `<strong>${taille(total)}</strong> cochés dans ${n} ${pluriel(n, "emplacement", "emplacements")}`;
 }
@@ -290,7 +360,7 @@ export async function ouvrirApercu() {
   annuler.hidden = false;
   if (!dialogue.open) dialogue.showModal();
   try {
-    apercu = await api.preparer([...etat.coches]);
+    apercu = await api.preparer(choixPourLeCoeur());
     if (dialogue.open) rendreApercu(apercu);
   } catch (e) {
     $("#apercu-titre").textContent = "Aperçu impossible";
@@ -363,6 +433,16 @@ async function agir() {
   }
 }
 
+async function ouvrirLien(regle: string, cle: string | null) {
+  const statut = $("#statut-vider");
+  try {
+    await api.ouvrirLien(regle, cle);
+  } catch (e) {
+    statut.dataset.message = "1";
+    statut.innerHTML = alerte("Impossible d’ouvrir l’outil", echapper(String(e)));
+  }
+}
+
 // ---------------------------------------------------------------------------------------------
 // Interactions
 // ---------------------------------------------------------------------------------------------
@@ -371,9 +451,13 @@ export function brancherVider(apresAction: () => Promise<void>) {
   rafraichir = apresAction;
   document.addEventListener("change", (e) => {
     const c = e.target as HTMLInputElement;
-    if (!c.dataset.regle) return;
-    if (c.checked) etat.coches.add(c.dataset.regle);
-    else etat.coches.delete(c.dataset.regle);
+    if (c.dataset.regle) cocherRegle(c.dataset.regle, c.checked);
+    else if (c.dataset.cles !== undefined) {
+      for (const cle of c.dataset.cles.split(" ").filter(Boolean)) {
+        if (c.checked) etat.coches.add(cle);
+        else etat.coches.delete(cle);
+      }
+    } else return;
     rendreFamilles();
     rendreAction();
   });
@@ -399,7 +483,7 @@ export function brancherVider(apresAction: () => Promise<void>) {
       $<HTMLElement>(`[data-deplier="${id}"]`)?.focus();
     } else if (b.dataset.action === "tout-vert") {
       for (const r of etat.regles) {
-        if (r.niveau === "se-recree" && tailleDe(r.id) > 0) etat.coches.add(r.id);
+        if (r.niveau === "se-recree") cocherRegle(r.id, true);
       }
       rendreFamilles();
       rendreAction();
@@ -411,6 +495,8 @@ export function brancherVider(apresAction: () => Promise<void>) {
       void ouvrirApercu();
     } else if (b.dataset.action === "relancer") {
       void mesurer();
+    } else if (b.dataset.lien) {
+      void ouvrirLien(b.dataset.lien, b.dataset.lienCle ?? null);
     }
   });
   $("#apercu-valider").addEventListener("click", (e) => {

@@ -1,3 +1,4 @@
+# Source : variable TEMP de Windows
 id = "temp"
 famille = "systeme"
 nom = "Fichiers temporaires"

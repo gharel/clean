@@ -1,0 +1,15 @@
+# Source : profils Chromium : Service Worker\CacheStorage
+id = "caches-service-worker"
+famille = "nav"
+nom = "Caches hors connexion des applis (Service Worker)"
+niveau = "se-recree"
+consequence = "Les pages des applis se retéléchargent à la prochaine ouverture."
+methode = "contenu"
+generique = true
+
+[recherche]
+racines = ['%LOCALAPPDATA%', '%APPDATA%']
+noms = ["CacheStorage"]
+parent = "Service Worker"
+profondeur = 4
+ignorer = ["Programs", "Packages", "Temp", "node_modules", "npm-cache", "pip", "uv", "Docker", "wsl", "JetBrains"]

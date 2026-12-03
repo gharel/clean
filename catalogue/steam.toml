@@ -1,0 +1,10 @@
+# Source : steamapps\libraryfolders.vdf et appmanifest_*.acf
+id = "steam"
+famille = "jeux"
+nom = "Jeux Steam"
+niveau = "information"
+consequence = "Un jeu se désinstalle avec Steam, qui libère aussi ses fichiers ailleurs. Ses sauvegardes dans le nuage restent."
+methode = "dossier"
+source = "steam"
+emplacements = ['%STEAM_PATH%', '%ProgramFiles(x86)%\Steam']
+lien_texte = "Désinstaller avec Steam"

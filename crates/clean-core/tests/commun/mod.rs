@@ -135,11 +135,11 @@ pub fn interdits() -> Arc<Interdits> {
 }
 
 pub fn contenu(chemin: &Path) -> Emplacement {
-    Emplacement { chemin: chemin.to_path_buf(), methode: Methode::Contenu }
+    Emplacement::simple(chemin.to_path_buf(), Methode::Contenu)
 }
 
 pub fn dossier_entier(chemin: &Path) -> Emplacement {
-    Emplacement { chemin: chemin.to_path_buf(), methode: Methode::Dossier }
+    Emplacement::simple(chemin.to_path_buf(), Methode::Dossier)
 }
 
 fn verifier_dans_le_bac(bac: &Path, chemins: &[PathBuf]) {

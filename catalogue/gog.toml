@@ -1,0 +1,10 @@
+# Source : registre : HKLM\SOFTWARE\WOW6432Node\GOG.com\Games
+id = "gog"
+famille = "jeux"
+nom = "Jeux GOG"
+niveau = "information"
+consequence = "Un jeu se désinstalle avec GOG Galaxy ou dans les applications installées de Windows."
+methode = "dossier"
+source = "gog"
+lien = "ms-settings:appsfeatures"
+lien_texte = "Ouvrir les applications installées"

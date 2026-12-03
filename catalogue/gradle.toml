@@ -1,0 +1,9 @@
+# Source : docs.gradle.org (GRADLE_USER_HOME)
+id = "gradle"
+famille = "dev"
+nom = "Caches de Gradle"
+niveau = "se-recree"
+consequence = "Gradle retélécharge les dépendances à la prochaine construction."
+methode = "contenu"
+emplacements = ['%GRADLE_USER_HOME%\caches', '%USERPROFILE%\.gradle\caches']
+programmes = ["java.exe"]

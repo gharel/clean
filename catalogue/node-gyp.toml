@@ -1,0 +1,8 @@
+# Source : github.com/nodejs/node-gyp
+id = "node-gyp"
+famille = "dev"
+nom = "En-têtes de node-gyp"
+niveau = "se-recree"
+consequence = "node-gyp retélécharge les en-têtes de Node à la prochaine compilation d’un module natif."
+methode = "contenu"
+emplacements = ['%LOCALAPPDATA%\node-gyp\Cache']

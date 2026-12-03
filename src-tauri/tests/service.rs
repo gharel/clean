@@ -317,7 +317,9 @@ fn aucune_commande_ne_prend_de_chemin() {
                 || parametre.starts_with("app: AppHandle")
                 || parametre == "id: u64"
                 || parametre == "jeton: u64"
-                || parametre == "regles: Vec<String>";
+                || parametre == "regles: Vec<String>"
+                || parametre == "regle: String"
+                || parametre == "cle: Option<String>";
             assert!(permis, "paramètre non prévu dans une commande : {parametre}");
         }
     }
@@ -349,4 +351,38 @@ fn aucune_permission_dangereuse() {
             }
         }
     }
+}
+
+/// Spec 003 : un emplacement se choisit seul par sa clé, jamais par son chemin.
+#[test]
+fn un_seul_emplacement_par_sa_cle() {
+    let m = monde("cle");
+    m.bac.fichier(r"Utilisateur\.cache\huggingface\hub\models--org--a\blobs\x", &[1u8; 4000]);
+    m.bac.fichier(r"Utilisateur\.cache\huggingface\hub\models--org--b\blobs\y", &[2u8; 4000]);
+    m.bac.fichier(r"Utilisateur\AppData\Local\Google\DriveFS\cache\z", b"drive");
+    let mesure = m.service.mesurer(&|_| {}).unwrap();
+    let hf = mesure.lignes.iter().find(|l| l.id == "huggingface").unwrap();
+    assert_eq!(hf.emplacements.len(), 2);
+    let a = hf.emplacements.iter().find(|e| e.libelle.as_deref() == Some("models--org--a")).unwrap();
+    assert!(a.cle.chars().all(|c| c.is_ascii_hexdigit()) && a.cle.len() == 16, "clé opaque : {}", a.cle);
+
+    let apercu = m.service.preparer(&[format!("huggingface/{}", a.cle)]).unwrap();
+    assert_eq!(apercu.groupes.len(), 1);
+    m.service.executer(apercu.id, &|_| {}).unwrap();
+    let hub = m.bac.0.join(r"Utilisateur\.cache\huggingface\hub");
+    assert!(!hub.join("models--org--a").exists());
+    assert!(hub.join("models--org--b").exists(), "l’autre modèle reste");
+
+    assert!(m.service.preparer(&["huggingface/0123456789abcdef".to_string()]).is_err(), "clé inconnue");
+    assert!(m.service.preparer(&["google-drive".to_string()]).is_err(), "information seulement");
+    let drive = mesure.lignes.iter().find(|l| l.id == "google-drive").unwrap();
+    assert!(drive.emplacements.iter().all(|e| e.information));
+}
+
+#[test]
+fn les_liens_viennent_du_catalogue() {
+    let m = monde("liens");
+    assert_eq!(m.service.lien("epic", None).unwrap(), "com.epicgames.launcher://store");
+    assert!(m.service.lien("npm", None).is_err());
+    assert!(m.service.lien("inconnue", None).is_err());
 }

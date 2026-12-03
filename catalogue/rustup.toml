@@ -1,0 +1,10 @@
+# Source : rust-lang.github.io/rustup (RUSTUP_HOME, settings.toml)
+id = "rustup"
+famille = "dev"
+nom = "Rust : chaînes d’outils autres que celle par défaut"
+niveau = "a-verifier"
+consequence = "Un projet qui épingle une de ces versions la retéléchargera (« rustup toolchain install »)."
+methode = "dossier"
+source = "rustup"
+emplacements = ['%RUSTUP_HOME%', '%USERPROFILE%\.rustup']
+programmes = ["cargo.exe", "rustc.exe", "rust-analyzer.exe"]

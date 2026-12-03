@@ -1,0 +1,16 @@
+# Règle générique : environnements .venv à côté d’un pyproject.toml
+id = "python-venv"
+famille = "dev"
+nom = "Environnements Python des projets (.venv)"
+niveau = "se-recree"
+consequence = "Le projet ne se lance plus avant « uv sync » (ou pip install)."
+methode = "dossier"
+programmes = ["python.exe"]
+
+[recherche]
+racines = ['%USERPROFILE%']
+noms = [".venv"]
+voisins = ["pyproject.toml", "requirements.txt", "setup.py"]
+profondeur = 7
+ignorer = ["AppData", "OneDrive", "Dropbox", "Google Drive", "iCloudDrive", "node_modules", "target"]
+projet = true

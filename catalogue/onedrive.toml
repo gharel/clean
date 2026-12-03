@@ -1,0 +1,8 @@
+# Source : support.microsoft.com : Fichiers à la demande
+id = "onedrive"
+famille = "sync"
+nom = "OneDrive : fichiers gardés sur ce PC"
+niveau = "information"
+consequence = "Clean n’y touche jamais. Dans OneDrive, « Libérer de l’espace » sur un dossier le garde en ligne seulement."
+methode = "contenu"
+emplacements = ['%OneDrive%', '%USERPROFILE%\OneDrive']

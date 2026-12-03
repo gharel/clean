@@ -13,6 +13,7 @@ pub mod corbeille;
 pub mod format;
 pub mod journal;
 pub mod mesure;
+mod sources;
 
 #[allow(unsafe_code)]
 mod win;

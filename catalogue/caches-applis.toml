@@ -1,0 +1,15 @@
+# Source : structure des profils Chromium (dossier de données utilisateur d’Electron)
+id = "caches-applis"
+famille = "nav"
+nom = "Caches des applis (Electron et Chromium)"
+niveau = "se-recree"
+consequence = "Chaque appli recrée ses caches à sa prochaine ouverture, un peu plus lente. Ses conversations, réglages et sessions ne sont jamais touchés."
+methode = "contenu"
+generique = true
+
+[recherche]
+racines = ['%LOCALAPPDATA%', '%APPDATA%']
+noms = ["Cache", "Code Cache", "GPUCache", "DawnCache", "DawnGraphiteCache", "DawnWebGPUCache", "GrShaderCache", "GraphiteDawnCache", "ShaderCache"]
+voisins = ["Local State", "Preferences"]
+profondeur = 3
+ignorer = ["Programs", "Packages", "Temp", "node_modules", "npm-cache", "pip", "uv", "Docker", "wsl", "JetBrains"]

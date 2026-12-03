@@ -1,0 +1,9 @@
+# Source : profils Chromium d’Edge
+id = "edge"
+famille = "nav"
+nom = "Edge : caches"
+niveau = "se-recree"
+consequence = "Edge recrée ses caches ; les pages se rechargent un peu plus lentement. Mots de passe, historique et sessions restent en place."
+methode = "contenu"
+emplacements = ['%LOCALAPPDATA%\Microsoft\Edge\User Data\*\Cache', '%LOCALAPPDATA%\Microsoft\Edge\User Data\*\Code Cache', '%LOCALAPPDATA%\Microsoft\Edge\User Data\*\GPUCache', '%LOCALAPPDATA%\Microsoft\Edge\User Data\*\Service Worker\CacheStorage', '%LOCALAPPDATA%\Microsoft\Edge\User Data\ShaderCache', '%LOCALAPPDATA%\Microsoft\Edge\User Data\GrShaderCache', '%LOCALAPPDATA%\Microsoft\Edge\User Data\GraphiteDawnCache']
+programmes = ["msedge.exe"]

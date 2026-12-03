@@ -276,3 +276,25 @@ fn parcourir_rapide<'a>(dossier: &Path, exclure: &[String], etat: &'a EtatRapide
         total.ajouter(&locale);
     }
 }
+
+// ---------------------------------------------------------------------------------------------
+// Emplacements du catalogue
+// ---------------------------------------------------------------------------------------------
+
+/// Mesure rapide d'un emplacement du catalogue : son dossier (sans les entrées exclues, pour la
+/// méthode « contenu »), ou la somme de ses fichiers (méthode « fichiers »).
+pub fn mesurer_emplacement_rapide(emplacement: &crate::catalogue::Emplacement, exclure: &[String]) -> Mesure {
+    use crate::catalogue::Methode;
+    match emplacement.methode {
+        Methode::Fichiers => {
+            let mut total = Mesure::vide(false);
+            for fichier in &emplacement.fichiers {
+                total.ajouter(&mesurer_rapide(fichier));
+            }
+            total.liberable = None;
+            total
+        }
+        Methode::Contenu => mesurer_rapide_sauf(&emplacement.chemin, exclure),
+        Methode::Dossier => mesurer_rapide(&emplacement.chemin),
+    }
+}

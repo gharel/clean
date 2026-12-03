@@ -20,11 +20,12 @@ export const api: Api = {
     avecEvenement<MesureSauvee, LigneMesure>("mesure-ligne", surLigne, () => invoke("mesurer")),
   espace: () => invoke("espace"),
   etatCorbeille: () => invoke("etat_corbeille"),
-  preparer: (regles) => invoke("preparer", { regles }),
+  preparer: (choix) => invoke("preparer", { regles: choix }),
   executer: (id, surAvancement) =>
     avecEvenement<RapportVue, Avancement>("avancement", surAvancement, () => invoke("executer", { id })),
   journal: () => invoke("journal"),
   demanderVidage: () => invoke("demander_vidage"),
   viderCorbeille: (jeton) => invoke("vider_corbeille", { jeton }),
   ouvrirCorbeille: () => invoke("ouvrir_corbeille"),
+  ouvrirLien: (regle, cle) => invoke("ouvrir_lien", { regle, cle }),
 };

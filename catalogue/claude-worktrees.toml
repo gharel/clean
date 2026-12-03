@@ -1,0 +1,20 @@
+# Source : Claude Code : dossier .claude/worktrees des dépôts
+id = "claude-worktrees"
+famille = "ia"
+nom = "Claude Code : copies de travail de plus de 30 jours"
+niveau = "a-verifier"
+consequence = "Copies de travail créées pour des tâches anciennes ; ce qui n’a pas été commité part aussi, récupérable dans la corbeille. « git worktree prune » nettoie ensuite le dépôt."
+methode = "contenu"
+programmes = ["claude.exe"]
+
+[recherche]
+racines = ['%USERPROFILE%']
+noms = ["worktrees"]
+parent = ".claude"
+profondeur = 8
+ignorer = ["AppData", "OneDrive", "Dropbox", "Google Drive", "iCloudDrive", "node_modules", "target"]
+
+[decouper]
+profondeur = 1
+age_min_jours = 30
+fichiers = false

@@ -1,3 +1,4 @@
+# Source : doc.rust-lang.org/cargo/guide/cargo-home.html (CARGO_HOME, registry)
 id = "cargo"
 famille = "dev"
 nom = "Registre Cargo"

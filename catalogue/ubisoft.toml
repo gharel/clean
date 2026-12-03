@@ -1,0 +1,10 @@
+# Source : registre : HKLM\SOFTWARE\WOW6432Node\Ubisoft\Launcher\Installs
+id = "ubisoft"
+famille = "jeux"
+nom = "Jeux Ubisoft"
+niveau = "information"
+consequence = "Un jeu se désinstalle avec Ubisoft Connect."
+methode = "dossier"
+source = "ubisoft"
+lien = "uplay://"
+lien_texte = "Ouvrir Ubisoft Connect"

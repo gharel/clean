@@ -1,0 +1,8 @@
+# Source : getcomposer.org/doc/03-cli.md (COMPOSER_CACHE_DIR)
+id = "composer"
+famille = "dev"
+nom = "Cache Composer"
+niveau = "se-recree"
+consequence = "Composer retélécharge les paquets à la prochaine installation."
+methode = "contenu"
+emplacements = ['%COMPOSER_CACHE_DIR%', '%LOCALAPPDATA%\Composer']

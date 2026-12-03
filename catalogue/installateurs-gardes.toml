@@ -1,0 +1,9 @@
+# Source : electron-updater : dossier <appli>-updater
+id = "installateurs-gardes"
+famille = "systeme"
+nom = "Installateurs de mises à jour déjà appliquées"
+niveau = "se-recree"
+consequence = "Ces installateurs ont déjà servi ; l’appli retélécharge sa prochaine mise à jour."
+methode = "contenu"
+generique = true
+emplacements = ['%LOCALAPPDATA%\*-updater']

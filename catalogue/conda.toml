@@ -1,0 +1,9 @@
+# Source : docs.conda.io (pkgs_dirs)
+id = "conda"
+famille = "dev"
+nom = "Paquets téléchargés de Conda"
+niveau = "a-verifier"
+consequence = "Les environnements existants restent utilisables ; un nouvel environnement retélécharge ses paquets. « conda clean » fait la même chose, sans corbeille."
+methode = "contenu"
+emplacements = ['%CONDA_PKGS_DIRS%', '%USERPROFILE%\miniconda3\pkgs', '%USERPROFILE%\anaconda3\pkgs', '%USERPROFILE%\miniforge3\pkgs']
+programmes = ["conda.exe", "python.exe"]

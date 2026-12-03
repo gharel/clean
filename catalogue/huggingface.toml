@@ -1,3 +1,4 @@
+# Source : huggingface.co/docs/huggingface_hub/guides/manage-cache (HF_HOME, hub)
 id = "huggingface"
 famille = "ia"
 nom = "Modèles Hugging Face"
@@ -5,3 +6,7 @@ niveau = "a-verifier"
 consequence = "Chaque modèle retiré se retélécharge à sa prochaine utilisation, parfois plusieurs Go."
 methode = "contenu"
 emplacements = ['%HF_HUB_CACHE%', '%HF_HOME%\hub', '%USERPROFILE%\.cache\huggingface\hub']
+
+[decouper]
+profondeur = 1
+fichiers = false

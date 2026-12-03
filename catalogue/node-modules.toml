@@ -1,3 +1,4 @@
+# Règle générique : node_modules à côté d’un package.json
 id = "node-modules"
 famille = "dev"
 nom = "Dépendances des projets JavaScript (node_modules)"
@@ -8,7 +9,8 @@ programmes = ["node.exe"]
 
 [recherche]
 racines = ['%USERPROFILE%']
-nom = "node_modules"
-voisin = "package.json"
-profondeur = 6
+noms = ["node_modules"]
+voisins = ["package.json"]
+profondeur = 7
+projet = true
 ignorer = ["AppData", "OneDrive", "Dropbox", "Google Drive", "iCloudDrive"]

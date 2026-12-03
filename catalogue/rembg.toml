@@ -1,0 +1,8 @@
+# Source : github.com/danielgatis/rembg (U2NET_HOME)
+id = "rembg"
+famille = "ia"
+nom = "Modèles de rembg"
+niveau = "a-verifier"
+consequence = "Le modèle de détourage se retélécharge à sa prochaine utilisation."
+methode = "contenu"
+emplacements = ['%U2NET_HOME%', '%USERPROFILE%\.u2net']

@@ -382,6 +382,79 @@ pub(crate) fn dword_utilisateur(cle: &str, valeur: &str) -> Option<u32> {
     (resultat == ERROR_SUCCESS).then_some(donnee)
 }
 
+/// Ruche du registre lue par Clean (lecture seule).
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum Ruche {
+    Utilisateur,
+    Machine,
+}
+
+fn ruche(r: Ruche) -> windows::Win32::System::Registry::HKEY {
+    match r {
+        Ruche::Utilisateur => HKEY_CURRENT_USER,
+        Ruche::Machine => windows::Win32::System::Registry::HKEY_LOCAL_MACHINE,
+    }
+}
+
+/// Lit une valeur texte (REG_SZ ou REG_EXPAND_SZ, développée) ; `None` si elle n'existe pas.
+pub(crate) fn texte_registre(r: Ruche, cle: &str, valeur: &str) -> Option<String> {
+    use windows::Win32::System::Registry::{RRF_RT_REG_EXPAND_SZ, RRF_RT_REG_SZ};
+    let cle = large(OsStr::new(cle));
+    let valeur = large(OsStr::new(valeur));
+    let mut tampon = vec![0u16; 2048];
+    let mut taille = (tampon.len() * 2) as u32;
+    // SÛRETÉ : chaînes terminées par zéro ; `tampon` possédé ici, sa taille en octets est passée.
+    let resultat = unsafe {
+        RegGetValueW(
+            ruche(r),
+            PCWSTR(cle.as_ptr()),
+            PCWSTR(valeur.as_ptr()),
+            RRF_RT_REG_SZ | RRF_RT_REG_EXPAND_SZ,
+            None,
+            Some(tampon.as_mut_ptr().cast::<c_void>()),
+            Some(&raw mut taille),
+        )
+    };
+    (resultat == ERROR_SUCCESS).then(|| depuis_large(&tampon).to_string_lossy().into_owned())
+}
+
+/// Noms des sous-clés d'une clé du registre (lecture seule) ; vide si la clé n'existe pas.
+pub(crate) fn sous_cles(r: Ruche, cle: &str) -> Vec<String> {
+    use windows::Win32::System::Registry::{HKEY, KEY_READ, RegCloseKey, RegEnumKeyExW, RegOpenKeyExW};
+    let cle = large(OsStr::new(cle));
+    let mut ouverte = HKEY::default();
+    let mut noms = Vec::new();
+    // SÛRETÉ : chaîne terminée par zéro ; la clé ouverte est refermée avant de sortir ; chaque
+    // nom est écrit dans `tampon`, possédé ici, dont la taille en caractères est passée.
+    unsafe {
+        if RegOpenKeyExW(ruche(r), PCWSTR(cle.as_ptr()), None, KEY_READ, &raw mut ouverte) != ERROR_SUCCESS {
+            return noms;
+        }
+        let mut index = 0u32;
+        loop {
+            let mut tampon = [0u16; 256];
+            let mut longueur = tampon.len() as u32;
+            let resultat = RegEnumKeyExW(
+                ouverte,
+                index,
+                Some(windows::core::PWSTR(tampon.as_mut_ptr())),
+                &raw mut longueur,
+                None,
+                None,
+                None,
+                None,
+            );
+            if resultat != ERROR_SUCCESS {
+                break;
+            }
+            noms.push(depuis_large(&tampon[..longueur as usize]).to_string_lossy().into_owned());
+            index += 1;
+        }
+        let _ = RegCloseKey(ouverte);
+    }
+    noms
+}
+
 /// Dossiers connus de Windows (profil, Documents, Bureau…), redirections comprises.
 pub(crate) fn dossiers_connus(ids: &[windows::core::GUID]) -> Vec<PathBuf> {
     use windows::Win32::UI::Shell::{KNOWN_FOLDER_FLAG, SHGetKnownFolderPath};

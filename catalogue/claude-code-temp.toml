@@ -1,3 +1,4 @@
+# Source : fichiers de sortie des tâches de Claude Code, dans %TEMP%\claude
 id = "claude-code-temp"
 famille = "ia"
 nom = "Claude Code : fichiers temporaires"

@@ -1,0 +1,9 @@
+# Source : maven.apache.org (dépôt local)
+id = "maven"
+famille = "dev"
+nom = "Dépôt local de Maven"
+niveau = "se-recree"
+consequence = "Maven retélécharge les dépendances à la prochaine construction."
+methode = "contenu"
+emplacements = ['%USERPROFILE%\.m2\repository']
+programmes = ["java.exe"]

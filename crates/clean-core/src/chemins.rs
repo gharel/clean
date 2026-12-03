@@ -223,6 +223,20 @@ impl Interdits {
         Ok(())
     }
 
+    /// Refuse le dossier d'un emplacement « fichiers » (vidages mémoire à la racine de
+    /// LocalAppData) : il ne doit être ni une racine ni dans un arbre protégé. Il peut contenir
+    /// des dossiers protégés : seuls des fichiers de premier niveau, vérifiés un par un, partent.
+    pub fn verifier_hors_arbres(&self, chemin: &Path) -> Result<(), Refus> {
+        let cle = normaliser(chemin);
+        racine_refusee(&cle, chemin)?;
+        for arbre in &self.arbres {
+            if dans(&cle, &arbre.cle) {
+                return Err(Refus::Interdit(arbre.affiche.clone()));
+            }
+        }
+        Ok(())
+    }
+
     /// Refuse un chemin (canonique) protégé. Les racines de disque sont toujours refusées.
     pub fn verifier(&self, chemin: &Path) -> Result<(), Refus> {
         let cle = normaliser(chemin);

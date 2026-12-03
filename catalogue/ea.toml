@@ -1,0 +1,10 @@
+# Source : dossier d’installation par défaut de l’appli EA
+id = "ea"
+famille = "jeux"
+nom = "Jeux EA"
+niveau = "information"
+consequence = "Un jeu se désinstalle avec l’appli EA ou dans les applications installées de Windows."
+methode = "contenu"
+emplacements = ['%ProgramFiles%\EA Games\*']
+lien = "ms-settings:appsfeatures"
+lien_texte = "Ouvrir les applications installées"

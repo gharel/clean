@@ -1,0 +1,8 @@
+# Source : help.dropbox.com
+id = "dropbox"
+famille = "sync"
+nom = "Dropbox : fichiers gardés sur ce PC"
+niveau = "information"
+consequence = "Clean n’y touche jamais. Dans Dropbox, « Rendre disponible en ligne uniquement » libère la place."
+methode = "contenu"
+emplacements = ['%USERPROFILE%\Dropbox']

@@ -20,7 +20,7 @@ use clean_core::catalogue::{self, Catalogue, Famille, Niveau};
 use clean_core::chemins::Interdits;
 use clean_core::corbeille::{self, Corbeille, EtatCorbeille};
 use clean_core::journal::Journal;
-use clean_core::mesure::mesurer_rapide_sauf;
+use clean_core::mesure::mesurer_emplacement_rapide;
 
 /// Un aperçu sert une fois, et dans les dix minutes.
 pub const VALIDITE_APERCU: Duration = Duration::from_secs(10 * 60);
@@ -40,14 +40,35 @@ pub struct RegleVue {
     pub famille: Famille,
     pub niveau: Niveau,
     pub consequence: String,
+    /// Texte du bouton qui ouvre l'outil concerné (lanceur de jeux), s'il y en a un.
+    pub lien_texte: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct EmplacementMesure {
+    /// Identifiant opaque pour choisir cet emplacement seul (jamais un chemin).
+    #[serde(default)]
+    pub cle: String,
     pub chemin: String,
+    #[serde(default)]
+    pub libelle: Option<String>,
     pub taille: u64,
     pub fichiers: u64,
     pub modifie: Option<u64>,
+    /// Montré, jamais proposé.
+    #[serde(default)]
+    pub information: bool,
+    /// Dernière modification du projet voisin, et s'il dort depuis plus que le délai réglé.
+    #[serde(default)]
+    pub projet_modifie: Option<u64>,
+    #[serde(default)]
+    pub dormant: bool,
+    /// Date propre (dernière partie d'un jeu).
+    #[serde(default)]
+    pub date: Option<u64>,
+    /// Un lien ouvre l'outil concerné pour cet emplacement (désinstaller ce jeu avec Steam).
+    #[serde(default)]
+    pub lien: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -181,7 +202,12 @@ pub struct Service {
     jetons: Mutex<HashMap<u64, Instant>>,
     compteur: AtomicU64,
     mesure_en_cours: AtomicBool,
+    /// Délai avant qu'un projet soit dit « dormant », en jours.
+    pub dormant_jours: std::sync::atomic::AtomicU32,
 }
+
+/// Délai par défaut avant qu'un projet soit dit « dormant ».
+pub const DORMANT_PAR_DEFAUT: u32 = 90;
 
 fn erreur(message: impl Into<String>) -> String {
     message.into()
@@ -218,6 +244,7 @@ impl Service {
             jetons: Mutex::new(HashMap::new()),
             compteur: AtomicU64::new(1),
             mesure_en_cours: AtomicBool::new(false),
+            dormant_jours: std::sync::atomic::AtomicU32::new(DORMANT_PAR_DEFAUT),
         }
     }
 
@@ -236,6 +263,7 @@ impl Service {
                 famille: r.famille,
                 niveau: r.niveau,
                 consequence: r.consequence.clone(),
+                lien_texte: r.lien_texte.clone(),
             })
             .collect()
     }
@@ -253,23 +281,34 @@ impl Service {
         }
         let debut = Instant::now();
         let env: &(dyn Fn(&str) -> Option<String> + Sync) = &*self.env;
+        let limite = maintenant().saturating_sub(u64::from(self.dormant_jours.load(Ordering::SeqCst)) * 86_400);
         let mut lignes: Vec<LigneMesure> = self
             .catalogue
             .regles
             .par_iter()
             .map(|regle| {
-                let emplacements: Vec<EmplacementMesure> = catalogue::resoudre(regle, env)
+                let mut emplacements: Vec<EmplacementMesure> = self
+                    .catalogue
+                    .emplacements(regle, env)
                     .into_iter()
                     .map(|e| {
-                        let m = mesurer_rapide_sauf(&e.chemin, &regle.exclure);
+                        let m = mesurer_emplacement_rapide(&e, &regle.exclure);
                         EmplacementMesure {
-                            chemin: affichable(&e.chemin),
+                            cle: e.cle(),
+                            chemin: affichable(if e.fichiers.len() == 1 { &e.fichiers[0] } else { &e.chemin }),
+                            libelle: e.libelle.clone(),
                             taille: m.taille,
                             fichiers: m.fichiers,
                             modifie: m.modifie,
+                            information: e.information || regle.niveau == Niveau::Information,
+                            projet_modifie: e.projet_modifie,
+                            dormant: e.projet_modifie.is_some_and(|d| d < limite),
+                            date: e.date,
+                            lien: e.lien.is_some() || regle.lien.is_some(),
                         }
                     })
                     .collect();
+                emplacements.sort_by_key(|e| std::cmp::Reverse(e.taille));
                 let ligne = LigneMesure {
                     id: regle.id.clone(),
                     taille: emplacements.iter().map(|e| e.taille).sum(),
@@ -302,7 +341,49 @@ impl Service {
         self.corbeille.etat(&self.volume).map_err(|e| e.to_string())
     }
 
-    /// Prépare l'aperçu exact des règles cochées. Ne modifie rien.
+    /// Les emplacements choisis : « regle » (tous ceux qu'on peut vider) ou « regle/cle » (un seul).
+    fn choisir(&self, choix: &[String]) -> Result<Vec<(&catalogue::Regle, Vec<catalogue::Emplacement>)>, String> {
+        let mut retenus: Vec<(&catalogue::Regle, Vec<catalogue::Emplacement>)> = Vec::new();
+        for texte in choix {
+            let (id, cle) = match texte.split_once('/') {
+                Some((id, cle)) => (id, Some(cle)),
+                None => (texte.as_str(), None),
+            };
+            let Some(regle) = self.catalogue.regle(id) else {
+                return Err(format!("Règle inconnue : {id}."));
+            };
+            if regle.niveau == Niveau::Information {
+                return Err(format!("{} est en information seulement : Clean n’y touche pas.", regle.nom));
+            }
+            let tous = self.catalogue.emplacements(regle, &*self.env);
+            let choisis: Vec<catalogue::Emplacement> = match cle {
+                None => tous.into_iter().filter(|e| !e.information).collect(),
+                Some(cle) => {
+                    let e = tous
+                        .into_iter()
+                        .find(|e| e.cle() == cle)
+                        .ok_or_else(|| format!("{} : cet emplacement n’existe plus. Relancez l’analyse.", regle.nom))?;
+                    if e.information {
+                        return Err(format!("{} : cet emplacement est montré seulement.", regle.nom));
+                    }
+                    vec![e]
+                }
+            };
+            match retenus.iter_mut().find(|(r, _)| r.id == regle.id) {
+                Some((_, liste)) => {
+                    for e in choisis {
+                        if !liste.iter().any(|x| x.cle() == e.cle()) {
+                            liste.push(e);
+                        }
+                    }
+                }
+                None => retenus.push((regle, choisis)),
+            }
+        }
+        Ok(retenus)
+    }
+
+    /// Prépare l'aperçu exact de ce qui est coché (règles entières ou emplacements). Ne modifie rien.
     pub fn preparer(&self, regles: &[String]) -> Result<ApercuVue, String> {
         if regles.is_empty() {
             return Err(erreur("Aucune règle cochée."));
@@ -310,18 +391,9 @@ impl Service {
         let mut gardes: Vec<(String, Apercu)> = Vec::new();
         let mut groupes = Vec::new();
         let mut programmes_regles: Vec<String> = Vec::new();
-        for id in regles {
-            let Some(regle) = self.catalogue.regle(id) else {
-                return Err(format!("Règle inconnue : {id}."));
-            };
-            if regle.niveau == Niveau::Information {
-                return Err(format!("{} est en information seulement : Clean n’y touche pas.", regle.nom));
-            }
-            if gardes.iter().any(|(r, _)| r == id) || groupes.iter().any(|g: &GroupeApercu| &g.regle == id) {
-                continue;
-            }
+        for (regle, emplacements) in self.choisir(regles)? {
             programmes_regles.extend(regle.programmes.iter().cloned());
-            for emplacement in catalogue::resoudre(regle, &*self.env) {
+            for emplacement in emplacements {
                 match apercu::preparer(&emplacement, &regle.exclure, &self.interdits) {
                     Ok(a) => {
                         groupes.push(GroupeApercu {
@@ -447,6 +519,23 @@ impl Service {
         }
         avancement(Avancement { fait: total, total, nom: String::new() });
         Ok(rapport)
+    }
+
+    /// Le lien qui ouvre l'outil d'une règle ou d'un de ses emplacements (lanceur de jeux,
+    /// réglages de Windows). Jamais une page web ni un fichier : le lien est revérifié ici.
+    pub fn lien(&self, regle: &str, cle: Option<&str>) -> Result<String, String> {
+        let regle = self.catalogue.regle(regle).ok_or_else(|| format!("Règle inconnue : {regle}."))?;
+        let lien = match cle {
+            Some(cle) => self
+                .catalogue
+                .emplacements(regle, &*self.env)
+                .into_iter()
+                .find(|e| e.cle() == cle)
+                .and_then(|e| e.lien)
+                .or_else(|| regle.lien.clone()),
+            None => regle.lien.clone(),
+        };
+        lien.filter(|l| catalogue::lien_permis(l)).ok_or_else(|| erreur("Aucun lien pour cet emplacement."))
     }
 
     pub fn journal(&self) -> Vec<EntreeJournal> {

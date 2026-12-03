@@ -1,0 +1,8 @@
+# Source : python-poetry.org/docs/configuration (cache-dir)
+id = "poetry"
+famille = "dev"
+nom = "Cache Poetry"
+niveau = "se-recree"
+consequence = "Poetry retélécharge les paquets à la prochaine installation."
+methode = "contenu"
+emplacements = ['%POETRY_CACHE_DIR%', '%LOCALAPPDATA%\pypoetry\Cache']

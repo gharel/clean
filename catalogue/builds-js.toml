@@ -1,0 +1,16 @@
+# Règle générique : dossiers de build à côté d’un package.json
+id = "builds-js"
+famille = "dev"
+nom = "Dossiers de build des projets JavaScript (dist, build)"
+niveau = "se-recree"
+consequence = "La prochaine construction du projet les recrée. Seuls ceux que le .gitignore du projet cite sont proposés."
+methode = "dossier"
+
+[recherche]
+racines = ['%USERPROFILE%']
+noms = ["dist", "build"]
+voisins = ["package.json"]
+profondeur = 7
+ignorer = ["AppData", "OneDrive", "Dropbox", "Google Drive", "iCloudDrive", "node_modules", "target"]
+dans_gitignore = true
+projet = true

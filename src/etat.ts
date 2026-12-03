@@ -1,5 +1,5 @@
 // État partagé de la fenêtre, et petits outils DOM.
-import type { Espace, EtatCorbeille, Famille, LigneMesure, Niveau, RegleVue } from "./types";
+import type { EmplacementMesure, Espace, EtatCorbeille, Famille, LigneMesure, Niveau, RegleVue } from "./types";
 
 export const $ = <T extends Element = HTMLElement>(s: string, r: ParentNode = document) => r.querySelector(s) as T;
 export const $$ = <T extends Element = HTMLElement>(s: string, r: ParentNode = document) => [
@@ -51,6 +51,7 @@ export interface Etat {
   corbeille: EtatCorbeille | null;
   famille: "tout" | Famille;
   niveau: Niveau | null;
+  /** Emplacements cochés, en « regle/cle ». */
   coches: Set<string>;
   ouverts: Set<string>;
 }
@@ -74,3 +75,48 @@ export const etat: Etat = {
 
 export const regle = (id: string) => etat.regles.find((r) => r.id === id);
 export const tailleDe = (id: string) => etat.lignes.get(id)?.taille ?? 0;
+
+/** Ce qu'on peut cocher dans une règle : ses emplacements mesurés, non vides, hors information. */
+export function choisissables(id: string): EmplacementMesure[] {
+  const r = regle(id);
+  if (!r || r.niveau === "information") return [];
+  return (etat.lignes.get(id)?.emplacements ?? []).filter((e) => !e.information && e.taille > 0);
+}
+
+export const cleDe = (id: string, e: EmplacementMesure) => `${id}/${e.cle}`;
+
+/** Combien de cases cochées dans une règle, sur combien possibles. */
+export function cochesDe(id: string): { n: number; sur: number } {
+  const liste = choisissables(id);
+  return { n: liste.filter((e) => etat.coches.has(cleDe(id, e))).length, sur: liste.length };
+}
+
+export function cocherRegle(id: string, oui: boolean) {
+  for (const e of choisissables(id)) {
+    if (oui) etat.coches.add(cleDe(id, e));
+    else etat.coches.delete(cleDe(id, e));
+  }
+}
+
+/** Retire les cases qui ne correspondent plus à rien après une nouvelle mesure. */
+export function nettoyerCoches() {
+  const valides = new Set(etat.regles.flatMap((r) => choisissables(r.id).map((e) => cleDe(r.id, e))));
+  for (const c of [...etat.coches]) if (!valides.has(c)) etat.coches.delete(c);
+}
+
+export function tailleCochee(): number {
+  return etat.regles.reduce(
+    (s, r) => s + choisissables(r.id).reduce((t, e) => t + (etat.coches.has(cleDe(r.id, e)) ? e.taille : 0), 0),
+    0,
+  );
+}
+
+/** Ce qu'on envoie au cœur : « regle » si tout est coché, sinon « regle/cle » emplacement par emplacement. */
+export function choixPourLeCoeur(): string[] {
+  return etat.regles.flatMap((r) => {
+    const liste = choisissables(r.id);
+    const cochees = liste.filter((e) => etat.coches.has(cleDe(r.id, e)));
+    if (!cochees.length) return [];
+    return cochees.length === liste.length ? [r.id] : cochees.map((e) => cleDe(r.id, e));
+  });
+}

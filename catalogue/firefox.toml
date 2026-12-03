@@ -1,0 +1,9 @@
+# Source : support.mozilla.org : profils (cache dans Local)
+id = "firefox"
+famille = "nav"
+nom = "Firefox : caches"
+niveau = "se-recree"
+consequence = "Firefox recrée son cache ; mots de passe, historique et sessions restent en place."
+methode = "contenu"
+emplacements = ['%LOCALAPPDATA%\Mozilla\Firefox\Profiles\*\cache2', '%LOCALAPPDATA%\Mozilla\Firefox\Profiles\*\startupCache']
+programmes = ["firefox.exe"]

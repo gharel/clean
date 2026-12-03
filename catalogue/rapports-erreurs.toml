@@ -1,0 +1,8 @@
+# Source : learn.microsoft.com : Windows Error Reporting
+id = "rapports-erreurs"
+famille = "systeme"
+nom = "Rapports d’erreurs de Windows"
+niveau = "se-recree"
+consequence = "Les rapports déjà envoyés ou en attente ne servent plus."
+methode = "contenu"
+emplacements = ['%LOCALAPPDATA%\Microsoft\Windows\WER\ReportArchive', '%LOCALAPPDATA%\Microsoft\Windows\WER\ReportQueue']

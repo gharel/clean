@@ -1,0 +1,8 @@
+# Source : pytorch.org/docs/stable/hub.html (TORCH_HOME)
+id = "pytorch-hub"
+famille = "ia"
+nom = "Modèles de PyTorch Hub"
+niveau = "a-verifier"
+consequence = "Chaque modèle se retélécharge à sa prochaine utilisation."
+methode = "contenu"
+emplacements = ['%TORCH_HOME%\hub', '%USERPROFILE%\.cache\torch\hub']

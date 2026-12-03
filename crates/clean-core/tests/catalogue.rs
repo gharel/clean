@@ -115,11 +115,12 @@ fn synchronisation_en_information_seulement() {
 
 #[test]
 fn recherche_et_methode_coherentes() {
+    refusee("fichiers", "methode = \"fichiers\"\nemplacements = [\"%TEMP%\\\\x\"]");
     refusee(
-        "recherche-contenu",
+        "ancien-format",
         "[recherche]\nracines = [\"%USERPROFILE%\"]\nnom = \"target\"\nvoisin = \"Cargo.toml\"\nprofondeur = 4",
     );
-    let texte = "id = \"r\"\nfamille = \"dev\"\nnom = \"R\"\nniveau = \"se-recree\"\nconsequence = \"x\"\nmethode = \"dossier\"\n[recherche]\nracines = [\"%USERPROFILE%\"]\nnom = \"..\\\\Windows\"\nvoisin = \"Cargo.toml\"\nprofondeur = 4";
+    let texte = "id = \"r\"\nfamille = \"dev\"\nnom = \"R\"\nniveau = \"se-recree\"\nconsequence = \"x\"\nmethode = \"dossier\"\n[recherche]\nracines = [\"%USERPROFILE%\"]\nnoms = [\"..\\\\Windows\"]\nvoisins = [\"Cargo.toml\"]\nprofondeur = 4";
     assert!(charger(&[("r.toml", texte)]).is_err(), "un nom de recherche avec séparateur doit être refusé");
 }
 
@@ -174,7 +175,7 @@ fn chaque_regle_sur_un_faux_profil() {
         assert_eq!(trouves.len(), 1, "{id} : {trouves:?}");
         assert!(trouves[0].ends_with(attendu), "{id} : {:?} ne finit pas par {attendu}", trouves[0]);
     };
-    un("huggingface", r"huggingface\hub");
+    un("huggingface", r"hub\models--essai");
     un("uv", r"uv\cache");
     un("pip", r"pip\cache");
     un("npm", "npm-cache");
@@ -192,10 +193,12 @@ fn chaque_regle_sur_un_faux_profil() {
     // « npm » ne compte pas « _npx », qui a sa propre règle (des outils y tournent).
     assert_eq!(catalogue.regle("npm").unwrap().exclure, vec!["_npx".to_string()]);
     for regle in &catalogue.regles {
-        if regle.recherche.is_some() {
-            assert_eq!(regle.methode, Methode::Dossier);
+        if regle.famille == catalogue::Famille::Sync {
+            assert_eq!(regle.niveau, Niveau::Information, "{}", regle.id);
         }
-        assert_ne!(regle.niveau, Niveau::Information, "{} : la V1 n’a pas encore de règle d’information", regle.id);
+        if regle.recherche.as_ref().is_some_and(|r| r.projet) {
+            assert_eq!(regle.methode, Methode::Dossier, "{}", regle.id);
+        }
     }
 }
 

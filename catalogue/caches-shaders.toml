@@ -1,0 +1,8 @@
+# Source : emplacements des pilotes NVIDIA et AMD, cache DirectX de Windows
+id = "caches-shaders"
+famille = "jeux"
+nom = "Caches de shaders (DirectX, NVIDIA, AMD)"
+niveau = "se-recree"
+consequence = "Les jeux recompilent leurs shaders au prochain lancement : les premières minutes peuvent saccader."
+methode = "contenu"
+emplacements = ['%LOCALAPPDATA%\D3DSCache', '%LOCALAPPDATA%\NVIDIA\DXCache', '%LOCALAPPDATA%\NVIDIA\GLCache', '%LOCALAPPDATA%\NVIDIA Corporation\NV_Cache', '%LOCALAPPDATA%\AMD\DxCache', '%LOCALAPPDATA%\AMD\DxcCache', '%LOCALAPPDATA%\AMD\VkCache']

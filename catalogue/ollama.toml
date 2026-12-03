@@ -1,0 +1,10 @@
+# Source : docs.ollama.com (FAQ : où sont stockés les modèles ; OLLAMA_MODELS)
+id = "ollama"
+famille = "ia"
+nom = "Modèles Ollama"
+niveau = "a-verifier"
+consequence = "Chaque modèle retiré se retélécharge avec « ollama pull ». Les couches partagées par plusieurs modèles restent en place."
+methode = "contenu"
+source = "ollama"
+emplacements = ['%OLLAMA_MODELS%', '%USERPROFILE%\.ollama\models']
+programmes = ["ollama.exe", "ollama app.exe"]

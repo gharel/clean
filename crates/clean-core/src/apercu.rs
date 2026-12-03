@@ -48,7 +48,7 @@ pub fn preparer(emplacement: &Emplacement, exclure: &[String], interdits: &Inter
     let mut laisses = Vec::new();
     let racine = match emplacement.methode {
         Methode::Contenu => {
-            let racine = verifier_dossier(&emplacement.chemin, interdits)?;
+            let racine = verifier_dossier(&emplacement.chemin, interdits, false)?;
             let entrees = fs::read_dir(&racine).map_err(|e| Refus::Illisible(e.to_string()))?;
             for entree in entrees {
                 let Ok(entree) = entree else { continue };
@@ -60,6 +60,19 @@ pub fn preparer(emplacement: &Emplacement, exclure: &[String], interdits: &Inter
                 match verifier_element(&chemin, &racine, Methode::Contenu, interdits) {
                     Ok(element) => elements.push(element),
                     Err(refus) => laisses.push(Laisse { chemin, raison: refus.to_string() }),
+                }
+            }
+            racine
+        }
+        Methode::Fichiers => {
+            // Des fichiers précis (un modèle d'Ollama) : chacun doit être dans le dossier de
+            // l'emplacement, et passe les mêmes garde-fous qu'un élément de contenu.
+            let racine = verifier_dossier(&emplacement.chemin, interdits, true)?;
+            for chemin in &emplacement.fichiers {
+                match verifier_element(chemin, &racine, Methode::Contenu, interdits) {
+                    Ok(element) if !element.dossier => elements.push(element),
+                    Ok(element) => laisses.push(Laisse { chemin: element.chemin, raison: "est un dossier".into() }),
+                    Err(refus) => laisses.push(Laisse { chemin: chemin.clone(), raison: refus.to_string() }),
                 }
             }
             racine
@@ -80,7 +93,7 @@ pub fn preparer(emplacement: &Emplacement, exclure: &[String], interdits: &Inter
 
 /// Un emplacement « contenu » : un vrai dossier (pas un lien), sur un disque fixe, qui ne
 /// contient rien de protégé. Il n'est jamais déplacé lui-même.
-fn verifier_dossier(chemin: &Path, interdits: &Interdits) -> Result<PathBuf, Refus> {
+fn verifier_dossier(chemin: &Path, interdits: &Interdits, fichiers_seuls: bool) -> Result<PathBuf, Refus> {
     if !chemin.is_absolute() {
         return Err(Refus::Relatif);
     }
@@ -92,7 +105,11 @@ fn verifier_dossier(chemin: &Path, interdits: &Interdits) -> Result<PathBuf, Ref
         return Err(Refus::Illisible("n’est pas un dossier".into()));
     }
     let canonique = fs::canonicalize(chemin).map_err(|e| Refus::Illisible(e.to_string()))?;
-    interdits.verifier_emplacement(&canonique)?;
+    if fichiers_seuls {
+        interdits.verifier_hors_arbres(&canonique)?;
+    } else {
+        interdits.verifier_emplacement(&canonique)?;
+    }
     let racine = win::racine_volume(&canonique).map_err(|e| Refus::Volume(e.to_string()))?;
     win::volume_local_avec_corbeille(&racine).map_err(Refus::Volume)?;
     Ok(canonique)
@@ -103,7 +120,7 @@ fn verifier_dossier(chemin: &Path, interdits: &Interdits) -> Result<PathBuf, Ref
 pub fn autoriser(chemin: &Path, emplacement: &Path, methode: Methode, interdits: &Interdits) -> Result<PathBuf, Refus> {
     let canonique = chemins::verifier_cible(chemin, interdits)?;
     let dedans = match methode {
-        Methode::Contenu => chemins::est_strictement_dans(&canonique, emplacement),
+        Methode::Contenu | Methode::Fichiers => chemins::est_strictement_dans(&canonique, emplacement),
         Methode::Dossier => chemins::est_dans(&canonique, emplacement),
     };
     if dedans { Ok(canonique) } else { Err(Refus::HorsEmplacement) }

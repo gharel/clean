@@ -1,0 +1,8 @@
+# Source : support.google.com/drive : emplacement du cache
+id = "google-drive"
+famille = "sync"
+nom = "Google Drive : cache"
+niveau = "information"
+consequence = "Clean n’y touche jamais : un fichier pas encore envoyé serait perdu. Réduisez le cache dans les préférences de Google Drive (dossiers disponibles hors connexion)."
+methode = "contenu"
+emplacements = ['%LOCALAPPDATA%\Google\DriveFS']

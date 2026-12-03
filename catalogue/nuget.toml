@@ -1,0 +1,9 @@
+# Source : learn.microsoft.com/nuget/consume-packages/managing-the-global-packages-and-cache-folders
+id = "nuget"
+famille = "dev"
+nom = "Caches NuGet"
+niveau = "se-recree"
+consequence = "NuGet retélécharge les paquets à la prochaine restauration."
+methode = "contenu"
+emplacements = ['%NUGET_PACKAGES%', '%USERPROFILE%\.nuget\packages', '%LOCALAPPDATA%\NuGet\v3-cache']
+programmes = ["dotnet.exe", "devenv.exe"]

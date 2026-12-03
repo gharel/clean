@@ -1,0 +1,9 @@
+# Source : dossier de l’appli Claude pour ordinateur
+id = "claude-vm"
+famille = "ia"
+nom = "Claude : machines virtuelles"
+niveau = "a-verifier"
+consequence = "L’appli Claude retélécharge sa machine virtuelle (plusieurs Go) à la prochaine tâche qui en a besoin. Fermez l’appli d’abord."
+methode = "contenu"
+emplacements = ['%APPDATA%\Claude\vm_bundles']
+programmes = ["claude.exe"]

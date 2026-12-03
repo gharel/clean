@@ -1,0 +1,9 @@
+# Source : dossier de données d’Unsloth Studio
+id = "unsloth"
+famille = "ia"
+nom = "Unsloth Studio : caches et journaux"
+niveau = "a-verifier"
+consequence = "Les noyaux et paquets se recompilent ou se retéléchargent au prochain lancement. Vos modèles et sorties restent en place."
+methode = "contenu"
+emplacements = ['%USERPROFILE%\.unsloth\studio\cache', '%USERPROFILE%\.unsloth\studio\logs']
+programmes = ["unsloth.exe"]

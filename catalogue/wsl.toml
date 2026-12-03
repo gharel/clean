@@ -1,0 +1,8 @@
+# Source : learn.microsoft.com/windows/wsl/disk-space
+id = "wsl"
+famille = "dev"
+nom = "WSL : disques virtuels"
+niveau = "information"
+consequence = "Ils grossissent sans jamais rétrécir seuls : supprimer des fichiers dans Linux ne rend rien à Windows."
+methode = "contenu"
+emplacements = ['%LOCALAPPDATA%\wsl', '%LOCALAPPDATA%\Packages\CanonicalGroupLimited.*\LocalState']
