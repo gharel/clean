@@ -36,7 +36,7 @@ La 002 a aussi renvoyé à plus tard l'agrandissement de la corbeille depuis l'a
 ### Version 0.2
 
 - [x] Le `CHANGELOG.md` contient la 0.2 : « Tout le disque », scan rapide, catalogue complet, Réglages.
-- [ ] Le tag `v0.2.0` passe par la chaîne de la 004 et produit une Release en brouillon. Il ne doit y avoir aucune régression sur les garde-fous de la 004 : installateur de moins de 10 Mo, sans droits, sans donnée personnelle.
+- [x] Le tag `v0.2.0` passe par la chaîne de la 004 et produit une Release en brouillon. Il ne doit y avoir aucune régression sur les garde-fous de la 004 : installateur de moins de 10 Mo, sans droits, sans donnée personnelle.
 
 ## Garde-fous
 

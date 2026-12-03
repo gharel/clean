@@ -1,7 +1,8 @@
 name: Version
 
-# Un tag vX.Y.Z poussé sur main : tous les tests (vraie corbeille comprise), puis l'installateur et
-# l'exécutable portable, contrôlés, installés et désinstallés, et une Release en BROUILLON.
+# Un tag vX.Y.Z poussé sur main : tous les tests (vraie corbeille comprise), puis l'installateur,
+# l'exécutable portable et la ligne de commande (clean.exe, spec 009), contrôlés, installés et
+# désinstallés, et une Release en BROUILLON.
 # La Release n'est publiée qu'à la main (spec 004).
 on:
   push:
@@ -52,17 +53,23 @@ jobs:
         run: |
           $env:RUSTFLAGS = "--remap-path-prefix=$env:USERPROFILE=~ --remap-path-prefix=$PWD=clean"
           npm run tauri build
+          cargo build --release --locked -p clean-cli
       - name: Rassembler les fichiers publiés
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force publication | Out-Null
           Copy-Item "target/release/bundle/nsis/Clean_${env:VERSION}_x64-setup.exe" publication/
           Copy-Item target/release/clean-app.exe "publication/Clean_${env:VERSION}_x64.exe"
+          Copy-Item target/release/clean.exe publication/clean.exe
           node scripts/notes-de-version.mjs $env:VERSION (Get-ChildItem publication).FullName > notes.md
           Get-Content notes.md
       - name: Contrôler (taille, droits, données personnelles)
         shell: pwsh
-        run: node scripts/verifier-publication.mjs fichiers "publication/Clean_${env:VERSION}_x64-setup.exe" "publication/Clean_${env:VERSION}_x64.exe" notes.md
+        run: |
+          node scripts/verifier-publication.mjs fichiers "publication/Clean_${env:VERSION}_x64-setup.exe" "publication/Clean_${env:VERSION}_x64.exe" publication/clean.exe notes.md
+          # La ligne de commande publiée se lance et parle français.
+          $aide = & publication/clean.exe --help
+          if ($LASTEXITCODE -ne 0 -or -not ($aide -match 'doublons')) { throw "clean.exe --help : sortie inattendue" }
       - name: Installer puis désinstaller pour de vrai
         shell: pwsh
         run: ./scripts/essai-installateur.ps1 -Installateur "publication/Clean_${env:VERSION}_x64-setup.exe"

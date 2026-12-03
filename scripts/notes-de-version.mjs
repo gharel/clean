@@ -15,6 +15,7 @@ const suite = journal.indexOf("\n## ", debut + 1);
 const section = journal.slice(debut + 1, suite < 0 ? undefined : suite).trim();
 const corps = section.split("\n").slice(1).join("\n").trim();
 
+const avecLigneDeCommande = fichiers.some((f) => basename(f) === "clean.exe");
 const lignes = fichiers.map((f) => {
   const empreinte = createHash("sha256").update(readFileSync(f)).digest("hex");
   return `| \`${basename(f)}\` | \`${empreinte}\` |`;
@@ -26,7 +27,7 @@ process.stdout.write(`${corps}
 
 - **Installateur** (\`Clean_${version}_x64-setup.exe\`) : s'installe pour votre compte seulement, sans droits administrateur.
 - **Exécutable portable** (\`Clean_${version}_x64.exe\`) : se lance sans installation.
-
+${avecLigneDeCommande ? "- **Ligne de commande** (`clean.exe`) : pour un terminal ou un script, `clean --help` décrit chaque commande.\n" : ""}
 Clean n'est pas encore signé : au premier lancement, Windows SmartScreen affiche « Windows a protégé votre ordinateur ». Cliquez sur **Informations complémentaires**, puis **Exécuter quand même**. Vérifiez d'abord l'empreinte du fichier téléchargé, dans PowerShell :
 
 \`\`\`powershell

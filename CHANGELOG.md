@@ -2,8 +2,12 @@
 
 Ce qui change pour vous, version par version. Les versions sont publiées sur la page [Releases](https://github.com/gharel/clean/releases) du dépôt.
 
-## À venir (0.3.0)
+## 0.3.0 (4 décembre 2026)
 
+- **Doublons** : les fichiers de plus de 100 Mo présents en plusieurs copies identiques (même empreinte SHA-256), triés par place récupérable. Vous cochez les copies à retirer, elles passent par l'aperçu puis la corbeille. La copie d'un cache, qui se retélécharge seule, est proposée d'office ; celles des dossiers synchronisés et des jeux ne le sont jamais, et la dernière copie reste toujours. La lecture se fait en arrière-plan, s'arrête quand vous voulez, et les empreintes sont gardées pour aller plus vite la fois suivante.
+- **Les 100 plus gros fichiers** du disque, sous la carte de « Tout le disque » : un fichier couvert par le catalogue mène à sa ligne dans « Ce qui se vide ».
+- **Rappel quand le disque dépasse 90 %** (désactivé par défaut, dans les Réglages) : une fois par jour, une notification de Windows dit ce qui peut se vider d'après la dernière mesure, et ouvre Clean au clic. C'est une tâche planifiée de votre compte, sans droits ; la désactiver ou désinstaller Clean la retire.
+- **Ligne de commande publiée** : `clean.exe` est joint à la Release. Nouvelles commandes `clean gros` et `clean doublons`, codes de sortie documentés et sorties JSON numérotées pour les scripts.
 - **Compacter WSL et Docker** : les disques virtuels de WSL et de Docker Desktop grossissent sans jamais rétrécir seuls. Clean montre leur taille, l'espace utilisé à l'intérieur quand il peut le lire sans rien démarrer, et les compacte sans retirer aucune donnée, après un aperçu qui dit tout ce qui sera arrêté. Si Docker Desktop tourne, Clean demande de le quitter.
 - **Docker : retirer ce qui ne sert plus** : images sans nom, conteneurs arrêtés et cache de construction, marqués « Définitif ». Les volumes, qui contiennent des données, n'en font jamais partie.
 

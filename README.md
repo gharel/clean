@@ -41,13 +41,21 @@ Get-FileHash .\Clean_0.1.0_x64-setup.exe -Algorithm SHA256
 
 ## Ligne de commande
 
-Depuis les sources pour l'instant (`cargo run --release -p clean-cli -- caches`) ; `clean.exe` sera publié avec la version 0.3.
+`clean.exe` est joint à chaque Release depuis la version 0.3 : posez-le dans un dossier de votre `PATH`. `clean --help` décrit chaque commande.
 
 ```powershell
-clean caches          # mesure les emplacements connus (lecture seule)
-clean vider npm       # montre l'aperçu de ce qui partirait
-clean vider npm --oui # met à la corbeille, après l'aperçu
+clean caches [--json]               # mesure les emplacements connus (lecture seule)
+clean vider npm                     # montre l'aperçu de ce qui partirait
+clean vider npm --oui               # met à la corbeille, après l'aperçu
+clean disque C: [--profondeur N]    # arbre du disque entier, sans droits (--rapide : terminal administrateur)
+clean gros C: [--nombre N] [--json] # les N plus gros fichiers (100 par défaut)
+clean doublons C: [--seuil Mo] [--json] # fichiers de plus de 100 Mo en plusieurs copies identiques
 ```
+
+Seule `clean vider … --oui` modifie quelque chose ; tout le reste ne fait que lire. Pour un script :
+
+- **Codes de sortie** : `0` fait, `1` commande mal écrite (rien n'a été fait), `2` refusé (cible interdite ou introuvable, programme ouvert, droits manquants), `3` alerte (Windows a supprimé un fichier sans passer par la corbeille).
+- **JSON** : `--json` écrit un seul objet sur la sortie standard ; celui de `gros` et `doublons` porte un champ `format` (aujourd'hui `1`), qui ne change qu'en cas de rupture. Tailles en octets, dates en secondes depuis 1970.
 
 ## Pour contribuer
 
