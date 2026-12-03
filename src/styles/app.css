@@ -228,6 +228,9 @@ dialog.dialogue {
 }
 dialog.dialogue::backdrop { background: var(--overlay); }
 .dialogue__corps { display: grid; gap: 16px; padding: var(--card-p); }
+/* Un long chemin (disque de WSL) ne doit jamais élargir le dialogue. */
+.dialogue__corps > * { min-width: 0; }
+.dialogue__corps .mono { overflow-wrap: anywhere; }
 .dialogue__corps > p { color: var(--muted-foreground); font-size: var(--text-sm); }
 .dialogue__liste { max-height: 36dvh; overflow: auto; margin: 0; padding: 0; list-style: none; border: 1px solid var(--border); border-radius: var(--radius-lg); }
 .dialogue__liste li { display: flex; gap: 12px; justify-content: space-between; padding: 8px 12px; font-size: var(--text-sm); }

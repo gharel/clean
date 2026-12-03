@@ -532,6 +532,8 @@ test.describe("Disques virtuels (WSL, Docker)", () => {
     await expect(dlg).toContainText("python3 (Ubuntu)");
     await expect(dlg).toContainText("Durée probable");
     await expect(dlg).toContainText("secteur");
+    // Le long chemin du disque de WSL passe à la ligne : rien ne déborde du dialogue.
+    expect(await dlg.evaluate((d) => d.scrollWidth <= d.clientWidth)).toBe(true);
     // Préparer n'a rien lancé d'autre.
     expect((await appels(page)).some((a) => a.commande === "compacter")).toBe(false);
 
