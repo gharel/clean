@@ -1,0 +1,274 @@
+//! Ligne de commande de Clean : `clean caches`, `clean vider <cible>` (aperçu), `--oui` pour agir.
+
+#![forbid(unsafe_code)]
+
+use std::io::Write;
+use std::sync::Arc;
+use std::time::Instant;
+
+use clean_core::apercu::{self, Apercu};
+use clean_core::catalogue::{self, Catalogue, Environnement, Methode, Niveau, Regle};
+use clean_core::chemins::Interdits;
+use clean_core::corbeille::{self, Corbeille, Rapport};
+use clean_core::format::{self, nombre, taille};
+use clean_core::journal::Journal;
+use clean_core::mesure::{Mesure, mesurer_sauf};
+
+/// Tout ce dont la commande a besoin, injectable pour les tests.
+pub struct Contexte<'a> {
+    pub env: Environnement<'a>,
+    pub interdits: Arc<Interdits>,
+    pub catalogue: Catalogue,
+    pub corbeille: &'a dyn Corbeille,
+    pub journal: Option<Journal>,
+}
+
+pub const OK: i32 = 0;
+pub const USAGE: i32 = 1;
+pub const REFUS: i32 = 2;
+pub const ALERTE: i32 = 3;
+
+const AIDE: &str = "Clean : ce qui remplit le disque, et ce qui se vide.
+
+Utilisation :
+  clean caches [--json]          Mesure les emplacements connus du catalogue
+  clean vider <cible>            Aperçu : la liste exacte de ce qui partirait (rien ne bouge)
+  clean vider <cible> --oui      Met à la corbeille ce que l’aperçu liste
+  clean aide | --version
+
+Rien n’est supprimé : tout passe par la corbeille de Windows.";
+
+/// Lance une commande ; rend le code de sortie.
+pub fn lancer(args: &[String], ctx: &Contexte<'_>, sortie: &mut dyn Write) -> i32 {
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    let resultat = match args.as_slice() {
+        ["caches"] => caches(ctx, false, sortie),
+        ["caches", "--json"] => caches(ctx, true, sortie),
+        ["vider", cible] => vider(ctx, cible, false, sortie),
+        ["vider", cible, "--oui"] | ["vider", "--oui", cible] => vider(ctx, cible, true, sortie),
+        ["--version"] => writeln!(sortie, "clean {}", env!("CARGO_PKG_VERSION")).map(|_| OK),
+        [] | ["aide"] | ["--help"] | ["-h"] => writeln!(sortie, "{AIDE}").map(|_| OK),
+        _ => writeln!(sortie, "Commande inconnue.\n\n{AIDE}").map(|_| USAGE),
+    };
+    resultat.unwrap_or(USAGE)
+}
+
+fn libelle(niveau: Niveau) -> &'static str {
+    match niveau {
+        Niveau::SeRecree => "Se recrée seul",
+        Niveau::AVerifier => "À vérifier",
+        Niveau::Information => "Information",
+    }
+}
+
+#[derive(serde::Serialize)]
+struct LigneCaches<'a> {
+    id: &'a str,
+    nom: &'a str,
+    famille: catalogue::Famille,
+    niveau: Niveau,
+    consequence: &'a str,
+    emplacements: Vec<(String, Mesure)>,
+    taille: u64,
+}
+
+fn caches(ctx: &Contexte<'_>, json: bool, sortie: &mut dyn Write) -> std::io::Result<i32> {
+    let debut = Instant::now();
+    let mut lignes: Vec<LigneCaches<'_>> = ctx
+        .catalogue
+        .regles
+        .iter()
+        .map(|regle| {
+            let emplacements: Vec<(String, Mesure)> = catalogue::resoudre(regle, ctx.env)
+                .into_iter()
+                .map(|e| (e.chemin.display().to_string(), mesurer_sauf(&e.chemin, &regle.exclure)))
+                .collect();
+            let taille = emplacements.iter().map(|(_, m)| m.taille).sum();
+            LigneCaches {
+                id: &regle.id,
+                nom: &regle.nom,
+                famille: regle.famille,
+                niveau: regle.niveau,
+                consequence: &regle.consequence,
+                emplacements,
+                taille,
+            }
+        })
+        .collect();
+    lignes.sort_by_key(|l| std::cmp::Reverse(l.taille));
+    let duree = debut.elapsed();
+    if json {
+        let texte = serde_json::to_string_pretty(&lignes).map_err(std::io::Error::other)?;
+        writeln!(sortie, "{texte}")?;
+        return Ok(OK);
+    }
+    for ligne in &lignes {
+        let fichiers: u64 = ligne.emplacements.iter().map(|(_, m)| m.fichiers).sum();
+        writeln!(
+            sortie,
+            "{:>10}  {:<16} {:<20} {} ({} fichiers, {} emplacement{})",
+            taille(ligne.taille),
+            libelle(ligne.niveau),
+            ligne.id,
+            ligne.nom,
+            nombre(fichiers),
+            ligne.emplacements.len(),
+            if ligne.emplacements.len() > 1 { "s" } else { "" }
+        )?;
+    }
+    let total: u64 = lignes.iter().map(|l| l.taille).sum();
+    writeln!(sortie, "\nTotal : {}, mesuré en {}.", taille(total), format::duree(duree.as_secs_f64()))?;
+    Ok(OK)
+}
+
+fn vider(ctx: &Contexte<'_>, cible: &str, oui: bool, sortie: &mut dyn Write) -> std::io::Result<i32> {
+    let Some(regle) = ctx.catalogue.regle(cible) else {
+        writeln!(sortie, "Cible inconnue : {cible}. Liste des cibles : clean caches.")?;
+        return Ok(USAGE);
+    };
+    if regle.niveau == Niveau::Information {
+        writeln!(sortie, "{} est en information seulement : Clean n’y touche pas.", regle.nom)?;
+        return Ok(REFUS);
+    }
+    let apercus = preparer_tout(ctx, regle, sortie)?;
+    let taille_totale: u64 = apercus.iter().map(|a| a.taille).sum();
+    let nombre_elements: usize = apercus.iter().map(|a| a.elements.len()).sum();
+    writeln!(
+        sortie,
+        "\n{} : {} dans {} élément{}.",
+        regle.nom,
+        taille(taille_totale),
+        nombre_elements,
+        if nombre_elements > 1 { "s" } else { "" }
+    )?;
+    writeln!(sortie, "{} ({})", regle.consequence, libelle(regle.niveau))?;
+
+    let ouverts = apercu::programmes_ouverts(&regle.programmes);
+    if !ouverts.is_empty() {
+        writeln!(sortie, "Programmes à fermer d’abord : {}.", ouverts.join(", "))?;
+    }
+    if !oui {
+        writeln!(sortie, "\nRien n’a été déplacé. Relancez avec --oui pour mettre ces éléments à la corbeille.")?;
+        return Ok(OK);
+    }
+    if !ouverts.is_empty() {
+        writeln!(sortie, "\nRien n’a été déplacé : fermez {} puis relancez.", ouverts.join(", "))?;
+        return Ok(REFUS);
+    }
+    if nombre_elements == 0 {
+        writeln!(sortie, "\nRien à mettre à la corbeille.")?;
+        return Ok(OK);
+    }
+
+    let mut code = OK;
+    for apercu in &apercus {
+        match corbeille::executer(apercu, &ctx.interdits, ctx.corbeille) {
+            Ok(rapport) => {
+                afficher_rapport(&rapport, sortie)?;
+                if let Some(journal) = &ctx.journal
+                    && let Err(e) = journal.ecrire(&regle.id, &apercu.emplacement, &rapport)
+                {
+                    writeln!(sortie, "Journal non écrit : {e}")?;
+                }
+                if !rapport.definitifs.is_empty() {
+                    return Ok(ALERTE);
+                }
+            }
+            Err(e) => {
+                writeln!(sortie, "\n{}", premiere_majuscule(&e.to_string()))?;
+                code = REFUS;
+            }
+        }
+    }
+    Ok(code)
+}
+
+fn preparer_tout(ctx: &Contexte<'_>, regle: &Regle, sortie: &mut dyn Write) -> std::io::Result<Vec<Apercu>> {
+    let mut apercus = Vec::new();
+    for emplacement in catalogue::resoudre(regle, ctx.env) {
+        match apercu::preparer(&emplacement, &regle.exclure, &ctx.interdits) {
+            Ok(apercu) => {
+                afficher_apercu(&apercu, ctx, sortie)?;
+                apercus.push(apercu);
+            }
+            Err(refus) => writeln!(sortie, "\n{} : refusé ({refus}).", emplacement.chemin.display())?,
+        }
+    }
+    if apercus.is_empty() {
+        writeln!(sortie, "Aucun emplacement trouvé pour {} sur ce PC.", regle.nom)?;
+    }
+    Ok(apercus)
+}
+
+fn afficher_apercu(apercu: &Apercu, ctx: &Contexte<'_>, sortie: &mut dyn Write) -> std::io::Result<()> {
+    let quoi = match apercu.methode {
+        Methode::Contenu => "contenu de",
+        Methode::Dossier => "dossier",
+    };
+    writeln!(sortie, "\nAperçu, {quoi} {}", affichable(&apercu.emplacement))?;
+    for element in &apercu.elements {
+        writeln!(sortie, "  {:>10}  {}", taille(element.mesure.taille), affichable(&element.chemin))?;
+    }
+    for laisse in &apercu.laisses {
+        writeln!(sortie, "  {:>10}  {} : laissé en place, {}", "", affichable(&laisse.chemin), laisse.raison)?;
+    }
+    writeln!(sortie, "  Total : {} ({} fichiers).", taille(apercu.taille), nombre(apercu.fichiers))?;
+    if let Ok(volume) = corbeille::volume_de(&apercu.emplacement)
+        && let Ok(etat) = ctx.corbeille.etat(&volume)
+    {
+        let defaut = if etat.max_par_defaut { ", valeur par défaut de Windows" } else { "" };
+        writeln!(
+            sortie,
+            "  Corbeille de {} : {} au plus{defaut}, {} déjà dedans.",
+            etat.volume,
+            taille(etat.max),
+            taille(etat.occupee)
+        )?;
+        if etat.desactivee {
+            writeln!(sortie, "  Cette corbeille est désactivée : Clean refusera d’agir.")?;
+        } else if apercu.taille > etat.max {
+            writeln!(
+                sortie,
+                "  Tout ne tient pas dans la corbeille : Clean refusera d’agir. Agrandissez-la ou videz moins à la fois."
+            )?;
+        } else if apercu.taille + etat.occupee > etat.max {
+            writeln!(
+                sortie,
+                "  Pour faire de la place, Windows retirera de la corbeille ses éléments les plus anciens."
+            )?;
+        }
+    }
+    Ok(())
+}
+
+fn afficher_rapport(rapport: &Rapport, sortie: &mut dyn Write) -> std::io::Result<()> {
+    writeln!(
+        sortie,
+        "\nMis à la corbeille : {} ({} éléments).",
+        taille(rapport.total_deplace),
+        rapport.deplaces.len()
+    )?;
+    if !rapport.sautes.is_empty() {
+        writeln!(sortie, "{} non retirés :", taille(rapport.total_saute))?;
+        for saute in &rapport.sautes {
+            writeln!(sortie, "  {} : {}", affichable(&saute.chemin), saute.raison)?;
+        }
+    }
+    if !rapport.definitifs.is_empty() {
+        writeln!(sortie, "\nALERTE : Windows a supprimé sans passer par la corbeille. Clean s’est arrêté aussitôt.")?;
+        for chemin in &rapport.definitifs {
+            writeln!(sortie, "  {}", affichable(chemin))?;
+        }
+    }
+    Ok(())
+}
+
+fn affichable(chemin: &std::path::Path) -> String {
+    let texte = chemin.display().to_string();
+    texte.strip_prefix(r"\\?\").map(str::to_string).unwrap_or(texte)
+}
+
+fn premiere_majuscule(texte: &str) -> String {
+    let mut lettres = texte.chars();
+    lettres.next().map(|p| p.to_uppercase().chain(lettres).collect()).unwrap_or_default()
+}

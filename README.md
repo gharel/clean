@@ -2,7 +2,7 @@
 
 Analyse en quelques secondes ce qui remplit le disque d'un PC Windows (modèles d'IA, caches Hugging Face, npm, pip et uv, dossiers de build, jeux, fichiers temporaires) et vide ce que vous choisissez, en passant par la corbeille.
 
-**État** : cadrage validé le 3 décembre 2026 ; le code n'est pas commencé.
+**État** : cadrage validé le 3 décembre 2026. Le cœur et la ligne de commande (spec 001) sont écrits et testés ; pas encore d’interface ni de version publiée.
 
 - Ce que fait Clean, étape par étape : [docs/PLAN.md](docs/PLAN.md)
 - Les outils existants et les mesures de départ : [docs/BENCHMARK.md](docs/BENCHMARK.md)

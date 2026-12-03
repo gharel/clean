@@ -1,0 +1,184 @@
+//! La vraie corbeille de Windows, bridée au bac à sable. Chaque test remet tout en place
+//! (restauration depuis la corbeille) et vérifie que rien n'a changé.
+//!
+//! Lancement : `cargo test -p clean-core --test corbeille_reelle -- --include-ignored`.
+//! Le test de capacité modifie un réglage de la corbeille : il ne tourne qu'avec
+//! `CLEAN_ESSAI_REGLER_CORBEILLE=1` (intégration continue, machine jetable).
+
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+mod commun;
+
+use std::fs::{self, OpenOptions};
+use std::os::windows::fs::OpenOptionsExt;
+use std::path::PathBuf;
+use std::process::Command;
+use std::sync::Arc;
+
+use clean_core::apercu;
+use clean_core::chemins;
+use clean_core::corbeille::{self, Corbeille, CorbeilleWindows, Issue};
+use commun::*;
+
+const IGNORE: &str = "vraie corbeille de Windows : --include-ignored";
+
+fn dans_la_corbeille(chemin: &std::path::Path) -> bool {
+    chemins::normaliser(chemin).contains(r"\$recycle.bin\")
+}
+
+#[test]
+fn etat_de_la_corbeille_lisible() {
+    let volume = corbeille::volume_de(&std::env::temp_dir()).unwrap();
+    let etat = CorbeilleWindows.etat(&volume).unwrap();
+    assert!(etat.max > 0, "{etat:?}");
+}
+
+#[test]
+#[ignore = "vraie corbeille de Windows : --include-ignored"]
+fn cycle_complet_corbeille_puis_restauration() {
+    let _ = IGNORE;
+    let bac = BacASable::nouveau("vraie-corbeille");
+    let precieux = bac.dossier("precieux");
+    bac.fichier("precieux/photo.jpg", b"souvenir");
+    let cible = bac.dossier("cache");
+    bac.fichier("cache/a.bin", &[1u8; 20_000]);
+    bac.fichier("cache/sous/b.bin", &[2u8; 30_000]);
+    jonction(&cible.join("sous").join("jonction-cachee"), &precieux);
+    jonction(&cible.join("jonction"), &precieux);
+    lien_symbolique(&cible.join("lien-symbolique"), &precieux);
+    let lecture_seule = bac.fichier("cache/lecture-seule.bin", b"ro");
+    let mut permissions = fs::metadata(&lecture_seule).unwrap().permissions();
+    permissions.set_readonly(true);
+    fs::set_permissions(&lecture_seule, permissions).unwrap();
+    bac.fichier("cache/accents éè 漢字 😀/x.txt", "unicode".as_bytes());
+    fs::write(cible.join("nom."), b"point").unwrap();
+
+    let avant_cible = empreinte(&cible);
+    let avant_precieux = empreinte(&precieux);
+    let interdits = interdits();
+    let apercu = apercu::preparer(&contenu(&cible), &[], &interdits).unwrap();
+    assert_eq!(apercu.elements.len(), 4, "{:?}", apercu.elements);
+
+    let vraie = CorbeilleSurveillee { bac: bac.racine.clone() };
+    let rapport = corbeille::executer(&apercu, &interdits, &vraie).unwrap();
+    assert!(rapport.definitifs.is_empty(), "SUPPRESSION DÉFINITIVE : {:?}", rapport.definitifs);
+    assert_eq!(rapport.deplaces.len(), 4, "sautés : {:?}", rapport.sautes);
+    for deplace in &rapport.deplaces {
+        assert!(!deplace.chemin.exists(), "{} est encore là", deplace.chemin.display());
+        assert!(dans_la_corbeille(&deplace.corbeille), "pas dans la corbeille : {}", deplace.corbeille.display());
+        assert!(deplace.corbeille.exists(), "{} introuvable dans la corbeille", deplace.corbeille.display());
+    }
+    assert_eq!(empreinte(&precieux), avant_precieux, "le dossier précieux a changé");
+    assert!(cible.join("jonction").exists() && cible.join("nom.").exists(), "liens et noms incompatibles restent");
+
+    for deplace in &rapport.deplaces {
+        restaurer(&deplace.corbeille, &deplace.chemin);
+    }
+    assert_eq!(empreinte(&cible), avant_cible, "la restauration doit tout remettre à l’identique");
+}
+
+#[test]
+#[ignore = "vraie corbeille de Windows : --include-ignored"]
+fn fichier_verrouille_avec_la_vraie_corbeille() {
+    let bac = BacASable::nouveau("vraie-corbeille-verrou");
+    let cible = bac.dossier("cache");
+    let verrouille = bac.fichier("cache/sous/en-cours.bin", &[5u8; 40_000]);
+    bac.fichier("cache/sous/libre.bin", b"libre");
+    bac.fichier("cache/autre.bin", b"autre");
+    let avant = empreinte(&cible);
+    let verrou = OpenOptions::new().read(true).share_mode(0x1).open(&verrouille).unwrap();
+
+    let interdits = interdits();
+    let apercu = apercu::preparer(&contenu(&cible), &[], &interdits).unwrap();
+    let vraie = CorbeilleSurveillee { bac: bac.racine.clone() };
+    let rapport = corbeille::executer(&apercu, &interdits, &vraie).unwrap();
+    assert!(rapport.definitifs.is_empty(), "SUPPRESSION DÉFINITIVE : {:?}", rapport.definitifs);
+    assert!(verrouille.exists());
+    assert!(rapport.sautes.iter().any(|s| s.chemin.ends_with("en-cours.bin")), "{:?}", rapport.sautes);
+    assert!(!cible.join("autre.bin").exists());
+    drop(verrou);
+
+    for deplace in &rapport.deplaces {
+        restaurer(&deplace.corbeille, &deplace.chemin);
+    }
+    assert_eq!(empreinte(&cible), avant);
+}
+
+/// La garde rappelée par Windows (PreDeleteItem) refuse : rien ne part.
+#[test]
+#[ignore = "vraie corbeille de Windows : --include-ignored"]
+fn garde_refusee_dans_la_vraie_corbeille() {
+    let bac = BacASable::nouveau("vraie-corbeille-garde");
+    let fichier = bac.fichier("cache/a.bin", b"a");
+    let vraie = CorbeilleSurveillee { bac: bac.racine.clone() };
+    let resultats = vraie.recycler(std::slice::from_ref(&fichier), Arc::new(|_| false)).unwrap();
+    assert_eq!(resultats[0].issue, Issue::Refuse, "{resultats:?}");
+    assert!(fichier.exists());
+}
+
+struct ReglageCorbeille {
+    cle: String,
+    ancien: Option<u32>,
+}
+
+impl Drop for ReglageCorbeille {
+    fn drop(&mut self) {
+        let mut commande = Command::new("reg");
+        match self.ancien {
+            Some(valeur) => commande.args([
+                "add",
+                &self.cle,
+                "/v",
+                "MaxCapacity",
+                "/t",
+                "REG_DWORD",
+                "/d",
+                &valeur.to_string(),
+                "/f",
+            ]),
+            None => commande.args(["delete", &self.cle, "/v", "MaxCapacity", "/f"]),
+        };
+        let _ = commande.status();
+    }
+}
+
+/// Un élément plus gros que la corbeille : Windows voudrait le supprimer définitivement.
+/// Clean doit l'en empêcher (le fichier reste, ou part à la corbeille, jamais détruit).
+#[test]
+#[ignore = "modifie la taille de la corbeille : CLEAN_ESSAI_REGLER_CORBEILLE=1 et --include-ignored"]
+fn trop_gros_pour_la_corbeille_jamais_detruit() {
+    if std::env::var("CLEAN_ESSAI_REGLER_CORBEILLE").as_deref() != Ok("1") {
+        eprintln!("CLEAN_ESSAI_REGLER_CORBEILLE absent : test sauté");
+        return;
+    }
+    let bac = BacASable::nouveau("vraie-corbeille-capacite");
+    let fichier = bac.fichier("cache/gros.bin", &vec![3u8; 8 * 1024 * 1024]);
+    let volume = corbeille::volume_de(&bac.racine).unwrap();
+    let sortie = Command::new("mountvol").arg(&volume).arg("/L").output().unwrap();
+    let texte = String::from_utf8_lossy(&sortie.stdout);
+    let guid = &texte[texte.find('{').unwrap()..=texte.find('}').unwrap()];
+    let cle = format!(r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\BitBucket\Volume\{guid}");
+    let ancien = Command::new("reg").args(["query", &cle, "/v", "MaxCapacity"]).output().ok().and_then(|s| {
+        let texte = String::from_utf8_lossy(&s.stdout).to_string();
+        texte.split_whitespace().last().and_then(|v| u32::from_str_radix(v.trim_start_matches("0x"), 16).ok())
+    });
+    let _remettre = ReglageCorbeille { cle: cle.clone(), ancien };
+    assert!(
+        Command::new("reg")
+            .args(["add", &cle, "/v", "MaxCapacity", "/t", "REG_DWORD", "/d", "1", "/f"])
+            .status()
+            .unwrap()
+            .success()
+    );
+
+    let vraie = CorbeilleSurveillee { bac: bac.racine.clone() };
+    let chemin: PathBuf = fs::canonicalize(&fichier).unwrap();
+    let resultats = vraie.recycler(std::slice::from_ref(&chemin), Arc::new(|_| true)).unwrap();
+    eprintln!("issue avec une corbeille de 1 Mo : {:?}", resultats[0].issue);
+    assert_ne!(resultats[0].issue, Issue::Definitif, "Windows a supprimé définitivement");
+    match &resultats[0].issue {
+        Issue::Corbeille(dans) => restaurer(dans, &chemin),
+        _ => assert!(chemin.exists(), "le fichier a disparu sans passer par la corbeille"),
+    }
+    assert_eq!(fs::read(&chemin).unwrap().len(), 8 * 1024 * 1024);
+}

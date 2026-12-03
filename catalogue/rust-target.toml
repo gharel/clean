@@ -1,0 +1,14 @@
+id = "rust-target"
+famille = "dev"
+nom = "Dossiers de build Rust (target)"
+niveau = "se-recree"
+consequence = "La prochaine compilation du projet repart de zéro et prend plus de temps."
+methode = "dossier"
+programmes = ["cargo.exe", "rust-analyzer.exe"]
+
+[recherche]
+racines = ['%USERPROFILE%']
+nom = "target"
+voisin = "Cargo.toml"
+profondeur = 6
+ignorer = ["AppData", "node_modules", "OneDrive", "Dropbox", "Google Drive", "iCloudDrive"]

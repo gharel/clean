@@ -1,0 +1,540 @@
+//! Appels Windows. Seul module du dépôt où `unsafe` est permis : chaque bloc porte
+//! un commentaire `SÛRETÉ :` qui dit pourquoi il l'est.
+
+use std::collections::HashSet;
+use std::ffi::{OsStr, OsString, c_void};
+use std::io;
+use std::os::windows::ffi::{OsStrExt, OsStringExt};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+
+use windows::Win32::Foundation::{CloseHandle, E_ABORT, ERROR_SUCCESS, HANDLE, RPC_E_CHANGED_MODE};
+use windows::Win32::Storage::FileSystem::{
+    CreateFileW, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT, FILE_ID_INFO, FILE_READ_ATTRIBUTES,
+    FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE, FILE_STANDARD_INFO, FileIdInfo, FileStandardInfo,
+    GetCompressedFileSizeW, GetDiskFreeSpaceExW, GetDriveTypeW, GetFileInformationByHandleEx, GetVolumeInformationW,
+    GetVolumeNameForVolumeMountPointW, GetVolumePathNameW, OPEN_EXISTING,
+};
+use windows::Win32::System::Com::{
+    CLSCTX_ALL, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, CoCreateInstance, CoInitializeEx, CoTaskMemFree,
+    CoUninitialize, IBindCtx,
+};
+use windows::Win32::System::Diagnostics::ToolHelp::{
+    CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS,
+};
+use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegGetValueW};
+use windows::Win32::UI::Shell::{
+    FILEOPERATION_FLAGS, FOF_ALLOWUNDO, FOF_NO_UI, FOF_WANTNUKEWARNING, FOFX_RECYCLEONDELETE, FileOperation,
+    IFileOperation, IFileOperationProgressSink, IFileOperationProgressSink_Impl, IShellItem,
+    SHCreateItemFromParsingName, SHQUERYRBINFO, SHQueryRecycleBinW, SIGDN_FILESYSPATH, TSF_DELETE_RECYCLE_IF_POSSIBLE,
+};
+use windows::core::{HRESULT, PCWSTR, Ref};
+use windows_core::implement;
+
+/// Drapeaux de l'opération de mise à la corbeille : annulable (corbeille), sans fenêtre,
+/// **avec** l'avertissement avant toute suppression définitive, et la corbeille demandée
+/// explicitement. `FOFX_EARLYFAILURE` est absent : un fichier verrouillé n'arrête pas le reste.
+pub const DRAPEAUX_CORBEILLE: u32 = FOF_ALLOWUNDO.0 | FOF_NO_UI.0 | FOF_WANTNUKEWARNING.0 | FOFX_RECYCLEONDELETE.0;
+
+pub(crate) const ATTR_REPARSE: u32 = 0x400;
+pub(crate) const ATTR_COMPRESSE: u32 = 0x800;
+pub(crate) const ATTR_CREUX: u32 = 0x200;
+pub(crate) const ATTR_HORS_LIGNE: u32 = 0x1000;
+pub(crate) const ATTR_RAPPEL_OUVERTURE: u32 = 0x4_0000;
+pub(crate) const ATTR_RAPPEL_LECTURE: u32 = 0x40_0000;
+
+const LECTEUR_FIXE: u32 = 3;
+
+fn large(texte: &OsStr) -> Vec<u16> {
+    texte.encode_wide().chain(std::iter::once(0)).collect()
+}
+
+fn depuis_large(tampon: &[u16]) -> OsString {
+    let fin = tampon.iter().position(|&c| c == 0).unwrap_or(tampon.len());
+    OsString::from_wide(&tampon[..fin])
+}
+
+fn erreur_io(e: windows::core::Error) -> io::Error {
+    let code = e.code().0 as u32;
+    if code & 0xFFFF_0000 == 0x8007_0000 {
+        io::Error::from_raw_os_error((code & 0xFFFF) as i32)
+    } else {
+        io::Error::other(e)
+    }
+}
+
+/// Chemin tel que l'attendent les API du Shell : sans le préfixe `\\?\`.
+pub(crate) fn chemin_shell(chemin: &Path) -> PathBuf {
+    let texte = chemin.as_os_str().to_string_lossy();
+    if let Some(reste) = texte.strip_prefix(r"\\?\UNC\") {
+        PathBuf::from(format!(r"\\{reste}"))
+    } else if let Some(reste) = texte.strip_prefix(r"\\?\") {
+        PathBuf::from(reste)
+    } else {
+        chemin.to_path_buf()
+    }
+}
+
+/// Clé de comparaison d'un chemin pour le Shell : sans préfixe, en minuscules, sans barre finale.
+pub(crate) fn cle_shell(chemin: &Path) -> String {
+    let texte = chemin_shell(chemin).to_string_lossy().to_lowercase();
+    texte.trim_end_matches('\\').to_string()
+}
+
+struct Poignee(HANDLE);
+
+impl Drop for Poignee {
+    fn drop(&mut self) {
+        // SÛRETÉ : la poignée vient d'un CreateFileW réussi et n'est fermée qu'ici, une fois.
+        unsafe {
+            let _ = CloseHandle(self.0);
+        }
+    }
+}
+
+/// Ouvre un fichier ou un dossier pour lire ses attributs, **sans suivre** un point d'analyse.
+fn ouvrir_sans_suivre(chemin: &Path) -> io::Result<Poignee> {
+    let nom = large(chemin.as_os_str());
+    // SÛRETÉ : `nom` est une chaîne UTF-16 terminée par zéro, vivante pendant tout l'appel ;
+    // l'API ne garde aucun pointeur.
+    let poignee = unsafe {
+        CreateFileW(
+            PCWSTR(nom.as_ptr()),
+            FILE_READ_ATTRIBUTES.0,
+            FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+            None,
+            OPEN_EXISTING,
+            FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT,
+            None,
+        )
+    }
+    .map_err(erreur_io)?;
+    Ok(Poignee(poignee))
+}
+
+/// Identité d'un fichier sur son volume : change si le fichier ou le dossier est remplacé.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct IdFichier {
+    volume: u64,
+    id: [u8; 16],
+}
+
+fn id_de(poignee: &Poignee) -> io::Result<IdFichier> {
+    let mut info = FILE_ID_INFO::default();
+    // SÛRETÉ : `info` est une structure FILE_ID_INFO possédée ici, dont la taille exacte est
+    // passée ; la poignée est ouverte.
+    unsafe {
+        GetFileInformationByHandleEx(
+            poignee.0,
+            FileIdInfo,
+            (&raw mut info).cast::<c_void>(),
+            size_of::<FILE_ID_INFO>() as u32,
+        )
+    }
+    .map_err(erreur_io)?;
+    Ok(IdFichier { volume: info.VolumeSerialNumber, id: info.FileId.Identifier })
+}
+
+pub(crate) fn id_fichier(chemin: &Path) -> io::Result<IdFichier> {
+    id_de(&ouvrir_sans_suivre(chemin)?)
+}
+
+pub(crate) struct InfosFichier {
+    pub taille_disque: u64,
+    pub liens: u32,
+    /// Seulement pour un fichier à plusieurs liens physiques.
+    pub id: Option<IdFichier>,
+}
+
+/// Taille sur le disque et nombre de liens physiques d'un fichier.
+pub(crate) fn infos_fichier(chemin: &Path, attributs: u32) -> io::Result<InfosFichier> {
+    let poignee = ouvrir_sans_suivre(chemin)?;
+    let mut info = FILE_STANDARD_INFO::default();
+    // SÛRETÉ : tampon FILE_STANDARD_INFO possédé ici, taille exacte passée, poignée ouverte.
+    unsafe {
+        GetFileInformationByHandleEx(
+            poignee.0,
+            FileStandardInfo,
+            (&raw mut info).cast::<c_void>(),
+            size_of::<FILE_STANDARD_INFO>() as u32,
+        )
+    }
+    .map_err(erreur_io)?;
+    let mut taille = info.AllocationSize.max(0) as u64;
+    if attributs & (ATTR_COMPRESSE | ATTR_CREUX) != 0 {
+        taille = taille_compressee(chemin)?;
+    }
+    let id = if info.NumberOfLinks > 1 { Some(id_de(&poignee)?) } else { None };
+    Ok(InfosFichier { taille_disque: taille, liens: info.NumberOfLinks, id })
+}
+
+fn taille_compressee(chemin: &Path) -> io::Result<u64> {
+    let nom = large(chemin.as_os_str());
+    let mut haut = 0u32;
+    // SÛRETÉ : `nom` terminé par zéro et `haut` vivent pendant l'appel.
+    let bas = unsafe { GetCompressedFileSizeW(PCWSTR(nom.as_ptr()), Some(&raw mut haut)) };
+    if bas == u32::MAX {
+        let erreur = io::Error::last_os_error();
+        if erreur.raw_os_error() != Some(0) {
+            return Err(erreur);
+        }
+    }
+    Ok((u64::from(haut) << 32) | u64::from(bas))
+}
+
+/// Racine du volume qui porte `chemin` (« C:\ »).
+pub(crate) fn racine_volume(chemin: &Path) -> io::Result<String> {
+    let nom = large(chemin_shell(chemin).as_os_str());
+    let mut tampon = [0u16; 1024];
+    // SÛRETÉ : `nom` terminé par zéro ; `tampon` possédé ici, sa longueur est passée par la tranche.
+    unsafe { GetVolumePathNameW(PCWSTR(nom.as_ptr()), &mut tampon) }.map_err(erreur_io)?;
+    Ok(depuis_large(&tampon).to_string_lossy().into_owned())
+}
+
+/// Vrai pour un disque fixe local en NTFS ou ReFS (les seuls qui ont une corbeille fiable).
+pub(crate) fn volume_local_avec_corbeille(racine: &str) -> Result<(), String> {
+    let nom = large(OsStr::new(racine));
+    // SÛRETÉ : `nom` terminé par zéro, vivant pendant l'appel.
+    let type_lecteur = unsafe { GetDriveTypeW(PCWSTR(nom.as_ptr())) };
+    if type_lecteur != LECTEUR_FIXE {
+        return Err(format!("{racine} n’est pas un disque fixe local"));
+    }
+    let mut systeme = [0u16; 64];
+    // SÛRETÉ : `nom` terminé par zéro ; `systeme` possédé ici, longueur passée par la tranche.
+    unsafe { GetVolumeInformationW(PCWSTR(nom.as_ptr()), None, None, None, None, Some(&mut systeme)) }
+        .map_err(|e| format!("{racine} illisible : {e}"))?;
+    let systeme = depuis_large(&systeme).to_string_lossy().to_uppercase();
+    if systeme == "NTFS" || systeme == "REFS" {
+        Ok(())
+    } else {
+        Err(format!("{racine} est en {systeme}, sans corbeille fiable"))
+    }
+}
+
+/// Identifiant `{…}` du volume, tel qu'il apparaît dans les réglages de la corbeille.
+pub(crate) fn guid_volume(racine: &str) -> io::Result<String> {
+    let nom = large(OsStr::new(racine));
+    let mut tampon = [0u16; 128];
+    // SÛRETÉ : `nom` terminé par zéro ; `tampon` possédé ici, longueur passée par la tranche.
+    unsafe { GetVolumeNameForVolumeMountPointW(PCWSTR(nom.as_ptr()), &mut tampon) }.map_err(erreur_io)?;
+    let texte = depuis_large(&tampon).to_string_lossy().into_owned();
+    match (texte.find('{'), texte.find('}')) {
+        (Some(debut), Some(fin)) if fin > debut => Ok(texte[debut..=fin].to_string()),
+        _ => Err(io::Error::other(format!("identifiant de volume inattendu : {texte}"))),
+    }
+}
+
+pub(crate) fn taille_volume(racine: &str) -> io::Result<u64> {
+    let nom = large(OsStr::new(racine));
+    let mut total = 0u64;
+    // SÛRETÉ : `nom` terminé par zéro et `total` vivent pendant l'appel.
+    unsafe { GetDiskFreeSpaceExW(PCWSTR(nom.as_ptr()), None, Some(&raw mut total), None) }.map_err(erreur_io)?;
+    Ok(total)
+}
+
+/// Octets déjà dans la corbeille du volume.
+pub(crate) fn corbeille_occupee(racine: &str) -> io::Result<u64> {
+    let nom = large(OsStr::new(racine));
+    let mut info = SHQUERYRBINFO { cbSize: size_of::<SHQUERYRBINFO>() as u32, ..Default::default() };
+    // SÛRETÉ : `nom` terminé par zéro ; `info` possédée ici, `cbSize` renseigné comme l'exige l'API.
+    unsafe { SHQueryRecycleBinW(PCWSTR(nom.as_ptr()), &raw mut info) }.map_err(erreur_io)?;
+    Ok(info.i64Size.max(0) as u64)
+}
+
+/// Lit une valeur DWORD sous HKEY_CURRENT_USER ; `None` si elle n'existe pas.
+pub(crate) fn dword_utilisateur(cle: &str, valeur: &str) -> Option<u32> {
+    let cle = large(OsStr::new(cle));
+    let valeur = large(OsStr::new(valeur));
+    let mut donnee = 0u32;
+    let mut taille = size_of::<u32>() as u32;
+    // SÛRETÉ : chaînes terminées par zéro ; `donnee` et `taille` possédées ici, taille exacte passée.
+    let resultat = unsafe {
+        RegGetValueW(
+            HKEY_CURRENT_USER,
+            PCWSTR(cle.as_ptr()),
+            PCWSTR(valeur.as_ptr()),
+            RRF_RT_REG_DWORD,
+            None,
+            Some((&raw mut donnee).cast::<c_void>()),
+            Some(&raw mut taille),
+        )
+    };
+    (resultat == ERROR_SUCCESS).then_some(donnee)
+}
+
+/// Dossiers connus de Windows (profil, Documents, Bureau…), redirections comprises.
+pub(crate) fn dossiers_connus(ids: &[windows::core::GUID]) -> Vec<PathBuf> {
+    use windows::Win32::UI::Shell::{KNOWN_FOLDER_FLAG, SHGetKnownFolderPath};
+    let mut dossiers = Vec::new();
+    for id in ids {
+        // SÛRETÉ : `id` pointe sur un GUID vivant ; la chaîne rendue est libérée par CoTaskMemFree
+        // juste après sa copie.
+        unsafe {
+            if let Ok(texte) = SHGetKnownFolderPath(id, KNOWN_FOLDER_FLAG(0), None) {
+                if let Ok(chemin) = texte.to_string() {
+                    dossiers.push(PathBuf::from(chemin));
+                }
+                CoTaskMemFree(Some(texte.0.cast::<c_void>().cast_const()));
+            }
+        }
+    }
+    dossiers
+}
+
+/// Noms des exécutables en cours (en minuscules).
+pub(crate) fn processus() -> io::Result<Vec<String>> {
+    // SÛRETÉ : instantané fermé par `Poignee` ; `entree` possédée ici avec `dwSize` renseigné.
+    unsafe {
+        let instantane = Poignee(CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0).map_err(erreur_io)?);
+        let mut entree = PROCESSENTRY32W { dwSize: size_of::<PROCESSENTRY32W>() as u32, ..Default::default() };
+        let mut noms = Vec::new();
+        if Process32FirstW(instantane.0, &raw mut entree).is_ok() {
+            loop {
+                noms.push(depuis_large(&entree.szExeFile).to_string_lossy().to_lowercase());
+                if Process32NextW(instantane.0, &raw mut entree).is_err() {
+                    break;
+                }
+            }
+        }
+        Ok(noms)
+    }
+}
+
+/// Ce qu'est devenu un élément confié à la corbeille de Windows.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Issue {
+    /// Dans la corbeille, à cet emplacement (`$R…`).
+    Corbeille(PathBuf),
+    /// Supprimé sans passer par la corbeille : ne doit jamais arriver.
+    Definitif,
+    /// Échec (fichier en cours d'utilisation, accès refusé…), code HRESULT.
+    Echec(i32),
+    /// Refusé au dernier moment par Clean (vérification juste avant le déplacement).
+    Refuse,
+    /// Pas traité (opération interrompue avant lui).
+    NonTraite,
+}
+
+#[derive(Clone, Debug)]
+pub struct ResultatRecyclage {
+    pub chemin: PathBuf,
+    pub issue: Issue,
+}
+
+/// Vérification refaite par Clean juste avant que Windows ne déplace chaque élément.
+pub type Garde = Arc<dyn Fn(&Path) -> bool + Send + Sync>;
+
+struct Com(bool);
+
+impl Com {
+    fn initialiser() -> io::Result<Com> {
+        // SÛRETÉ : initialisation COM du fil courant, défaite dans `drop` si elle a réussi.
+        let resultat = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE) };
+        if resultat.is_ok() {
+            Ok(Com(true))
+        } else if resultat == RPC_E_CHANGED_MODE {
+            Ok(Com(false))
+        } else {
+            Err(io::Error::other(format!("COM indisponible : {resultat:?}")))
+        }
+    }
+}
+
+impl Drop for Com {
+    fn drop(&mut self) {
+        if self.0 {
+            // SÛRETÉ : appariée à un CoInitializeEx réussi sur ce même fil.
+            unsafe { CoUninitialize() };
+        }
+    }
+}
+
+fn chemin_element(element: &IShellItem) -> Option<String> {
+    // SÛRETÉ : la chaîne rendue par GetDisplayName est copiée puis libérée par CoTaskMemFree.
+    unsafe {
+        let texte = element.GetDisplayName(SIGDN_FILESYSPATH).ok()?;
+        let copie = texte.to_string().ok();
+        CoTaskMemFree(Some(texte.0.cast::<c_void>().cast_const()));
+        copie
+    }
+}
+
+#[implement(IFileOperationProgressSink)]
+struct Puits {
+    attendus: HashSet<String>,
+    garde: Garde,
+    issues: Arc<Mutex<Vec<(String, Issue)>>>,
+}
+
+impl Puits {
+    fn noter(&self, cle: String, issue: Issue) {
+        if let Ok(mut issues) = self.issues.lock() {
+            issues.push((cle, issue));
+        }
+    }
+}
+
+impl IFileOperationProgressSink_Impl for Puits_Impl {
+    fn StartOperations(&self) -> windows::core::Result<()> {
+        Ok(())
+    }
+    fn FinishOperations(&self, _: HRESULT) -> windows::core::Result<()> {
+        Ok(())
+    }
+    fn PreRenameItem(&self, _: u32, _: Ref<IShellItem>, _: &PCWSTR) -> windows::core::Result<()> {
+        Err(E_ABORT.into())
+    }
+    fn PostRenameItem(
+        &self,
+        _: u32,
+        _: Ref<IShellItem>,
+        _: &PCWSTR,
+        _: HRESULT,
+        _: Ref<IShellItem>,
+    ) -> windows::core::Result<()> {
+        Ok(())
+    }
+    fn PreMoveItem(&self, _: u32, _: Ref<IShellItem>, _: Ref<IShellItem>, _: &PCWSTR) -> windows::core::Result<()> {
+        Err(E_ABORT.into())
+    }
+    fn PostMoveItem(
+        &self,
+        _: u32,
+        _: Ref<IShellItem>,
+        _: Ref<IShellItem>,
+        _: &PCWSTR,
+        _: HRESULT,
+        _: Ref<IShellItem>,
+    ) -> windows::core::Result<()> {
+        Ok(())
+    }
+    fn PreCopyItem(&self, _: u32, _: Ref<IShellItem>, _: Ref<IShellItem>, _: &PCWSTR) -> windows::core::Result<()> {
+        Err(E_ABORT.into())
+    }
+    fn PostCopyItem(
+        &self,
+        _: u32,
+        _: Ref<IShellItem>,
+        _: Ref<IShellItem>,
+        _: &PCWSTR,
+        _: HRESULT,
+        _: Ref<IShellItem>,
+    ) -> windows::core::Result<()> {
+        Ok(())
+    }
+    /// Dernier contrôle avant que Windows ne touche à l'élément : il doit être l'un de ceux
+    /// demandés, partir à la corbeille, et passer encore la garde de Clean. Sinon : abandon.
+    fn PreDeleteItem(&self, drapeaux: u32, element: Ref<IShellItem>) -> windows::core::Result<()> {
+        let chemin = element.as_ref().and_then(chemin_element);
+        let accepte = chemin.as_ref().is_some_and(|chemin| {
+            let cle = cle_shell(Path::new(chemin));
+            self.attendus.contains(&cle)
+                && drapeaux & (TSF_DELETE_RECYCLE_IF_POSSIBLE.0 as u32) != 0
+                && (self.garde)(Path::new(chemin))
+        });
+        if accepte {
+            Ok(())
+        } else {
+            let cle = chemin.map(|c| cle_shell(Path::new(&c))).unwrap_or_default();
+            self.noter(cle, Issue::Refuse);
+            Err(E_ABORT.into())
+        }
+    }
+    fn PostDeleteItem(
+        &self,
+        _: u32,
+        element: Ref<IShellItem>,
+        resultat: HRESULT,
+        nouveau: Ref<IShellItem>,
+    ) -> windows::core::Result<()> {
+        let cle = element.as_ref().and_then(chemin_element).map(|c| cle_shell(Path::new(&c))).unwrap_or_default();
+        let issue = if resultat.is_err() {
+            Issue::Echec(resultat.0)
+        } else {
+            match nouveau.as_ref() {
+                Some(nouveau) => Issue::Corbeille(chemin_element(nouveau).map(PathBuf::from).unwrap_or_default()),
+                None => Issue::Definitif,
+            }
+        };
+        self.noter(cle, issue);
+        Ok(())
+    }
+    fn PreNewItem(&self, _: u32, _: Ref<IShellItem>, _: &PCWSTR) -> windows::core::Result<()> {
+        Err(E_ABORT.into())
+    }
+    fn PostNewItem(
+        &self,
+        _: u32,
+        _: Ref<IShellItem>,
+        _: &PCWSTR,
+        _: &PCWSTR,
+        _: u32,
+        _: HRESULT,
+        _: Ref<IShellItem>,
+    ) -> windows::core::Result<()> {
+        Ok(())
+    }
+    fn UpdateProgress(&self, _: u32, _: u32) -> windows::core::Result<()> {
+        Ok(())
+    }
+    fn ResetTimer(&self) -> windows::core::Result<()> {
+        Ok(())
+    }
+    fn PauseTimer(&self) -> windows::core::Result<()> {
+        Ok(())
+    }
+    fn ResumeTimer(&self) -> windows::core::Result<()> {
+        Ok(())
+    }
+}
+
+/// Confie des éléments à la corbeille de Windows (IFileOperation), un résultat par élément,
+/// dans l'ordre reçu.
+pub(crate) fn recycler(chemins: &[PathBuf], garde: Garde) -> io::Result<Vec<ResultatRecyclage>> {
+    let _com = Com::initialiser()?;
+    let issues = Arc::new(Mutex::new(Vec::new()));
+    let attendus: HashSet<String> = chemins.iter().map(|c| cle_shell(c)).collect();
+    let puits: IFileOperationProgressSink = Puits { attendus, garde, issues: Arc::clone(&issues) }.into();
+    let mut non_crees = HashSet::new();
+    // SÛRETÉ : objets COM créés et utilisés sur ce fil, après CoInitializeEx ; chaque chaîne
+    // passée est terminée par zéro et vit pendant son appel.
+    unsafe {
+        let operation: IFileOperation = CoCreateInstance(&FileOperation, None, CLSCTX_ALL).map_err(erreur_io)?;
+        operation.SetOperationFlags(FILEOPERATION_FLAGS(DRAPEAUX_CORBEILLE)).map_err(erreur_io)?;
+        let jeton = operation.Advise(&puits).map_err(erreur_io)?;
+        let mut prevus = 0;
+        for chemin in chemins {
+            let nom = large(chemin_shell(chemin).as_os_str());
+            match SHCreateItemFromParsingName::<_, _, IShellItem>(PCWSTR(nom.as_ptr()), None::<&IBindCtx>) {
+                Ok(element) => {
+                    operation.DeleteItem(&element, None).map_err(erreur_io)?;
+                    prevus += 1;
+                }
+                Err(_) => {
+                    non_crees.insert(cle_shell(chemin));
+                }
+            }
+        }
+        if prevus > 0 {
+            let _ = operation.PerformOperations();
+        }
+        let _ = operation.Unadvise(jeton);
+    }
+    let issues = issues.lock().map_err(|_| io::Error::other("journal des issues inaccessible"))?.clone();
+    Ok(chemins
+        .iter()
+        .map(|chemin| {
+            let cle = cle_shell(chemin);
+            let issue = if non_crees.contains(&cle) {
+                Issue::Echec(0x8007_0002_u32 as i32)
+            } else if issues.iter().any(|(c, issue)| *c == cle && *issue == Issue::Refuse) {
+                // Un refus de la garde est suivi d'un PostDeleteItem en échec (E_ABORT) :
+                // c'est le refus qui compte.
+                Issue::Refuse
+            } else {
+                issues.iter().rev().find(|(c, _)| *c == cle).map(|(_, issue)| issue.clone()).unwrap_or(Issue::NonTraite)
+            };
+            ResultatRecyclage { chemin: chemin.clone(), issue }
+        })
+        .collect())
+}

@@ -1,0 +1,7 @@
+id = "playwright"
+famille = "dev"
+nom = "Navigateurs de Playwright"
+niveau = "a-verifier"
+consequence = "Les tests Playwright ne se lancent plus avant « npx playwright install »."
+methode = "contenu"
+emplacements = ['%PLAYWRIGHT_BROWSERS_PATH%', '%LOCALAPPDATA%\ms-playwright']

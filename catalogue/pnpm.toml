@@ -1,0 +1,7 @@
+id = "pnpm"
+famille = "dev"
+nom = "Magasin pnpm"
+niveau = "se-recree"
+consequence = "pnpm retélécharge les paquets à la prochaine installation ; les node_modules existants gardent leurs fichiers."
+methode = "contenu"
+emplacements = ['%PNPM_HOME%\store', '%LOCALAPPDATA%\pnpm\store', '%LOCALAPPDATA%\pnpm-store']

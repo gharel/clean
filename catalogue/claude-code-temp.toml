@@ -1,0 +1,8 @@
+id = "claude-code-temp"
+famille = "ia"
+nom = "Claude Code : fichiers temporaires"
+niveau = "a-verifier"
+consequence = "Sorties de tâches et brouillons des sessions passées. Fermez d’abord les sessions en cours : leurs fichiers de travail partiraient aussi."
+methode = "contenu"
+emplacements = ['%TEMP%\claude']
+programmes = ["claude.exe"]

@@ -1,0 +1,213 @@
+//! Ligne de commande : sans `--oui`, rien ne bouge ; avec, tout passe par la corbeille et le journal.
+
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+use std::collections::{BTreeMap, HashMap};
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+use clean_cli::{Contexte, OK, REFUS, USAGE, lancer};
+use clean_core::catalogue::{Catalogue, INTEGRE};
+use clean_core::chemins::{self, Interdits};
+use clean_core::corbeille::{Corbeille, EtatCorbeille, Garde, Issue, ResultatRecyclage};
+use clean_core::journal::Journal;
+
+static COMPTEUR: AtomicU64 = AtomicU64::new(0);
+
+struct Bac(PathBuf);
+
+impl Bac {
+    fn nouveau(nom: &str) -> Bac {
+        let n = COMPTEUR.fetch_add(1, Ordering::SeqCst);
+        let racine = std::env::temp_dir().join("clean-essai").join(format!("cli-{nom}-{}-{n}", std::process::id()));
+        let _ = fs::remove_dir_all(&racine);
+        fs::create_dir_all(&racine).unwrap();
+        Bac(fs::canonicalize(racine).unwrap())
+    }
+    fn fichier(&self, relatif: &str, contenu: &[u8]) {
+        let chemin = self.0.join(relatif);
+        fs::create_dir_all(chemin.parent().unwrap()).unwrap();
+        fs::write(chemin, contenu).unwrap();
+    }
+    fn sans_prefixe(&self, relatif: &str) -> String {
+        let texte = self.0.join(relatif).display().to_string();
+        texte.strip_prefix(r"\\?\").unwrap_or(&texte).to_string()
+    }
+}
+
+impl Drop for Bac {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+fn empreinte(dossier: &Path) -> BTreeMap<String, Vec<u8>> {
+    let mut carte = BTreeMap::new();
+    let mut pile = vec![dossier.to_path_buf()];
+    while let Some(courant) = pile.pop() {
+        for entree in fs::read_dir(&courant).unwrap().flatten() {
+            let chemin = entree.path();
+            let relatif = chemin.strip_prefix(dossier).unwrap().display().to_string();
+            if chemin.is_dir() {
+                carte.insert(format!("{relatif}\\"), Vec::new());
+                pile.push(chemin);
+            } else {
+                carte.insert(relatif, fs::read(&chemin).unwrap());
+            }
+        }
+    }
+    carte
+}
+
+struct CorbeilleFactice {
+    bac: PathBuf,
+    dossier: PathBuf,
+    n: AtomicU64,
+}
+
+impl Corbeille for CorbeilleFactice {
+    fn etat(&self, volume: &str) -> io::Result<EtatCorbeille> {
+        Ok(EtatCorbeille { volume: volume.into(), max: u64::MAX, occupee: 0, desactivee: false, max_par_defaut: false })
+    }
+    fn recycler(&self, chemins: &[PathBuf], garde: Garde) -> io::Result<Vec<ResultatRecyclage>> {
+        Ok(chemins
+            .iter()
+            .map(|chemin| {
+                assert!(
+                    chemins::est_strictement_dans(chemin, &self.bac),
+                    "BANC D’ESSAI : hors du bac ({})",
+                    chemin.display()
+                );
+                let issue = if garde(chemin) {
+                    let destination = self.dossier.join(format!("$R{}", self.n.fetch_add(1, Ordering::SeqCst)));
+                    fs::rename(chemin, &destination).map(|_| Issue::Corbeille(destination)).unwrap_or(Issue::Echec(-1))
+                } else {
+                    Issue::Refuse
+                };
+                ResultatRecyclage { chemin: chemin.clone(), issue }
+            })
+            .collect())
+    }
+}
+
+struct Monde {
+    bac: Bac,
+    env: HashMap<String, String>,
+    corbeille: CorbeilleFactice,
+    journal: PathBuf,
+}
+
+fn monde(nom: &str) -> Monde {
+    let bac = Bac::nouveau(nom);
+    bac.fichier(r"Utilisateur\AppData\Local\npm-cache\_cacache\index\a", &[1u8; 30_000]);
+    bac.fichier(r"Utilisateur\AppData\Local\npm-cache\_logs\b.log", b"journal npm");
+    bac.fichier(r"Utilisateur\AppData\Local\Temp\vieux.tmp", &[2u8; 10_000]);
+    bac.fichier(r"Utilisateur\AppData\Local\Temp\claude\sortie.txt", &[3u8; 500_000]);
+    fs::create_dir_all(bac.0.join("$corbeille")).unwrap();
+    let env = HashMap::from([
+        ("USERPROFILE".to_string(), bac.sans_prefixe("Utilisateur")),
+        ("LOCALAPPDATA".to_string(), bac.sans_prefixe(r"Utilisateur\AppData\Local")),
+        ("TEMP".to_string(), bac.sans_prefixe(r"Utilisateur\AppData\Local\Temp")),
+    ]);
+    let corbeille = CorbeilleFactice { bac: bac.0.clone(), dossier: bac.0.join("$corbeille"), n: AtomicU64::new(0) };
+    let journal = bac.0.join("journal").join("journal.jsonl");
+    Monde { bac, env, corbeille, journal }
+}
+
+fn executer(monde: &Monde, args: &[&str]) -> (i32, String) {
+    let env = |n: &str| monde.env.get(n).cloned();
+    let interdits = Arc::new(Interdits::du_systeme());
+    let catalogue = Catalogue::charger(INTEGRE, &interdits, &env).unwrap();
+    let ctx = Contexte {
+        env: &env,
+        interdits,
+        catalogue,
+        corbeille: &monde.corbeille,
+        journal: Some(Journal { chemin: monde.journal.clone() }),
+    };
+    let mut sortie = Vec::new();
+    let args: Vec<String> = args.iter().map(|a| (*a).to_string()).collect();
+    let code = lancer(&args, &ctx, &mut sortie);
+    (code, String::from_utf8(sortie).unwrap())
+}
+
+#[test]
+fn sans_oui_rien_ne_bouge() {
+    let monde = monde("essai");
+    let cache = monde.bac.0.join(r"Utilisateur\AppData\Local\npm-cache");
+    let avant = empreinte(&monde.bac.0);
+    let (code, sortie) = executer(&monde, &["vider", "npm"]);
+    assert_eq!(code, OK, "{sortie}");
+    assert!(sortie.contains("Rien n’a été déplacé"), "{sortie}");
+    assert!(sortie.contains("_cacache") && sortie.contains("_logs"), "l’aperçu doit lister chaque élément : {sortie}");
+    assert_eq!(empreinte(&monde.bac.0), avant, "le mode essai a modifié le disque");
+    assert!(cache.join("_cacache").exists());
+    assert!(!monde.journal.exists(), "rien à journaliser sans action");
+}
+
+#[test]
+fn avec_oui_tout_va_a_la_corbeille_et_au_journal() {
+    let monde = monde("oui");
+    let cache = monde.bac.0.join(r"Utilisateur\AppData\Local\npm-cache");
+    let (code, sortie) = executer(&monde, &["vider", "npm", "--oui"]);
+    assert_eq!(code, OK, "{sortie}");
+    assert!(sortie.contains("Mis à la corbeille"), "{sortie}");
+    assert!(cache.exists(), "le dossier du cache reste, seul son contenu part");
+    assert_eq!(fs::read_dir(&cache).unwrap().count(), 0);
+    assert_eq!(fs::read_dir(&monde.corbeille.dossier).unwrap().count(), 2);
+    let lignes = Journal { chemin: monde.journal.clone() }.lire().unwrap();
+    assert_eq!(lignes.len(), 1);
+    assert_eq!(lignes[0]["regle"], "npm");
+    assert_eq!(lignes[0]["rapport"]["deplaces"].as_array().unwrap().len(), 2);
+}
+
+#[test]
+fn cibles_et_commandes_inconnues() {
+    let monde = monde("inconnu");
+    let avant = empreinte(&monde.bac.0);
+    assert_eq!(executer(&monde, &["vider", "windows"]).0, USAGE);
+    assert_eq!(executer(&monde, &["vider", "npm", "--force"]).0, USAGE);
+    assert_eq!(executer(&monde, &["supprimer", "npm"]).0, USAGE);
+    assert_eq!(executer(&monde, &["vider"]).0, USAGE);
+    assert_eq!(empreinte(&monde.bac.0), avant);
+}
+
+#[test]
+fn caches_en_json() {
+    let monde = monde("json");
+    let avant = empreinte(&monde.bac.0);
+    let (code, sortie) = executer(&monde, &["caches", "--json"]);
+    assert_eq!(code, OK);
+    let lignes: serde_json::Value = serde_json::from_str(&sortie).unwrap();
+    let npm = lignes.as_array().unwrap().iter().find(|l| l["id"] == "npm").unwrap();
+    assert!(npm["taille"].as_u64().unwrap() >= 30_000, "{npm}");
+    assert_eq!(empreinte(&monde.bac.0), avant, "mesurer ne modifie rien");
+}
+
+#[test]
+fn programme_ouvert_bloque_l_action() {
+    // cargo.exe tourne pendant ce test (cargo test) : la règle « cargo » doit refuser d'agir.
+    let monde = monde("ouvert");
+    monde.bac.fichier(r"Utilisateur\.cargo\registry\cache\x.crate", b"crate");
+    let (code, sortie) = executer(&monde, &["vider", "cargo", "--oui"]);
+    if sortie.contains("Programmes à fermer") {
+        assert_eq!(code, REFUS, "{sortie}");
+        assert!(monde.bac.0.join(r"Utilisateur\.cargo\registry\cache\x.crate").exists());
+    } else {
+        eprintln!("cargo.exe pas détecté (tests lancés autrement) : partie sautée");
+    }
+}
+
+#[test]
+fn temp_ne_compte_pas_claude_deux_fois() {
+    let monde = monde("double");
+    let (_, sortie) = executer(&monde, &["caches", "--json"]);
+    let lignes: serde_json::Value = serde_json::from_str(&sortie).unwrap();
+    let taille =
+        |id: &str| lignes.as_array().unwrap().iter().find(|l| l["id"] == id).unwrap()["taille"].as_u64().unwrap();
+    assert!(taille("claude-code-temp") >= 500_000);
+    assert!(taille("temp") < 100_000, "Temp compte aussi le dossier claude : {}", taille("temp"));
+}

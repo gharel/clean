@@ -1,0 +1,8 @@
+id = "cargo"
+famille = "dev"
+nom = "Registre Cargo"
+niveau = "se-recree"
+consequence = "Cargo retélécharge les crates à la prochaine compilation."
+methode = "contenu"
+emplacements = ['%CARGO_HOME%\registry', '%USERPROFILE%\.cargo\registry']
+programmes = ["cargo.exe"]

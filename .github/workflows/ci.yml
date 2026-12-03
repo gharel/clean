@@ -1,0 +1,31 @@
+name: Intégration continue
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verifier:
+    name: Format, lint et tests (Windows)
+    runs-on: windows-latest
+    env:
+      CARGO_TERM_COLOR: always
+      # Machine jetable : le test qui règle la corbeille trop petite peut tourner ici.
+      CLEAN_ESSAI_REGLER_CORBEILLE: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Chaîne Rust stable
+        run: |
+          rustup toolchain install stable --profile minimal --component clippy,rustfmt
+          rustup default stable
+      - name: Format
+        run: cargo fmt --all --check
+      - name: Lint
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Tests, vraie corbeille comprise
+        # En administrateur sur le runner : les liens symboliques sont testés aussi.
+        run: cargo test --workspace -- --include-ignored --test-threads=1

@@ -1,0 +1,7 @@
+id = "pip"
+famille = "dev"
+nom = "Cache pip"
+niveau = "se-recree"
+consequence = "pip retélécharge les paquets à la prochaine installation."
+methode = "contenu"
+emplacements = ['%PIP_CACHE_DIR%', '%LOCALAPPDATA%\pip\cache']

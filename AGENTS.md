@@ -6,34 +6,40 @@ Les demandes explicites de l'utilisateur priment sur ce document.
 
 ## État du projet
 
-**Cadrage validé le 3 décembre 2026** : nom Clean, dépôt public `gharel/clean` (licence MIT), Tauri 2 et Rust (ADR 0001), Windows 11 x64 seulement, tout passe par la corbeille (ADR 0002), scan rapide en administrateur demandé au clic (ADR 0003), catalogue écrit en données (ADR 0004), couleur de marque **olive**. La maquette de référence est `maquette/index.html`. Le code n'est pas commencé : prochaine étape, la spec `001` du lot 1 « Ce qui se vide » (`docs/PLAN.md` § 6).
+**Cadrage validé le 3 décembre 2026** : nom Clean, dépôt public `gharel/clean` (licence MIT), Tauri 2 et Rust (ADR 0001), Windows 11 x64 seulement, tout passe par la corbeille (ADR 0002), scan rapide en administrateur demandé au clic (ADR 0003), catalogue écrit en données (ADR 0004), couleur de marque **olive**. La maquette de référence est `maquette/index.html`. **Spec 001 en cours** (`docs/specs/001-coeur-et-corbeille.md`) : le cœur et la ligne de commande existent et sont testés ; reste le premier vidage réel fait avec l'utilisateur et la question de la vitesse (notes de livraison de la spec). L'interface (spec 002) n'est pas commencée.
 
 ## Le produit
 
 Un petit logiciel Windows qui répond en quelques secondes à « qu'est-ce qui remplit mon disque, et qu'est-ce que je peux vider sans rien casser ? ». Trois écrans : **Ce qui se vide** (les emplacements connus du catalogue, rangés par famille : IA, développement, jeux, système, navigateurs et applis, synchronisation), **Tout le disque** (carte de l'espace et classement), **Journal et corbeille**, plus les Réglages. Rien n'est supprimé sans aperçu ; tout passe par la corbeille ; rien ne quitte le PC.
 
-## Organisation (prévue)
+## Organisation
 
 ```
-crates/clean-core/   Bibliothèque sans interface : scan (MFT et parcours), arbre compact, catalogue, nettoyage, journal
-crates/clean-cli/    Ligne de commande : clean scan, clean caches --json, clean vider <cible> --essai
-src-tauri/           L'application : commandes et événements de progression, rien d'autre que de la colle
-src/                 Interface (Vite + TypeScript sans framework), socle shadcn, un module par écran
+crates/clean-core/   Bibliothèque sans interface : chemins et interdits, catalogue, mesure, aperçu, corbeille, journal
+                     (src/win/ : seuls appels Windows `unsafe` ; tests/ : garde-fous, mesure, catalogue, propriétés, vraie corbeille)
+crates/clean-cli/    Ligne de commande : clean caches [--json], clean vider <cible> (aperçu), --oui pour agir
+src-tauri/           (à venir, spec 002) L'application : commandes et événements de progression, rien d'autre que de la colle
+src/                 (à venir, spec 002) Interface (Vite + TypeScript sans framework), socle shadcn, un module par écran
 catalogue/           Une règle TOML par cible (famille, emplacements, niveau, conséquence, méthode)
 maquette/            Maquette HTML autonome, avec les mesures réelles et anonymisées du 3 décembre 2026 (disque.js)
 docs/                PLAN.md, BENCHMARK.md, adr/, specs/, captures/
 ```
 
-## Commandes (prévues)
+## Commandes
 
 | Commande | Rôle |
 | --- | --- |
-| `cargo test --workspace` | Tests du cœur, du catalogue et des garde-fous |
+| `cargo test --workspace` | Tests du cœur, du catalogue et des garde-fous (bac à sable, corbeille factice) |
+| `cargo test --workspace -- --include-ignored --test-threads=1` | En plus : la vraie corbeille de Windows, avec restauration (l'intégration continue le fait toujours) |
 | `cargo clippy --workspace --all-targets -- -D warnings` | Lint, aucun avertissement accepté |
-| `cargo fmt --all --check` | Mise en forme |
-| `npm ci` puis `npm run tauri dev` | Développement de l'application |
-| `npm run tauri build` | Installateur NSIS et exécutable portable |
-| `cargo bench -p clean-core` | Bancs de vitesse du scan (criterion) |
+| `cargo fmt --all --check` | Mise en forme (`rustfmt.toml` : 120 colonnes) |
+| `cargo run --release -p clean-cli -- caches` | Mesure du catalogue sur ce PC (lecture seule) |
+| `cargo run --release -p clean-cli -- vider <cible>` | Aperçu seulement ; `--oui` met à la corbeille : jamais sans l'accord de l'utilisateur |
+| `cargo run --release -p clean-core --example chrono -- <dossier>…` | Chronomètre la mesure de dossiers |
+| `npm ci` puis `npm run tauri dev` | (spec 002) Développement de l'application |
+| `npm run tauri build` | (spec 002) Installateur NSIS et exécutable portable |
+
+Les tests destructifs ne touchent que leur bac à sable (`%TEMP%\clean-essai\…`) : les corbeilles d'essai refusent tout autre chemin. Le test qui règle la corbeille trop petite ne tourne qu'avec `CLEAN_ESSAI_REGLER_CORBEILLE=1` (intégration continue).
 
 ## Façon de travailler
 
@@ -85,7 +91,7 @@ docs/                PLAN.md, BENCHMARK.md, adr/, specs/, captures/
 
 ### Rust
 
-- Édition 2024, `#![forbid(unsafe_code)]` partout sauf dans le module des appels Windows (`clean-core/src/windows/`), où chaque bloc `unsafe` porte un commentaire `// SÛRETÉ :` qui dit pourquoi il l'est.
+- Édition 2024, `unsafe_code` refusé dans tout l'espace de travail (`forbid` dans `clean-cli`), sauf dans le module des appels Windows (`clean-core/src/win/`), où chaque bloc `unsafe` porte un commentaire `// SÛRETÉ :` qui dit pourquoi il l'est.
 - Erreurs typées (`thiserror`) dans le cœur, `anyhow` seulement dans les exécutables ; pas d'`unwrap` ni d'`expect` hors des tests.
 - Appels Windows par la crate `windows` (Microsoft), pas de crate non maintenue.
 

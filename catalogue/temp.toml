@@ -1,0 +1,8 @@
+id = "temp"
+famille = "systeme"
+nom = "Fichiers temporaires"
+niveau = "se-recree"
+consequence = "Les fichiers en cours d’utilisation sont laissés en place ; le reste n’est plus utile."
+methode = "contenu"
+emplacements = ['%TEMP%']
+exclure = ["claude"]

@@ -1,0 +1,7 @@
+id = "npm"
+famille = "dev"
+nom = "Cache npm"
+niveau = "se-recree"
+consequence = "npm retélécharge les paquets à la prochaine installation."
+methode = "contenu"
+emplacements = ['%npm_config_cache%', '%LOCALAPPDATA%\npm-cache']
