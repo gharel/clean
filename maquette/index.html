@@ -1,0 +1,1079 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="darkreader-lock">
+<meta name="theme-color" content="#ffffff">
+<title>Clean · maquette</title>
+<link rel="icon" id="favicon" href="data:,">
+<script>
+  (function () {
+    try {
+      var t = JSON.parse(localStorage.getItem('skazy-outils:theme'));
+      if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t;
+    } catch (e) {}
+  })();
+</script>
+<style>
+@font-face {
+  font-family: 'Inter Variable'; font-style: normal; font-display: swap; font-weight: 100 900;
+  src: url(polices/inter-latin-ext-wght-normal.woff2) format('woff2-variations');
+  unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
+}
+@font-face {
+  font-family: 'Inter Variable'; font-style: normal; font-display: swap; font-weight: 100 900;
+  src: url(polices/inter-latin-wght-normal.woff2) format('woff2-variations');
+  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+}
+</style>
+<link rel="stylesheet" href="socle-shadcn.css">
+<style>
+/* ---------- Marque (olive par défaut ; la barre de maquette permet d'essayer les autres) ---------- */
+:root {
+  --marque: oklch(0.5 0.118 120);
+  --marque-sombre: oklch(0.8 0.14 120);
+
+  /* Couleurs de données : une par famille du catalogue */
+  --f-ia: oklch(0.56 0.15 255);
+  --f-dev: oklch(0.56 0.1 190);
+  --f-jeux: oklch(0.56 0.14 145);
+  --f-systeme: oklch(0.62 0.14 55);
+  --f-nav: oklch(0.56 0.17 15);
+  --f-sync: oklch(0.58 0.03 250);
+  --f-neutre: oklch(0.62 0 0);
+  --f-autres: oklch(0.87 0 0);
+
+  --barre-bas: 0px;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --f-ia: oklch(0.72 0.13 255);
+    --f-dev: oklch(0.75 0.11 190);
+    --f-jeux: oklch(0.76 0.15 145);
+    --f-systeme: oklch(0.77 0.13 55);
+    --f-nav: oklch(0.72 0.15 15);
+    --f-sync: oklch(0.7 0.03 250);
+    --f-neutre: oklch(0.6 0 0);
+    --f-autres: oklch(0.34 0 0);
+  }
+}
+:root[data-theme='dark'] {
+  --f-ia: oklch(0.72 0.13 255);
+  --f-dev: oklch(0.75 0.11 190);
+  --f-jeux: oklch(0.76 0.15 145);
+  --f-systeme: oklch(0.77 0.13 55);
+  --f-nav: oklch(0.72 0.15 15);
+  --f-sync: oklch(0.7 0.03 250);
+  --f-neutre: oklch(0.6 0 0);
+  --f-autres: oklch(0.34 0 0);
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; }
+body { font-size: var(--text-base); line-height: 1.5; overflow-x: hidden; }
+@media (min-width: 900px) { body { font-size: var(--text-sm); } }
+h1, h2, h3, p { margin: 0; }
+h1 { font-size: var(--text-2xl); font-weight: 600; letter-spacing: -0.025em; line-height: 1.2; }
+@media (min-width: 640px) { h1 { font-size: var(--text-3xl); } }
+h2 { font-size: var(--text-lg); font-weight: 600; line-height: 1.3; }
+code, .mono { font-family: var(--font-mono); font-size: 0.92em; }
+.chiffre { font-variant-numeric: tabular-nums; font-weight: 600; }
+svg.ico { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.visuel-masque { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* ---------- Barre de maquette (hors application) ---------- */
+.maquette {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px;
+  padding: 8px 16px; border-bottom: 1px dashed var(--input);
+  background: var(--muted); color: var(--muted-foreground); font-size: var(--text-sm);
+}
+.maquette strong { color: var(--foreground); font-weight: 600; }
+
+/* ---------- Coque ---------- */
+.app { display: grid; grid-template-columns: minmax(0, 1fr); min-height: 100dvh; }
+@media (min-width: 900px) { .app { grid-template-columns: 240px minmax(0, 1fr); } }
+.laterale { display: none; }
+@media (min-width: 900px) {
+  .laterale {
+    position: sticky; top: 0; height: 100dvh;
+    display: flex; flex-direction: column; gap: 16px;
+    padding: 12px; background: var(--sidebar); color: var(--sidebar-foreground);
+    border-right: 1px solid var(--sidebar-border);
+  }
+}
+.marque { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 6px; font-weight: 600; font-size: var(--text-base); }
+.marque svg { width: 28px; height: 28px; flex: none; }
+.nav { display: grid; gap: 2px; }
+.nav a {
+  display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 0 10px;
+  border-radius: var(--radius-md); color: inherit; text-decoration: none; font-weight: 500; font-size: var(--text-sm);
+  transition: background-color var(--duree) var(--ease);
+}
+.nav a:hover { background: var(--sidebar-accent); }
+.nav a[aria-current='page'] { background: var(--sidebar-accent); color: var(--sidebar-accent-foreground); }
+.nav a[aria-current='page'] svg { color: var(--primary); }
+.nav__compte { margin-left: auto; font-size: var(--text-xs); color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+.laterale__bas { margin-top: auto; display: grid; gap: 12px; }
+.mini-corbeille { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--sidebar-border); border-radius: var(--radius-lg); background: var(--background); }
+.mini-corbeille__ligne { display: flex; align-items: center; gap: 8px; font-weight: 500; }
+.mini-corbeille__ligne .chiffre { margin-left: auto; }
+
+.contenu { min-width: 0; display: flex; flex-direction: column; }
+.entete {
+  position: sticky; top: 0; z-index: 5;
+  padding: 0 16px; background: color-mix(in oklab, var(--background) 92%, transparent);
+  backdrop-filter: blur(8px); border-bottom: 1px solid var(--border);
+}
+@media (min-width: 900px) { .entete { padding: 0 32px; } .entete .marque { display: none; } }
+.entete .marque { padding: 0; }
+main { flex: 1; width: 100%; max-width: 1100px; padding: 24px 16px calc(96px + var(--barre-bas)); }
+@media (min-width: 900px) { main { padding: 32px 32px 120px; } }
+.ecran, .familles, .famille, .niveaux, .carte-zone, .reglages { grid-template-columns: minmax(0, 1fr); }
+.ecran { display: grid; gap: 24px; }
+.ecran[hidden] { display: none; }
+.ecran__tete { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 16px; }
+.ecran__tete > div:first-child { flex: 1 1 280px; display: grid; gap: 6px; }
+.ecran__actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* Onglets du bas (téléphone et fenêtre étroite) */
+.onglets-bas {
+  position: fixed; inset: auto 0 0 0; z-index: 6;
+  display: grid; grid-template-columns: repeat(4, 1fr);
+  padding: 4px 4px env(safe-area-inset-bottom); background: var(--background); border-top: 1px solid var(--border);
+}
+@media (min-width: 900px) { .onglets-bas { display: none; } }
+@media (max-width: 899px) { :root { --barre-bas: 64px; } }
+.onglets-bas a {
+  display: grid; justify-items: center; gap: 2px; min-height: 56px; padding: 8px 2px 6px;
+  color: var(--muted-foreground); text-decoration: none; font-size: var(--text-xs); font-weight: 500; text-align: center;
+}
+.onglets-bas a svg { width: 20px; height: 20px; }
+.onglets-bas a[aria-current='page'] { color: var(--foreground); }
+.onglets-bas a[aria-current='page'] svg { color: var(--primary); }
+
+/* ---------- Disque ---------- */
+.disque__tete { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 16px; }
+.disque__libre { font-size: var(--text-sm); color: var(--muted-foreground); }
+.disque__libre .chiffre { font-size: var(--text-2xl); color: var(--foreground); margin-right: 4px; }
+.barre { display: flex; height: 16px; overflow: hidden; border-radius: 6px; background: var(--muted); outline: 1px solid var(--border); outline-offset: -1px; }
+.barre span { height: 100%; transition: width 400ms var(--ease); }
+.barre span + span { border-left: 2px solid var(--card); }
+.legende { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 0; padding: 0; list-style: none; font-size: var(--text-sm); }
+.legende li { display: inline-flex; align-items: center; gap: 6px; }
+.legende .chiffre { font-weight: 500; color: var(--muted-foreground); }
+.pastille { width: 10px; height: 10px; border-radius: 3px; background: var(--c); flex: none; }
+
+/* ---------- Tuiles de niveau ---------- */
+.niveaux { display: grid; gap: 12px; }
+@media (min-width: 640px) { .niveaux { grid-template-columns: repeat(3, 1fr); } }
+.niveau {
+  display: grid; gap: 4px; padding: 16px; text-align: left; cursor: pointer;
+  border: 1px solid var(--border); border-radius: var(--radius-xl); background: var(--card); color: var(--card-foreground);
+  box-shadow: var(--shadow-sm); font: inherit;
+  transition: border-color var(--duree) var(--ease), background-color var(--duree) var(--ease);
+}
+.niveau:hover { border-color: var(--input); }
+.niveau[aria-pressed='true'] { border-color: var(--primary); background: var(--primary-soft); }
+.niveau__titre { display: flex; align-items: center; gap: 8px; font-weight: 500; font-size: var(--text-sm); }
+.niveau__titre i { width: 8px; height: 8px; border-radius: 50%; background: var(--c); }
+.niveau .chiffre { font-size: var(--text-2xl); }
+.niveau p { font-size: var(--text-sm); color: var(--muted-foreground); }
+
+/* ---------- Filtres ---------- */
+.filtres { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.defile { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+.defile .ui-tabs__trigger { flex: none; white-space: nowrap; }
+.filtres .ui-btn { margin-left: auto; }
+
+/* ---------- Familles et lignes ---------- */
+.familles { display: grid; gap: 28px; }
+.famille { display: grid; gap: 10px; }
+.famille__tete { display: flex; align-items: center; gap: 10px; }
+.famille__icone { display: grid; place-items: center; width: 28px; height: 28px; border-radius: var(--radius-md); background: color-mix(in oklab, var(--c) 16%, var(--background)); color: color-mix(in oklch, var(--c) 70%, var(--foreground)); }
+.famille__total { margin-left: auto; color: var(--muted-foreground); }
+.liste { margin: 0; padding: 0; list-style: none; gap: 0; padding-block: 4px; }
+.liste.ui-card { gap: 0; padding: 4px 0; }
+.ligne { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 4px 12px; align-items: start; padding: 12px 16px; }
+.ligne + .ligne, .vide + .ligne { border-top: 1px solid var(--border); }
+.ligne__case { display: grid; place-items: center; width: 20px; height: 22px; }
+.ligne__case--info { color: var(--muted-foreground); }
+@media (pointer: coarse) { .ligne__case { width: 44px; height: 44px; margin: -11px -12px -11px -12px; } }
+.case { width: 16px; height: 16px; margin: 0; accent-color: var(--primary); cursor: pointer; }
+.ligne__corps { display: grid; gap: 4px; min-width: 0; }
+.ligne__titre { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.ligne__nom { font-weight: 500; }
+.ligne__desc { color: var(--muted-foreground); font-size: var(--text-sm); }
+.ligne__meta { display: flex; flex-wrap: wrap; gap: 2px 12px; color: var(--muted-foreground); font-size: var(--text-xs); }
+.ligne__meta .mono { overflow-wrap: anywhere; }
+.ligne__meta .ancien { color: var(--warning); font-weight: 500; }
+.ligne__droite { display: grid; justify-items: end; gap: 4px; }
+.ligne__taille { font-size: var(--text-base); white-space: nowrap; }
+.ligne__actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+.ligne[data-etat='corbeille'] .ligne__nom, .ligne[data-etat='corbeille'] .ligne__taille, .enfant[data-etat='corbeille'] .enfant__nom { color: var(--muted-foreground); text-decoration: line-through; text-decoration-thickness: 1px; }
+.deplier { display: inline-flex; align-items: center; gap: 4px; width: fit-content; padding: 0; border: 0; background: none; color: var(--primary); font: 500 var(--text-sm) / 1.4 var(--font-sans); cursor: pointer; }
+.deplier svg { transition: transform var(--duree) var(--ease); }
+.deplier[aria-expanded='true'] svg { transform: rotate(90deg); }
+@media (pointer: coarse) { .deplier { min-height: 44px; } }
+.enfants { grid-column: 2 / -1; margin: 6px 0 0; padding: 0; list-style: none; border: 1px solid var(--border); border-radius: var(--radius-lg); background: color-mix(in oklab, var(--muted) 50%, var(--card)); }
+.enfant { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 2px 10px; align-items: center; padding: 8px 12px; }
+.enfant + .enfant { border-top: 1px solid var(--border); }
+.enfant__nom { font-size: var(--text-sm); overflow-wrap: anywhere; }
+.enfant__date { display: block; font-size: var(--text-xs); color: var(--muted-foreground); }
+.vide { display: flex; gap: 12px; align-items: flex-start; padding: 16px; color: var(--muted-foreground); font-size: var(--text-sm); }
+
+/* ---------- Barre d'action ---------- */
+.action {
+  position: fixed; z-index: 4; left: 0; right: 0; bottom: var(--barre-bas);
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px;
+  padding: 12px 16px; background: var(--background); border-top: 1px solid var(--border); box-shadow: 0 -4px 12px rgb(0 0 0 / 0.06);
+}
+@media (min-width: 900px) { .action { left: 240px; padding: 12px 32px; } }
+.action[hidden] { display: none; }
+.action__texte { flex: 1 1 200px; font-size: var(--text-sm); color: var(--muted-foreground); }
+.action__texte strong { color: var(--foreground); font-weight: 600; font-size: var(--text-base); font-variant-numeric: tabular-nums; }
+
+/* ---------- Alerte de statut ---------- */
+.ui-alert--info { border-color: color-mix(in oklab, var(--primary) 35%, var(--border)); background: var(--primary-soft); }
+.ui-alert--attention { border-color: color-mix(in oklab, var(--warning) 40%, var(--border)); background: var(--warning-soft); }
+.ui-alert--attention > svg { color: var(--warning); }
+.ui-alert--attention .ui-alert__description, .ui-alert--info .ui-alert__description { color: color-mix(in oklab, var(--foreground) 82%, var(--background)); }
+.ui-alert__actions { grid-column: 2; display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.choix { grid-column: 2; display: flex; gap: 10px; align-items: flex-start; margin-top: 8px; font-weight: 500; color: var(--foreground); cursor: pointer; }
+.choix input { margin-top: 3px; }
+
+/* ---------- Tout le disque ---------- */
+.fil { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; margin: 0; padding: 0; list-style: none; font-size: var(--text-sm); }
+.fil li { display: inline-flex; align-items: center; gap: 2px; }
+.fil li + li::before { content: ''; width: 14px; height: 14px; background: currentColor; color: var(--muted-foreground); mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 18 6-6-6-6'/%3E%3C/svg%3E") center / contain no-repeat; }
+.fil button { min-height: 32px; padding: 0 6px; border: 0; border-radius: var(--radius-sm); background: none; color: var(--muted-foreground); font: 500 var(--text-sm) / 1 var(--font-sans); cursor: pointer; }
+.fil button:hover { color: var(--foreground); background: var(--accent); }
+.fil li:last-child button { color: var(--foreground); }
+.carte-zone { display: grid; gap: 16px; }
+@media (min-width: 1100px) { .carte-zone { grid-template-columns: minmax(0, 1fr) 300px; } }
+.carte { position: relative; height: 440px; border-radius: var(--radius-lg); overflow: hidden; background: var(--muted); }
+@media (max-width: 640px) { .carte { height: 320px; } }
+.tuile {
+  position: absolute; display: flex; flex-direction: column; justify-content: flex-start; gap: 2px; overflow: hidden;
+  padding: 6px 8px; border: 2px solid var(--card); border-radius: 6px; text-align: left; cursor: pointer;
+  background: color-mix(in oklab, var(--c) 26%, var(--card)); color: color-mix(in oklch, var(--c) 45%, var(--foreground));
+  font: 500 var(--text-xs) / 1.3 var(--font-sans); transition: background-color var(--duree) var(--ease);
+}
+.tuile:hover { background: color-mix(in oklab, var(--c) 40%, var(--card)); }
+.groupe { position: absolute; border: 2px solid var(--card); border-radius: 6px; background: color-mix(in oklab, var(--muted-foreground) 14%, var(--card)); overflow: hidden; }
+.groupe .tuile { border-width: 1px; border-radius: 4px; }
+.groupe__tete { position: absolute; inset: 0 0 auto 0; display: flex; gap: 8px; align-items: center; height: 24px; padding: 0 8px; border: 0; background: none; color: var(--foreground); font: 600 var(--text-xs) / 1 var(--font-sans); text-align: left; cursor: pointer; }
+.groupe__tete:hover { text-decoration: underline; }
+.groupe__tete .tuile__taille { color: var(--muted-foreground); }
+.tuile[aria-disabled='true'] { cursor: default; }
+.tuile__nom { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tuile__taille { font-variant-numeric: tabular-nums; font-weight: 600; }
+.classement { margin: 0; padding: 0; list-style: none; display: grid; gap: 2px; }
+.classement button {
+  display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; grid-template-rows: auto 4px; gap: 4px 10px; align-items: center; width: 100%;
+  min-height: 44px; padding: 6px 10px; border: 0; border-radius: var(--radius-md); background: none; color: var(--foreground); text-align: left; font: 400 var(--text-sm) / 1.3 var(--font-sans); cursor: pointer;
+}
+.classement button:hover { background: var(--accent); }
+.classement button[aria-disabled='true'] { cursor: default; }
+.classement button[aria-disabled='true']:hover { background: none; }
+.classement__nom { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.classement__barre { grid-column: 2 / -1; height: 4px; border-radius: 2px; background: var(--muted); overflow: hidden; }
+.classement__barre i { display: block; height: 100%; background: var(--c); }
+
+/* ---------- Journal et réglages ---------- */
+.tableau { width: 100%; border-collapse: collapse; font-size: var(--text-sm); }
+.tableau th, .tableau td { padding: 10px 12px; text-align: left; border-top: 1px solid var(--border); vertical-align: top; }
+.tableau th { color: var(--muted-foreground); font-weight: 500; border-top: 0; }
+.tableau td:last-child, .tableau th:last-child { text-align: right; white-space: nowrap; }
+.defile-tableau { overflow-x: auto; margin: 0 calc(var(--card-p) * -1); padding: 0 var(--card-p); }
+.corbeille-carte { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; }
+.corbeille-carte .chiffre { font-size: var(--text-3xl); }
+.corbeille-carte__texte { flex: 1 1 220px; display: grid; gap: 4px; }
+.jauge { height: 8px; border-radius: 4px; background: var(--muted); overflow: hidden; }
+.jauge i { display: block; height: 100%; background: var(--primary); }
+.reglages { display: grid; gap: 16px; max-width: 720px; }
+.reglage { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; }
+.reglage > div { display: grid; gap: 4px; flex: 1 1 260px; }
+.dossiers { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.dossiers li { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border: 1px solid var(--border); border-radius: var(--radius-md); font-size: var(--text-sm); }
+.dossiers li .mono { flex: 1; overflow-wrap: anywhere; }
+
+/* ---------- Dialogues ---------- */
+dialog.dialogue {
+  width: min(600px, calc(100% - 32px)); max-height: calc(100dvh - 32px); padding: 0;
+  border: 1px solid var(--border); border-radius: var(--radius-xl); background: var(--card); color: var(--card-foreground); box-shadow: var(--shadow-lg);
+}
+dialog.dialogue::backdrop { background: var(--overlay); }
+.dialogue__corps { display: grid; gap: 16px; padding: var(--card-p); }
+.dialogue__corps > p { color: var(--muted-foreground); font-size: var(--text-sm); }
+.dialogue__liste { max-height: 36dvh; overflow: auto; margin: 0; padding: 0; list-style: none; border: 1px solid var(--border); border-radius: var(--radius-lg); }
+.dialogue__liste li { display: flex; gap: 12px; justify-content: space-between; padding: 8px 12px; font-size: var(--text-sm); }
+.dialogue__liste li + li { border-top: 1px solid var(--border); }
+.dialogue__liste li span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.dialogue__liste small { display: block; color: var(--muted-foreground); }
+.dialogue__pied { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; padding: 16px var(--card-p); border-top: 1px solid var(--border); }
+@media (max-width: 480px) { .dialogue__pied .ui-btn { flex: 1 1 100%; } }
+
+.pied { padding: 24px 0 0; }
+@media (prefers-reduced-motion: reduce) { .barre span, .deplier svg { transition: none; } }
+</style>
+</head>
+<body>
+
+<div class="maquette" role="region" aria-label="Commandes de la maquette">
+  <span><strong>Maquette de Clean</strong>, avec les mesures réelles d’un PC de développeur (3 décembre 2026), anonymisées.</span>
+  <span id="choix-marque-libelle">Couleur de marque (olive, validée le 3 décembre 2026) :</span>
+  <div class="ui-tabs" role="radiogroup" aria-labelledby="choix-marque-libelle" id="choix-marque">
+    <button type="button" class="ui-tabs__trigger" role="radio" aria-checked="false" data-h="75" data-c="0.105" data-cs="0.14">Ambre</button>
+    <button type="button" class="ui-tabs__trigger" role="radio" aria-checked="false" data-h="95" data-c="0.102" data-cs="0.14">Moutarde</button>
+    <button type="button" class="ui-tabs__trigger" role="radio" aria-checked="true" data-h="120" data-c="0.118" data-cs="0.14">Olive</button>
+  </div>
+</div>
+
+<div class="app">
+  <aside class="laterale" aria-label="Navigation">
+    <div class="marque"><svg viewBox="0 0 64 64" aria-hidden="true" class="icone-appli"></svg>Clean</div>
+    <nav class="nav" aria-label="Écrans">
+      <a href="#vider" data-ecran="vider"><svg class="ico" viewBox="0 0 24 24"><path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/><path d="M13 6h8"/><path d="M13 12h8"/><path d="M13 18h8"/></svg>Ce qui se vide<span class="nav__compte" id="nav-recuperable"></span></a>
+      <a href="#disque" data-ecran="disque"><svg class="ico" viewBox="0 0 24 24"><rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/></svg>Tout le disque</a>
+      <a href="#journal" data-ecran="journal"><svg class="ico" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg>Journal et corbeille</a>
+      <a href="#reglages" data-ecran="reglages"><svg class="ico" viewBox="0 0 24 24"><path d="M20 7h-9"/><path d="M14 17H5"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/></svg>Réglages</a>
+    </nav>
+    <div class="laterale__bas">
+      <div class="mini-corbeille">
+        <div class="mini-corbeille__ligne"><svg class="ico" viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>Corbeille<span class="chiffre" data-corbeille></span></div>
+        <button type="button" class="ui-btn ui-btn--outline ui-btn--sm" data-action="vider-corbeille" disabled>Vider la corbeille</button>
+      </div>
+      <p class="ui-note">Rien ne quitte ce PC.</p>
+    </div>
+  </aside>
+
+  <div class="contenu">
+    <header class="ui-appbar entete">
+      <div class="marque"><svg viewBox="0 0 64 64" aria-hidden="true" class="icone-appli"></svg>Clean</div>
+      <div class="ui-appbar__actions">
+        <button type="button" class="ui-btn ui-btn--ghost ui-btn--sm" data-aller="journal" aria-label="Corbeille de C:, ouvrir le journal"><svg class="ico" viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg><span class="chiffre" data-corbeille></span></button>
+        <button type="button" id="bouton-theme" class="ui-btn ui-btn--ghost ui-btn--icon" aria-label="Thème : celui du système. Changer de thème"></button>
+      </div>
+    </header>
+
+    <main>
+      <!-- ============ Ce qui se vide ============ -->
+      <section class="ecran" id="ecran-vider" aria-labelledby="titre-vider">
+        <div class="ecran__tete">
+          <div>
+            <h1 id="titre-vider">Ce qui se vide</h1>
+            <p class="ui-note" id="note-vider">Disque C:, emplacements connus du catalogue.</p>
+          </div>
+          <div class="ecran__actions">
+            <button type="button" class="ui-btn ui-btn--outline ui-btn--sm"><svg class="ico" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg>Relancer l’analyse</button>
+          </div>
+        </div>
+
+        <div id="statut-vider" role="status"></div>
+
+        <section class="ui-card" aria-labelledby="titre-disque">
+          <div class="disque__tete">
+            <h2 class="ui-card__title" id="titre-disque">Disque C:</h2>
+            <p class="disque__libre"><span class="chiffre" id="disque-libre"></span>libres sur 924&nbsp;Go</p>
+          </div>
+          <div class="barre" id="disque-barre" role="img"></div>
+          <ul class="legende" id="disque-legende"></ul>
+        </section>
+
+        <div class="niveaux" id="niveaux"></div>
+
+        <div class="filtres">
+          <div class="defile">
+            <div class="ui-tabs" role="tablist" aria-label="Familles" id="filtre-familles"></div>
+          </div>
+          <button type="button" class="ui-btn ui-btn--outline ui-btn--sm" data-action="tout-vert">Cocher tout ce qui se recrée seul</button>
+        </div>
+
+        <div class="familles" id="familles"></div>
+      </section>
+
+      <!-- ============ Tout le disque ============ -->
+      <section class="ecran" id="ecran-disque" aria-labelledby="titre-disque-tout" hidden>
+        <div class="ecran__tete">
+          <div>
+            <h1 id="titre-disque-tout">Tout le disque</h1>
+            <p class="ui-note">3&nbsp;103&nbsp;932 fichiers analysés en 60&nbsp;s, sans droits administrateur.</p>
+          </div>
+          <div class="ecran__actions">
+            <button type="button" class="ui-btn ui-btn--outline ui-btn--sm" data-action="scan-rapide"><svg class="ico" viewBox="0 0 24 24"><path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"/></svg>Scan rapide</button>
+          </div>
+        </div>
+        <div id="statut-disque" role="status"></div>
+        <nav aria-label="Emplacement"><ol class="fil" id="fil"></ol></nav>
+        <div class="carte-zone">
+          <div class="carte" id="carte" aria-label="Carte de l’espace : chaque rectangle est proportionnel à la taille du dossier"></div>
+          <section class="ui-card" aria-labelledby="titre-classement">
+            <div class="ui-card__header">
+              <h2 class="ui-card__title" id="titre-classement">Les plus gros</h2>
+              <p class="ui-card__description">En couleur : reconnu par le catalogue. En gris : à vous de juger.</p>
+            </div>
+            <ol class="classement" id="classement"></ol>
+          </section>
+        </div>
+        <ul class="legende" id="carte-legende"></ul>
+      </section>
+
+      <!-- ============ Journal et corbeille ============ -->
+      <section class="ecran" id="ecran-journal" aria-labelledby="titre-journal" hidden>
+        <div class="ecran__tete"><div><h1 id="titre-journal">Journal et corbeille</h1><p class="ui-note">Tout ce que Clean a déplacé, restauré ou supprimé.</p></div></div>
+        <section class="ui-card" aria-labelledby="titre-corbeille">
+          <div class="corbeille-carte">
+            <div class="corbeille-carte__texte">
+              <h2 class="ui-card__title" id="titre-corbeille">Corbeille de C:</h2>
+              <p><span class="chiffre" data-corbeille></span></p>
+              <div class="jauge" aria-hidden="true"><i id="jauge-corbeille" style="width:0"></i></div>
+              <p class="ui-note" id="capacite-corbeille"></p>
+            </div>
+            <div class="ecran__actions">
+              <button type="button" class="ui-btn ui-btn--outline">Ouvrir la corbeille</button>
+              <button type="button" class="ui-btn ui-btn--destructive" data-action="vider-corbeille" disabled>Vider la corbeille</button>
+            </div>
+          </div>
+        </section>
+        <section class="ui-card" aria-labelledby="titre-historique">
+          <div class="ui-card__header">
+            <h2 class="ui-card__title" id="titre-historique">Historique</h2>
+            <p class="ui-card__description" id="total-libere"></p>
+          </div>
+          <div id="historique"></div>
+        </section>
+      </section>
+
+      <!-- ============ Réglages ============ -->
+      <section class="ecran" id="ecran-reglages" aria-labelledby="titre-reglages" hidden>
+        <div class="ecran__tete"><div><h1 id="titre-reglages">Réglages</h1></div></div>
+        <div class="reglages">
+          <section class="ui-card" aria-labelledby="titre-projets">
+            <div class="ui-card__header">
+              <h2 class="ui-card__title" id="titre-projets">Dossiers de projets</h2>
+              <p class="ui-card__description">Clean y cherche les dossiers de build et d’environnement : <code>target</code>, <code>node_modules</code>, <code>.venv</code>, <code>dist</code>.</p>
+            </div>
+            <ul class="dossiers">
+              <li><svg class="ico" viewBox="0 0 24 24"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg><span class="mono">%USERPROFILE%\www</span><button type="button" class="ui-btn ui-btn--ghost ui-btn--icon ui-btn--sm" aria-label="Retirer ce dossier"><svg class="ico" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></li>
+            </ul>
+            <div><button type="button" class="ui-btn ui-btn--outline ui-btn--sm">Ajouter un dossier</button></div>
+            <hr class="ui-separator">
+            <div class="reglage">
+              <div><label class="ui-label" for="dormant">Signaler un projet comme dormant après</label><p class="ui-note">Ses dossiers de build sont cochés d’office.</p></div>
+              <select id="dormant" class="ui-select" style="width:auto"><option>30 jours</option><option selected>90 jours</option><option>6 mois</option><option>1 an</option></select>
+            </div>
+          </section>
+          <section class="ui-card" aria-labelledby="titre-corbeille-reglage">
+            <div class="ui-card__header">
+              <h2 class="ui-card__title" id="titre-corbeille-reglage">Corbeille</h2>
+              <p class="ui-card__description">Tout ce que Clean retire passe par la corbeille. Sa taille maximale ne réserve aucune place : elle fixe seulement ce qu’elle peut garder.</p>
+            </div>
+            <div class="reglage">
+              <div><label class="ui-label" for="taille-corbeille">Taille maximale de la corbeille de C:</label><p class="ui-note">Réglée par Windows à 48&nbsp;Go sur ce PC.</p></div>
+              <select id="taille-corbeille" class="ui-select" style="width:auto"><option selected>48 Go</option><option>100 Go</option><option>250 Go</option></select>
+            </div>
+          </section>
+          <section class="ui-card" aria-labelledby="titre-scan-reglage">
+            <div class="ui-card__header"><h2 class="ui-card__title" id="titre-scan-reglage">Analyse</h2></div>
+            <div class="reglage">
+              <div><label class="ui-label" for="exclus">Dossiers jamais analysés</label><p class="ui-note">Les lecteurs de Google Drive, OneDrive et Dropbox sont toujours exclus.</p></div>
+              <button type="button" id="exclus" class="ui-btn ui-btn--outline ui-btn--sm">Ajouter un dossier</button>
+            </div>
+            <hr class="ui-separator">
+            <div class="reglage">
+              <div><label class="ui-label" for="rapide-demarrage">Lancer le scan rapide à l’ouverture</label><p class="ui-note">Windows demandera l’autorisation administrateur à chaque ouverture.</p></div>
+              <input type="checkbox" role="switch" class="ui-switch" id="rapide-demarrage">
+            </div>
+          </section>
+          <p class="ui-note">Clean ne se connecte jamais à Internet : aucune mesure, aucun nom de fichier ne quitte ce PC.</p>
+        </div>
+      </section>
+    </main>
+  </div>
+</div>
+
+<div class="action" id="barre-action" hidden>
+  <p class="action__texte" id="action-texte"></p>
+  <button type="button" class="ui-btn ui-btn--ghost ui-btn--sm" data-action="deselectionner">Tout décocher</button>
+  <button type="button" class="ui-btn" data-action="apercu"><svg class="ico" viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>Mettre à la corbeille</button>
+</div>
+
+<nav class="onglets-bas" aria-label="Écrans">
+  <a href="#vider" data-ecran="vider"><svg class="ico" viewBox="0 0 24 24"><path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/><path d="M13 6h8"/><path d="M13 12h8"/><path d="M13 18h8"/></svg>À vider</a>
+  <a href="#disque" data-ecran="disque"><svg class="ico" viewBox="0 0 24 24"><rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/></svg>Disque</a>
+  <a href="#journal" data-ecran="journal"><svg class="ico" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg>Journal</a>
+  <a href="#reglages" data-ecran="reglages"><svg class="ico" viewBox="0 0 24 24"><path d="M20 7h-9"/><path d="M14 17H5"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/></svg>Réglages</a>
+</nav>
+
+<dialog class="dialogue" id="dlg-apercu" aria-labelledby="apercu-titre">
+  <div class="dialogue__corps">
+    <h2 id="apercu-titre"></h2>
+    <p>Rien n’est perdu tant que la corbeille n’est pas vidée. La place se libère au moment du vidage.</p>
+    <ul class="dialogue__liste" id="apercu-liste" tabindex="0" aria-label="Ce qui part à la corbeille"></ul>
+    <div id="apercu-alertes" style="display:grid;gap:12px"></div>
+  </div>
+  <div class="dialogue__pied">
+    <button type="button" class="ui-btn ui-btn--outline" data-fermer>Annuler</button>
+    <button type="button" class="ui-btn" id="apercu-valider"></button>
+  </div>
+</dialog>
+
+<dialog class="dialogue" id="dlg-vider" aria-labelledby="vider-titre">
+  <div class="dialogue__corps">
+    <h2 id="vider-titre">Vider la corbeille de C: ?</h2>
+    <p id="vider-texte"></p>
+  </div>
+  <div class="dialogue__pied">
+    <button type="button" class="ui-btn ui-btn--outline" data-fermer>Annuler</button>
+    <button type="button" class="ui-btn ui-btn--destructive" id="vider-valider">Vider la corbeille</button>
+  </div>
+</dialog>
+
+<dialog class="dialogue" id="dlg-rapide" aria-labelledby="rapide-titre">
+  <div class="dialogue__corps">
+    <h2 id="rapide-titre">Lancer le scan rapide ?</h2>
+    <p>Clean lit directement la table des fichiers du disque, comme WizTree : quelques secondes au lieu d’une minute. Windows va demander l’autorisation administrateur.</p>
+  </div>
+  <div class="dialogue__pied">
+    <button type="button" class="ui-btn ui-btn--outline" data-fermer>Annuler</button>
+    <button type="button" class="ui-btn" id="rapide-valider">Continuer</button>
+  </div>
+</dialog>
+
+<script src="disque.js"></script>
+<script>
+'use strict';
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const NB = '\u00a0';
+const AUJOURDHUI = new Date('2026-12-03T12:00:00');
+const CAPACITE_CORBEILLE = 48;
+const DISQUE_TOTAL = 924, DISQUE_UTILISE = 734;
+
+/* ---------- Icônes (Lucide) ---------- */
+const ico = (d) => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
+const I = {
+  ia: ico('<path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/>'),
+  dev: ico('<path d="m18 16 4-4-4-4"/><path d="m6 8-4 4 4 4"/><path d="m14.5 4-5 16"/>'),
+  jeux: ico('<line x1="6" x2="10" y1="11" y2="11"/><line x1="8" x2="8" y1="9" y2="13"/><line x1="15" x2="15.01" y1="12" y2="12"/><line x1="18" x2="18.01" y1="10" y2="10"/><path d="M17.32 5H6.68a4 4 0 0 0-3.978 3.59c-.006.052-.01.101-.017.152C2.604 9.416 2 14.456 2 16a3 3 0 0 0 3 3c1 0 1.5-.5 2-1l1.414-1.414A2 2 0 0 1 9.828 16h4.344a2 2 0 0 1 1.414.586L17 18c.5.5 1 1 2 1a3 3 0 0 0 3-3c0-1.545-.604-6.584-.685-7.258-.007-.05-.011-.1-.017-.151A4 4 0 0 0 17.32 5z"/>'),
+  systeme: ico('<rect width="20" height="14" x="2" y="3" rx="2"/><line x1="8" x2="16" y1="21" y2="21"/><line x1="12" x2="12" y1="17" y2="21"/>'),
+  nav: ico('<circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/>'),
+  sync: ico('<path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/>'),
+  info: ico('<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>'),
+  alerte: ico('<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>'),
+  externe: ico('<path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>'),
+  chevron: ico('<path d="m9 18 6-6-6-6"/>'),
+  restaurer: ico('<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/>'),
+  coche: ico('<path d="M20 6 9 17l-5-5"/>'),
+  systemeTheme: ico('<circle cx="12" cy="12" r="10"/><path d="M12 18a6 6 0 0 0 0-12v12z"/>'),
+  soleil: ico('<circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>'),
+  lune: ico('<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>'),
+};
+
+/* ---------- Catalogue : mesures réelles de ce PC, 3 décembre 2026 (Go) ---------- */
+const FAMILLES = [
+  { id: 'ia', nom: 'Intelligence artificielle', court: 'IA' },
+  { id: 'dev', nom: 'Développement', court: 'Développement' },
+  { id: 'jeux', nom: 'Jeux', court: 'Jeux', vide: 'Aucun jeu installé par Steam, Epic Games, EA, Ubisoft Connect ou GOG sur ce disque.' },
+  { id: 'systeme', nom: 'Système', court: 'Système' },
+  { id: 'nav', nom: 'Navigateurs et applis', court: 'Applis' },
+  { id: 'sync', nom: 'Synchronisation', court: 'Synchronisation' },
+];
+const NIVEAUX = {
+  vert: { nom: 'Se recrée seul', badge: 'success', c: 'var(--success)', texte: 'Caches, builds et mises à jour : Clean peut tout retirer sans rien casser.' },
+  orange: { nom: 'À vérifier', badge: 'warning', c: 'var(--warning)', texte: 'Modèles, historiques, données d’applis : à vous de juger.' },
+  info: { nom: 'Information', badge: 'secondary', c: 'var(--muted-foreground)', texte: 'Géré par Windows ou par une autre appli : Clean explique sans y toucher.' },
+};
+const CATALOGUE = [
+  { id: 'hf', f: 'ia', niveau: 'orange', nom: 'Modèles Hugging Face', chemin: '%USERPROFILE%\\.cache\\huggingface', date: '2026-12-03',
+    desc: 'Un modèle retiré se retélécharge à sa prochaine utilisation.',
+    enfants: [
+      ['Modèle de langage (GGUF)', 15.11, '2026-12-01'], ['Modèle 3D multivue', 9.18, '2026-11-29'],
+      ['Modèle de lecture de documents (GGUF)', 5.43, '2026-12-03'], ['Modèle 3D', 4.02, '2026-11-29'],
+      ['Synthèse vocale', 2.99, '2026-12-01'], ['Estimation de profondeur', 1.25, '2026-12-03'],
+      ['Reconnaissance vocale (GGUF)', 0.69, '2026-11-08'], ['Reconnaissance vocale, petit modèle', 0.45, '2026-12-01'],
+    ] },
+  { id: 'claudetemp', f: 'ia', niveau: 'vert', nom: 'Claude Code : fichiers temporaires', chemin: '%TEMP%\\claude', t: 30.65, date: '2026-12-03',
+    desc: 'Sorties de tâches et brouillons des sessions passées. Les fichiers d’une session ouverte sont sautés.' },
+  { id: 'vm', f: 'ia', niveau: 'orange', nom: 'Claude : machine virtuelle', chemin: '%APPDATA%\\Claude\\vm_bundles', t: 14.58, date: '2026-12-03',
+    desc: 'Environnement isolé du mode agent de l’appli Claude, retéléchargé par l’appli si elle en a besoin.', appli: 'Claude' },
+  { id: 'venvs', f: 'ia', niveau: 'orange', nom: 'Environnements Python d’applis d’IA', chemin: '%USERPROFILE%', date: '2026-11-29',
+    desc: 'Chacun embarque sa propre copie de PyTorch. L’appli ne démarre plus tant qu’elle ne l’a pas réinstallé.',
+    enfants: [['hunyuan3d\\.venv', 5.2, '2026-11-29'], ['Invoke\\.venv', 4.72, '2026-08-10'], ['ComfyUI\\.venv', 3.88, '2026-03-09']] },
+  { id: 'invoke', f: 'ia', niveau: 'orange', nom: 'Invoke : modèles', chemin: '%USERPROFILE%\\Invoke\\models', t: 13.15, date: '2026-12-01',
+    desc: 'Trois modèles de génération d’images. Invoke les signalera manquants : retirez-les ensuite de sa liste.' },
+  { id: 'anything', f: 'ia', niveau: 'orange', nom: 'AnythingLLM : données', chemin: '%APPDATA%\\anythingllm-desktop\\storage', t: 9.42, date: '2026-04-15',
+    desc: 'Modèles, documents importés et index de recherche.' },
+  { id: 'lmext', f: 'ia', niveau: 'vert', nom: 'LM Studio : moteurs d’exécution', chemin: '%USERPROFILE%\\.lmstudio\\extensions', t: 7.38, date: '2026-06-01',
+    desc: 'Moteurs llama.cpp et CUDA. LM Studio retélécharge celui dont il a besoin.', appli: 'LM Studio' },
+  { id: 'unsloth', f: 'ia', niveau: 'orange', nom: 'Unsloth Studio', chemin: '%USERPROFILE%\\.unsloth', t: 6.64, date: '2026-12-03',
+    desc: 'Studio et moteurs llama.cpp, stable-diffusion.cpp et whisper.cpp.' },
+  { id: 'opendesign', f: 'ia', niveau: 'orange', nom: 'Open Design : données', chemin: '%APPDATA%\\Open Design', t: 4.5, date: '2026-08-10',
+    desc: 'Projets et caches de l’appli.' },
+  { id: 'hermes', f: 'ia', niveau: 'vert', nom: 'Hermes Agent : cache et installations', chemin: '%LOCALAPPDATA%\\hermes', t: 3.65, date: '2026-12-03',
+    desc: 'Hermes retélécharge ses outils au besoin ; l’agent lui-même n’est pas touché.' },
+  { id: 'claudecode', f: 'ia', niveau: 'orange', nom: 'Claude Code : historique des sessions', chemin: '%USERPROFILE%\\.claude\\projects', t: 3.6, date: '2026-12-03',
+    desc: 'Conversations passées, utiles pour reprendre une session.' },
+  { id: 'rembg', f: 'ia', niveau: 'vert', nom: 'rembg : modèles', chemin: '%USERPROFILE%\\.rembg', t: 1.95, date: '2026-11-29',
+    desc: 'Se retéléchargent à la prochaine suppression d’arrière-plan.' },
+
+  { id: 'target', f: 'dev', niveau: 'vert', nom: 'Dossiers de build Rust', chemin: '%USERPROFILE%\\www\\projet-rust', date: '2026-12-03',
+    desc: '<code>cargo build</code> les recrée ; la prochaine compilation sera plus longue.',
+    enfants: [['target', 92.01, '2026-12-03'], ['target-dist', 7.97, '2026-11-18'], ['target-ort', 0.97, '2026-11-13']] },
+  { id: 'uv', f: 'dev', niveau: 'vert', nom: 'Cache uv', chemin: '%LOCALAPPDATA%\\uv\\cache', t: 22.64, date: '2026-12-03',
+    desc: 'Le prochain <code>uv sync</code> retéléchargera les paquets.' },
+  { id: 'wsl', f: 'dev', niveau: 'info', nom: 'WSL : disque virtuel', chemin: '%LOCALAPPDATA%\\wsl', t: 11.45,
+    desc: 'Il grossit sans jamais rétrécir. Le compactage arrive dans une prochaine version de Clean.' },
+  { id: 'docker', f: 'dev', niveau: 'info', nom: 'Docker Desktop : disque virtuel', chemin: '%LOCALAPPDATA%\\Docker', t: 11.2,
+    desc: '<code>docker system prune</code> retire les images inutilisées, sans passer par la corbeille.' },
+  { id: 'phpstorm', f: 'dev', niveau: 'vert', nom: 'PhpStorm : caches des anciennes versions', chemin: '%LOCALAPPDATA%\\JetBrains', date: '2026-11-08',
+    desc: 'PhpStorm 2026.3 est installé : les caches de 2025.2 et 2025.3 ne servent plus.',
+    enfants: [['PhpStorm2025.2', 3.09, '2026-02-23'], ['PhpStorm2025.3', 2.81, '2026-11-08']] },
+  { id: 'npm', f: 'dev', niveau: 'vert', nom: 'Cache npm', chemin: '%LOCALAPPDATA%\\npm-cache', t: 3.17, date: '2026-11-29',
+    desc: 'Le prochain <code>npm install</code> retéléchargera les paquets.' },
+  { id: 'playwright', f: 'dev', niveau: 'vert', nom: 'Navigateurs de Playwright', chemin: '%LOCALAPPDATA%\\ms-playwright', t: 3.11, date: '2026-12-02',
+    desc: '<code>npx playwright install</code> les réinstalle.' },
+  { id: 'rustup', f: 'dev', niveau: 'orange', nom: 'Chaînes d’outils Rust', chemin: '%USERPROFILE%\\.rustup', t: 2.74,
+    desc: 'Gardez celle de vos projets : <code>rustup toolchain list</code> les montre.' },
+
+  { id: 'temp', f: 'systeme', niveau: 'vert', nom: 'Fichiers temporaires', chemin: '%TEMP%', t: 10.6, date: '2026-12-03',
+    desc: 'Hors Claude Code, listé plus haut. Les fichiers ouverts par un programme sont sautés.' },
+  { id: 'nvidia', f: 'systeme', niveau: 'vert', nom: 'NVIDIA app : mises à jour téléchargées', chemin: '%PROGRAMDATA%\\NVIDIA Corporation\\NVIDIA app\\UpdateFramework', t: 8.2, date: '2026-09-13',
+    desc: 'Fichiers de mises à jour déjà installées.' },
+  { id: 'office', f: 'systeme', niveau: 'vert', nom: 'Office : mises à jour téléchargées', chemin: 'C:\\Program Files\\Microsoft Office\\Updates\\Download', t: 2.1, date: '2025-04-02',
+    desc: 'Fichiers de mises à jour déjà installées.' },
+  { id: 'petits', f: 'systeme', niveau: 'vert', nom: 'Petits caches de Windows', chemin: 'C:\\Windows', date: '2026-12-03',
+    desc: 'Windows les recrée au besoin.',
+    enfants: [['Caches de shaders DirectX et NVIDIA', 0.16, '2026-12-03'], ['Cache de Windows Update', 0.06, '2026-12-03'], ['Vidages mémoire', 0.02, '2026-12-03']] },
+  { id: 'pagefile', f: 'systeme', niveau: 'info', nom: 'Fichiers d’échange et d’hibernation', chemin: 'C:\\pagefile.sys, C:\\hiberfil.sys', t: 29.4,
+    desc: 'Gérés par Windows. <code>powercfg /h off</code> supprime l’hibernation et son fichier.' },
+  { id: 'winsxs', f: 'systeme', niveau: 'info', nom: 'Composants de Windows (WinSxS)', chemin: 'C:\\Windows\\WinSxS', t: 18.15,
+    desc: 'Taille surestimée : beaucoup de fichiers y sont partagés avec System32. <code>Dism /Online /Cleanup-Image /StartComponentCleanup</code> fait le ménage.' },
+
+  { id: 'adobe', f: 'nav', niveau: 'info', nom: 'Photoshop et Illustrator 2026', chemin: 'C:\\Program Files\\Adobe', t: 8.9,
+    desc: 'Ancienne version installée à côté de 2027. Désinstallez-la depuis Creative Cloud.', bouton: 'Ouvrir Creative Cloud' },
+  { id: 'apple', f: 'nav', niveau: 'orange', nom: 'Sauvegardes d’iPhone', chemin: '%USERPROFILE%\\Apple\\MobileSync\\Backup', t: 3.72, date: '2025-11-13',
+    desc: 'Sauvegardes locales faites par iTunes ou l’appli Appareils Apple.' },
+  { id: 'updaters', f: 'nav', niveau: 'vert', nom: 'Installateurs de mises à jour déjà appliquées', chemin: '%LOCALAPPDATA%\\*-updater', date: '2026-11-30',
+    desc: 'Les applis bâties sur Electron gardent l’installateur de leur dernière mise à jour.',
+    enfants: [['LM Studio', 0.52, '2025-11-05'], ['OpenCode', 0.51, '2026-11-30'], ['ComfyUI', 0.41, '2026-03-24'], ['AnythingLLM', 0.35, '2025-11-05'], ['ComfyUI Desktop 2', 0.34, '2026-08-16'], ['Antigravity', 0.32, '2026-11-30'], ['Obsidian', 0.32, '2026-08-24']] },
+  { id: 'brave', f: 'nav', niveau: 'vert', nom: 'Brave : cache', chemin: '%LOCALAPPDATA%\\BraveSoftware', t: 2.21, date: '2026-12-03',
+    desc: 'Les pages se rechargeront un peu plus lentement une fois. Cookies, mots de passe et historique restent.', appli: 'Brave' },
+  { id: 'caches', f: 'nav', niveau: 'vert', nom: 'Caches d’applis', chemin: '%APPDATA%', date: '2026-12-03',
+    desc: 'Caches d’affichage des applis Electron et Chromium, reconnus d’après leur structure.',
+    enfants: [['Antigravity', 0.38, '2026-11-30'], ['Claude', 0.33, '2026-12-03'], ['VS Code', 0.15, '2026-06-04'], ['Chrome', 0.04, '2026-12-03'], ['AnythingLLM', 0.04, '2025-11-05'], ['Edge', 0.02, '2026-12-02']] },
+
+  { id: 'drive', f: 'sync', niveau: 'info', nom: 'Google Drive : fichiers en cache', chemin: '%LOCALAPPDATA%\\Google\\DriveFS', t: 91.3,
+    desc: 'Clean n’y touche pas : un fichier pas encore envoyé serait perdu. Dans Drive, réduisez la taille du cache ou les dossiers disponibles hors connexion.', bouton: 'Ouvrir les réglages de Drive' },
+];
+
+/* Feuilles : l'unité qu'on coche, déplace et supprime */
+const FEUILLES = new Map();
+for (const it of CATALOGUE) {
+  it.feuilles = it.enfants
+    ? it.enfants.map(([nom, t, date], i) => ({ id: `${it.id}/${i}`, nom, t, date, it }))
+    : [{ id: it.id, nom: it.nom, t: it.t, date: it.date, it }];
+  for (const f of it.feuilles) FEUILLES.set(f.id, f);
+}
+
+const etat = {
+  famille: 'tout', niveau: null,
+  sel: new Set(), corbeille: new Set(), supprimes: new Set(), ouverts: new Set(['target']),
+  libere: 0, journal: [], agrandir: true, ecran: 'vider',
+};
+
+/* ---------- Mise en forme ---------- */
+const nf1 = new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const nf0 = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 });
+function taille(go) {
+  if (go <= 0.0005) return '0' + NB + 'Go';
+  if (go < 1) return nf0.format(Math.max(1, Math.round(go * 1024))).replace(/\u202f/g, NB) + NB + 'Mo';
+  return nf1.format(go).replace(/\u202f/g, NB) + NB + 'Go';
+}
+const MOIS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+function date(iso) {
+  const d = new Date(iso + 'T12:00:00');
+  const j = d.getDate() === 1 ? '1er' : d.getDate();
+  return `${j}${NB}${MOIS[d.getMonth()]}${d.getFullYear() !== AUJOURDHUI.getFullYear() ? NB + d.getFullYear() : ''}`;
+}
+function age(iso) {
+  const jours = Math.round((AUJOURDHUI - new Date(iso + 'T12:00:00')) / 864e5);
+  if (jours < 90) return null;
+  const mois = Math.round(jours / 30.4);
+  return mois >= 12 ? `inutilisé depuis plus d’un an` : `inutilisé depuis ${mois}${NB}mois`;
+}
+const somme = (fs) => fs.reduce((s, f) => s + f.t, 0);
+const vivantes = (it) => it.feuilles.filter((f) => !etat.supprimes.has(f.id));
+const disponibles = (it) => vivantes(it).filter((f) => !etat.corbeille.has(f.id));
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+
+/* ---------- Ce qui se vide ---------- */
+function totalCorbeille() { return somme([...etat.corbeille].map((id) => FEUILLES.get(id))); }
+
+function rendreDisque() {
+  const parFamille = FAMILLES.map((f) => ({ ...f, t: somme(CATALOGUE.filter((it) => it.f === f.id).flatMap(vivantes)) }));
+  const utilise = DISQUE_UTILISE - etat.libere;
+  const connu = parFamille.reduce((s, f) => s + f.t, 0);
+  const segments = [...parFamille.filter((f) => f.t > 0).map((f) => ({ nom: f.nom, t: f.t, c: `var(--f-${f.id})` })),
+    { nom: 'Autres fichiers', t: Math.max(0, utilise - connu), c: 'var(--f-autres)' }];
+  $('#disque-libre').textContent = taille(DISQUE_TOTAL - utilise);
+  $('#disque-barre').innerHTML = segments.map((s) => `<span style="width:${(s.t / DISQUE_TOTAL) * 100}%;background:${s.c}"></span>`).join('');
+  $('#disque-barre').setAttribute('aria-label', `Disque C: ${taille(utilise)} utilisés sur 924${NB}Go, dont ${segments.map((s) => `${s.nom} ${taille(s.t)}`).join(', ')}`);
+  $('#disque-legende').innerHTML = segments.map((s) => `<li><span class="pastille" style="--c:${s.c}"></span>${s.nom} <span class="chiffre">${taille(s.t)}</span></li>`).join('')
+    + `<li><span class="pastille" style="--c:var(--muted);outline:1px solid var(--border)"></span>Libre <span class="chiffre">${taille(DISQUE_TOTAL - utilise)}</span></li>`;
+}
+
+function rendreNiveaux() {
+  $('#niveaux').innerHTML = Object.entries(NIVEAUX).map(([id, n]) => {
+    const t = somme(CATALOGUE.filter((it) => it.niveau === id).flatMap(disponibles));
+    return `<button type="button" class="niveau" data-niveau="${id}" aria-pressed="${etat.niveau === id}">
+      <span class="niveau__titre"><i style="--c:${n.c}"></i>${n.nom}</span>
+      <span class="chiffre">${taille(t)}</span><p>${n.texte}</p></button>`;
+  }).join('');
+  const vert = somme(CATALOGUE.filter((it) => it.niveau === 'vert').flatMap(disponibles));
+  $('#nav-recuperable').textContent = taille(vert);
+}
+
+function rendreFiltres() {
+  const onglets = [{ id: 'tout', court: 'Tout' }, ...FAMILLES];
+  $('#filtre-familles').innerHTML = onglets.map((f) => `<button type="button" role="tab" class="ui-tabs__trigger" data-famille="${f.id}" aria-selected="${etat.famille === f.id}">${f.court}</button>`).join('');
+}
+
+function ligne(it) {
+  const vives = vivantes(it);
+  if (!vives.length) return '';
+  const dispo = disponibles(it);
+  const enCorbeille = dispo.length === 0;
+  const nSel = dispo.filter((f) => etat.sel.has(f.id)).length;
+  const info = it.niveau === 'info';
+  const n = NIVEAUX[it.niveau];
+  const t = somme(vives);
+  const ouvert = etat.ouverts.has(it.id);
+  const vieux = it.date && age(it.date);
+  const caseHTML = info
+    ? `<span class="ligne__case ligne__case--info" title="Information seulement">${I.info}</span>`
+    : `<label class="ligne__case"><input type="checkbox" class="case" data-item="${it.id}" ${nSel && nSel === dispo.length ? 'checked' : ''} ${nSel && nSel < dispo.length ? 'data-indet' : ''} ${enCorbeille ? 'disabled' : ''} aria-label="Cocher ${esc(it.nom)}"></label>`;
+  let actions = '';
+  if (it.bouton) actions = `<div class="ligne__actions"><button type="button" class="ui-btn ui-btn--outline ui-btn--sm">${I.externe}${it.bouton}</button></div>`;
+  if (enCorbeille) actions = `<div class="ligne__actions"><button type="button" class="ui-btn ui-btn--outline ui-btn--sm" data-restaurer="${it.id}">${I.restaurer}Restaurer</button></div>`;
+  const enfants = it.enfants
+    ? `<button type="button" class="deplier" data-deplier="${it.id}" aria-expanded="${ouvert}">${I.chevron}${vives.length} ${vives.length > 1 ? 'éléments' : 'élément'}</button>`
+    : '';
+  const sousListe = it.enfants && ouvert ? `<ul class="enfants">${vives.map((f) => {
+    const dansCorbeille = etat.corbeille.has(f.id);
+    return `<li class="enfant" data-etat="${dansCorbeille ? 'corbeille' : ''}">
+      ${info ? '<span></span>' : `<label class="ligne__case"><input type="checkbox" class="case" data-feuille="${f.id}" ${etat.sel.has(f.id) ? 'checked' : ''} ${dansCorbeille ? 'disabled' : ''} aria-label="Cocher ${esc(f.nom)}"></label>`}
+      <span><span class="enfant__nom">${esc(f.nom)}</span><span class="enfant__date">${dansCorbeille ? 'Dans la corbeille' : `Modifié le ${date(f.date)}${age(f.date) ? ', ' + age(f.date) : ''}`}</span></span>
+      <span class="chiffre">${taille(f.t)}</span></li>`;
+  }).join('')}</ul>` : '';
+  return `<li class="ligne" data-etat="${enCorbeille ? 'corbeille' : ''}">
+    ${caseHTML}
+    <div class="ligne__corps">
+      <div class="ligne__titre"><span class="ligne__nom">${it.nom}</span>${enCorbeille ? '<span class="ui-badge ui-badge--secondary">Dans la corbeille</span>' : `<span class="ui-badge ui-badge--${n.badge}">${n.nom}</span>`}</div>
+      <p class="ligne__desc">${it.desc}</p>
+      <p class="ligne__meta"><span class="mono">${esc(it.chemin)}</span>${it.date ? `<span>Modifié le ${date(it.date)}</span>` : ''}${vieux ? `<span class="ancien">${vieux[0].toUpperCase() + vieux.slice(1)}</span>` : ''}</p>
+      ${enfants}${actions}
+    </div>
+    <div class="ligne__droite"><span class="chiffre ligne__taille">${taille(t)}</span></div>
+    ${sousListe}
+  </li>`;
+}
+
+function rendreFamilles() {
+  const visibles = FAMILLES.filter((f) => etat.famille === 'tout' || etat.famille === f.id);
+  $('#familles').innerHTML = visibles.map((f) => {
+    let items = CATALOGUE.filter((it) => it.f === f.id && vivantes(it).length && (!etat.niveau || it.niveau === etat.niveau));
+    items.sort((a, b) => somme(vivantes(b)) - somme(vivantes(a)));
+    const total = somme(items.flatMap(vivantes));
+    if (!items.length && !f.vide) return '';
+    if (!items.length && etat.niveau) return '';
+    const corps = items.length ? items.map(ligne).join('') : `<li class="vide">${I.info}<span>${f.vide}</span></li>`;
+    return `<section class="famille" aria-labelledby="fam-${f.id}">
+      <div class="famille__tete"><span class="famille__icone" style="--c:var(--f-${f.id})">${I[f.id]}</span><h2 id="fam-${f.id}">${f.nom}</h2>${items.length ? `<span class="chiffre famille__total">${taille(total)}</span>` : ''}</div>
+      <ul class="liste ui-card">${corps}</ul></section>`;
+  }).join('') || `<p class="ui-note">Rien dans cette catégorie.</p>`;
+  $$('[data-indet]').forEach((c) => { c.indeterminate = true; });
+}
+
+function rendreAction() {
+  const sel = [...etat.sel].map((id) => FEUILLES.get(id));
+  const barre = $('#barre-action');
+  barre.hidden = etat.ecran !== 'vider' || sel.length === 0;
+  const items = new Set(sel.map((f) => f.it.id)).size;
+  $('#action-texte').innerHTML = `<strong>${taille(somme(sel))}</strong> cochés dans ${items} ${items > 1 ? 'emplacements' : 'emplacement'}`;
+}
+
+function rendreCorbeille() {
+  const t = totalCorbeille();
+  $$('[data-corbeille]').forEach((e) => { e.textContent = taille(t); });
+  $$('[data-action="vider-corbeille"]').forEach((b) => { b.disabled = t === 0; });
+  const cap = etat.capacite || CAPACITE_CORBEILLE;
+  $('#jauge-corbeille').style.width = Math.min(100, (t / cap) * 100) + '%';
+  $('#capacite-corbeille').textContent = `Sur ${taille(cap)} au plus. La place ne se libère qu’au vidage.`;
+}
+
+function rendreJournal() {
+  $('#total-libere').textContent = etat.libere ? `${taille(etat.libere)} récupérés depuis l’installation de Clean.` : 'Rien n’a encore été vidé.';
+  $('#historique').innerHTML = etat.journal.length
+    ? `<div class="defile-tableau"><table class="tableau"><thead><tr><th scope="col">Quand</th><th scope="col">Action</th><th scope="col">Taille</th></tr></thead><tbody>${etat.journal.map((e) => `<tr><td>${e.quand}</td><td>${e.quoi}</td><td class="chiffre">${taille(e.t)}</td></tr>`).join('')}</tbody></table></div>`
+    : `<div class="vide">${I.info}<span>Aucun nettoyage pour l’instant. Cochez des emplacements dans « Ce qui se vide » pour essayer.</span></div>`;
+}
+
+$('#note-vider').textContent = `Disque C:, ${FEUILLES.size} emplacements connus. Objectif de l’application : les mesurer en moins de 2${NB}s.`;
+function tout() { rendreDisque(); rendreNiveaux(); rendreFiltres(); rendreFamilles(); rendreAction(); rendreCorbeille(); rendreJournal(); }
+
+/* ---------- Interactions ---------- */
+function cocherItem(id, oui) {
+  const it = CATALOGUE.find((x) => x.id === id);
+  for (const f of disponibles(it)) oui ? etat.sel.add(f.id) : etat.sel.delete(f.id);
+}
+document.addEventListener('change', (e) => {
+  const c = e.target;
+  if (c.dataset.item) cocherItem(c.dataset.item, c.checked);
+  else if (c.dataset.feuille) c.checked ? etat.sel.add(c.dataset.feuille) : etat.sel.delete(c.dataset.feuille);
+  else return;
+  rendreFamilles(); rendreAction();
+});
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('button, a');
+  if (!b) return;
+  if (b.dataset.famille) { etat.famille = b.dataset.famille; rendreFiltres(); rendreFamilles(); return; }
+  if (b.dataset.niveau) { etat.niveau = etat.niveau === b.dataset.niveau ? null : b.dataset.niveau; rendreNiveaux(); rendreFamilles(); return; }
+  if (b.dataset.deplier) { const id = b.dataset.deplier; etat.ouverts.has(id) ? etat.ouverts.delete(id) : etat.ouverts.add(id); rendreFamilles(); $(`[data-deplier="${id}"]`)?.focus(); return; }
+  if (b.dataset.restaurer) { restaurer(b.dataset.restaurer); return; }
+  if (b.dataset.aller) { aller(b.dataset.aller); return; }
+  if (b.hasAttribute('data-fermer')) { b.closest('dialog').close(); return; }
+  switch (b.dataset.action) {
+    case 'tout-vert': CATALOGUE.filter((it) => it.niveau === 'vert').forEach((it) => cocherItem(it.id, true)); rendreFamilles(); rendreAction(); break;
+    case 'deselectionner': etat.sel.clear(); rendreFamilles(); rendreAction(); break;
+    case 'apercu': ouvrirApercu(); break;
+    case 'vider-corbeille': ouvrirVider(); break;
+    case 'scan-rapide': $('#dlg-rapide').showModal(); break;
+  }
+});
+
+function ouvrirApercu() {
+  const sel = [...etat.sel].map((id) => FEUILLES.get(id));
+  const t = somme(sel);
+  $('#apercu-titre').textContent = `Mettre ${taille(t)} à la corbeille ?`;
+  $('#apercu-liste').innerHTML = sel.sort((a, b) => b.t - a.t).map((f) => `<li><span>${esc(f.it.enfants ? f.nom : f.it.nom)}${f.it.enfants ? `<small>${esc(f.it.nom)}</small>` : ''}</span><span class="chiffre">${taille(f.t)}</span></li>`).join('');
+  const alertes = [];
+  const apps = [...new Set(sel.map((f) => f.it.appli).filter(Boolean))];
+  if (apps.length) alertes.push(`<div class="ui-alert ui-alert--attention">${I.alerte}<p class="ui-alert__title">${apps.join(' et ')} ${apps.length > 1 ? 'sont ouverts' : 'est ouvert'}</p><p class="ui-alert__description">Fermez-${apps.length > 1 ? 'les' : 'le'} avant de continuer : ${apps.length > 1 ? 'leurs' : 'ses'} fichiers sont en cours d’utilisation. Sinon, Clean les saute et vous le dit.</p></div>`);
+  const dejà = totalCorbeille();
+  const manque = dejà + t - CAPACITE_CORBEILLE;
+  const cible = Math.ceil((dejà + t) / 50) * 50;
+  if (manque > 0) {
+    alertes.push(`<div class="ui-alert ui-alert--attention">${I.alerte}<p class="ui-alert__title">La corbeille de C: garde ${taille(CAPACITE_CORBEILLE)} au plus</p><p class="ui-alert__description">Il manque ${taille(manque)}. Au-delà, Windows supprimerait sans passer par la corbeille. L’agrandir ne prend aucune place : les fichiers restent où ils sont sur le disque.</p>
+      <label class="choix"><input type="checkbox" class="case" id="agrandir" ${etat.agrandir ? 'checked' : ''}>Agrandir la corbeille de C: à ${cible}${NB}Go</label></div>`);
+    etat.cible = cible;
+  }
+  $('#apercu-alertes').innerHTML = alertes.join('');
+  const valider = $('#apercu-valider');
+  const majValider = () => { valider.disabled = manque > 0 && !etat.agrandir; };
+  valider.innerHTML = `${I.coche}Mettre à la corbeille`;
+  majValider();
+  $('#agrandir')?.addEventListener('change', (e) => { etat.agrandir = e.target.checked; majValider(); });
+  $('#dlg-apercu').showModal();
+}
+$('#apercu-valider').addEventListener('click', () => {
+  const sel = [...etat.sel].map((id) => FEUILLES.get(id));
+  const t = somme(sel);
+  if (totalCorbeille() + t > CAPACITE_CORBEILLE) etat.capacite = Math.max(etat.capacite || 0, etat.cible);
+  sel.forEach((f) => etat.corbeille.add(f.id));
+  etat.sel.clear();
+  etat.journal.unshift({ quand: 'Aujourd’hui', quoi: `Mis à la corbeille : ${[...new Set(sel.map((f) => f.it.nom))].join(', ')}`, t });
+  $('#dlg-apercu').close();
+  $('#statut-vider').innerHTML = `<div class="ui-alert ui-alert--info">${I.coche}<p class="ui-alert__title">${taille(t)} dans la corbeille</p><p class="ui-alert__description">Rien n’est encore supprimé. Videz la corbeille pour récupérer la place.</p><div class="ui-alert__actions"><button type="button" class="ui-btn ui-btn--sm" data-action="vider-corbeille">Vider la corbeille</button><button type="button" class="ui-btn ui-btn--outline ui-btn--sm" data-annuler>Annuler</button></div></div>`;
+  const annuler = $('#statut-vider [data-annuler]');
+  annuler.addEventListener('click', () => { sel.forEach((f) => etat.corbeille.delete(f.id)); etat.journal.unshift({ quand: 'Aujourd’hui', quoi: 'Restauré depuis la corbeille', t }); $('#statut-vider').innerHTML = ''; tout(); });
+  tout();
+});
+
+function restaurer(id) {
+  const it = CATALOGUE.find((x) => x.id === id);
+  const fs = vivantes(it).filter((f) => etat.corbeille.has(f.id));
+  fs.forEach((f) => etat.corbeille.delete(f.id));
+  etat.journal.unshift({ quand: 'Aujourd’hui', quoi: `Restauré : ${it.nom}`, t: somme(fs) });
+  tout();
+}
+
+function ouvrirVider() {
+  $('#vider-texte').textContent = `${taille(totalCorbeille())} seront supprimés définitivement. C’est le seul geste de Clean qu’on ne peut pas annuler.`;
+  $('#dlg-vider').showModal();
+}
+$('#vider-valider').addEventListener('click', () => {
+  const t = totalCorbeille();
+  etat.corbeille.forEach((id) => etat.supprimes.add(id));
+  etat.corbeille.clear();
+  etat.libere += t;
+  etat.journal.unshift({ quand: 'Aujourd’hui', quoi: 'Corbeille vidée', t });
+  $('#dlg-vider').close();
+  $('#statut-vider').innerHTML = `<div class="ui-alert ui-alert--info">${I.coche}<p class="ui-alert__title">${taille(t)} récupérés</p><p class="ui-alert__description">Le disque C: a maintenant ${taille(DISQUE_TOTAL - DISQUE_UTILISE + etat.libere)} libres.</p></div>`;
+  tout();
+});
+$('#rapide-valider').addEventListener('click', () => {
+  $('#dlg-rapide').close();
+  $('#statut-disque').innerHTML = `<div class="ui-alert ui-alert--info">${I.info}<p class="ui-alert__title">Ici, Windows affiche sa demande d’autorisation</p><p class="ui-alert__description">Dans l’application, Clean se relance avec les droits administrateur et lit la table des fichiers. Objectif : moins de 5${NB}s pour ce disque.</p></div>`;
+});
+
+/* ---------- Tout le disque : carte de l'espace ---------- */
+const CHEMINS_FAMILLE = [
+  ['Users\\Utilisateur\\.cache\\huggingface', 'ia'], ['Users\\Utilisateur\\.lmstudio', 'ia'], ['Users\\Utilisateur\\.unsloth', 'ia'], ['Users\\Utilisateur\\.rembg', 'ia'],
+  ['Users\\Utilisateur\\Invoke', 'ia'], ['Users\\Utilisateur\\hunyuan3d', 'ia'], ['Users\\Utilisateur\\ComfyUI', 'ia'], ['Users\\Utilisateur\\.claude', 'ia'],
+  ['Users\\Utilisateur\\AppData\\Roaming\\Claude', 'ia'], ['Users\\Utilisateur\\AppData\\Roaming\\anythingllm-desktop', 'ia'], ['Users\\Utilisateur\\AppData\\Roaming\\Open Design', 'ia'],
+  ['Users\\Utilisateur\\AppData\\Local\\hermes', 'ia'],
+  ['Users\\Utilisateur\\www\\projet-rust', 'dev'], ['Users\\Utilisateur\\AppData\\Local\\uv', 'dev'], ['Users\\Utilisateur\\AppData\\Local\\npm-cache', 'dev'],
+  ['Users\\Utilisateur\\AppData\\Local\\ms-playwright', 'dev'], ['Users\\Utilisateur\\AppData\\Local\\JetBrains', 'dev'], ['Users\\Utilisateur\\AppData\\Local\\wsl', 'dev'],
+  ['Users\\Utilisateur\\AppData\\Local\\Docker', 'dev'], ['Users\\Utilisateur\\.rustup', 'dev'], ['Users\\Utilisateur\\.cargo', 'dev'],
+  ['Users\\Utilisateur\\AppData\\Local\\Temp', 'systeme'], ['Windows', 'systeme'], ['ProgramData\\NVIDIA Corporation', 'systeme'], ['Fichiers de ce dossier', 'systeme'],
+  ['Program Files\\Microsoft Office\\Updates', 'systeme'],
+  ['Users\\Utilisateur\\AppData\\Local\\Google', 'sync'],
+  ['Users\\Utilisateur\\AppData\\Local\\BraveSoftware', 'nav'], ['Program Files\\Adobe', 'nav'], ['Users\\Utilisateur\\Apple', 'nav'],
+];
+function familleDe(chemin) {
+  const p = chemin.join('\\');
+  let mieux = null, long = -1;
+  for (const [pre, f] of CHEMINS_FAMILLE) if ((p === pre || p.startsWith(pre + '\\')) && pre.length > long) { mieux = f; long = pre.length; }
+  return mieux;
+}
+let cheminCourant = [];
+const noeudCourant = () => cheminCourant.reduce((n, k) => n.e.find((x) => x.n === k), window.ARBRE);
+
+function squarifier(items, W, H) {
+  const total = items.reduce((s, i) => s + i.t, 0);
+  const echelle = (W * H) / total;
+  const aires = items.map((i) => ({ ...i, a: i.t * echelle }));
+  const sortie = [];
+  let x = 0, y = 0, w = W, h = H, rangee = [];
+  const pire = (r, cote) => {
+    const s = r.reduce((a, i) => a + i.a, 0);
+    let max = 0, min = Infinity;
+    for (const i of r) { max = Math.max(max, i.a); min = Math.min(min, i.a); }
+    return Math.max((cote * cote * max) / (s * s), (s * s) / (cote * cote * min));
+  };
+  const poser = () => {
+    const s = rangee.reduce((a, i) => a + i.a, 0);
+    if (w >= h) { const cw = s / h; let cy = y; for (const i of rangee) { const ch = i.a / cw; sortie.push({ ...i, x, y: cy, w: cw, h: ch }); cy += ch; } x += cw; w -= cw; }
+    else { const rh = s / w; let cx = x; for (const i of rangee) { const cw = i.a / rh; sortie.push({ ...i, x: cx, y, w: cw, h: rh }); cx += cw; } y += rh; h -= rh; }
+    rangee = [];
+  };
+  let k = 0;
+  while (k < aires.length) {
+    const cote = Math.min(w, h);
+    if (!rangee.length || pire([...rangee, aires[k]], cote) <= pire(rangee, cote)) { rangee.push(aires[k]); k++; }
+    else poser();
+  }
+  if (rangee.length) poser();
+  return sortie;
+}
+
+function rendreCarte() {
+  const n = noeudCourant();
+  const fil = [{ n: 'C:', chemin: [] }, ...cheminCourant.map((k, i) => ({ n: k, chemin: cheminCourant.slice(0, i + 1) }))];
+  $('#fil').innerHTML = fil.map((f, i) => `<li><button type="button" data-chemin="${esc(JSON.stringify(f.chemin))}" ${i === fil.length - 1 ? 'aria-current="location"' : ''}>${esc(f.n)}</button></li>`).join('');
+  const zone = $('#carte');
+  const enfants = (n.e || []).filter((e) => e.t > 0).sort((a, b) => b.t - a.t);
+  // Deux niveaux, comme WizTree : chaque gros dossier montre ses sous-dossiers.
+  const tuile = (r, chemin, dx, dy) => {
+    const f = familleDe(chemin);
+    const ouvrable = r.e && r.e.length;
+    const pos = `left:${r.x + dx}px;top:${r.y + dy}px;width:${r.w}px;height:${r.h}px;--c:${f ? `var(--f-${f})` : 'var(--f-neutre)'}`;
+    // Trop petite pour le doigt ou la souris : visible, mais atteinte par la liste « Les plus gros ».
+    if (r.w < 24 || r.h < 24) return `<span class="tuile" aria-hidden="true" style="${pos};cursor:default"></span>`;
+    const cible = ouvrable ? chemin : chemin.slice(0, -1);
+    return `<button type="button" class="tuile" style="${pos}" data-chemin="${esc(JSON.stringify(cible))}" title="${esc(r.n)} : ${taille(r.t)}" aria-label="${esc(r.n)}, ${taille(r.t)}, ouvrir">${r.w > 70 && r.h > 34 ? `<span class="tuile__nom">${esc(r.n)}</span><span class="tuile__taille">${taille(r.t)}</span>` : ''}</button>`;
+  };
+  zone.innerHTML = squarifier(enfants, zone.clientWidth, zone.clientHeight).map((r) => {
+    const chemin = [...cheminCourant, r.n];
+    // Un dossier qui ne contient qu'un dossier (Users\Utilisateur) : on descend d'un cran.
+    let porteur = r;
+    while (porteur.e && porteur.e.length === 1 && porteur.e[0].e) { porteur = porteur.e[0]; chemin.push(porteur.n); }
+    const nom = chemin.slice(cheminCourant.length).join('\\');
+    const sous = (porteur.e || []).filter((e) => e.t > 0).sort((a, b) => b.t - a.t);
+    if (!sous.length || r.w < 120 || r.h < 90) return tuile({ ...r, n: nom }, chemin, 0, 0);
+    const TETE = 24;
+    const interieur = squarifier(sous, r.w - 4, r.h - TETE - 2);
+    return `<div class="groupe" style="left:${r.x}px;top:${r.y}px;width:${r.w}px;height:${r.h}px">
+      <button type="button" class="groupe__tete" data-chemin="${esc(JSON.stringify(chemin))}" aria-label="${esc(nom)}, ${taille(r.t)}, ouvrir"><span class="tuile__nom">${esc(nom)}</span><span class="tuile__taille">${taille(r.t)}</span></button>
+      ${interieur.map((s) => tuile(s, [...chemin, s.n], 2, TETE)).join('')}</div>`;
+  }).join('');
+  $('#classement').innerHTML = enfants.slice(0, 12).map((r) => {
+    const f = familleDe([...cheminCourant, r.n]);
+    const ouvrable = r.e && r.e.length;
+    return `<li><button type="button" ${ouvrable ? `data-ouvrir="${esc(r.n)}"` : 'aria-disabled="true"'} style="--c:${f ? `var(--f-${f})` : 'var(--f-neutre)'}"><span class="pastille"></span><span class="classement__nom">${esc(r.n)}</span><span class="chiffre">${taille(r.t)}</span><span class="classement__barre"><i style="width:${(r.t / n.t) * 100}%"></i></span></button></li>`;
+  }).join('');
+  $('#carte-legende').innerHTML = FAMILLES.map((f) => `<li><span class="pastille" style="--c:var(--f-${f.id})"></span>${f.nom}</li>`).join('') + `<li><span class="pastille" style="--c:var(--f-neutre)"></span>Hors catalogue</li>`;
+}
+document.addEventListener('click', (e) => {
+  const o = e.target.closest('[data-ouvrir]');
+  if (o) { cheminCourant.push(o.dataset.ouvrir); rendreCarte(); $('#fil li:last-child button').focus(); return; }
+  const c = e.target.closest('[data-chemin]');
+  if (c) { cheminCourant = JSON.parse(c.dataset.chemin); rendreCarte(); }
+});
+new ResizeObserver(() => { if (etat.ecran === 'disque') rendreCarte(); }).observe($('#carte'));
+
+/* ---------- Navigation ---------- */
+function aller(ecran) {
+  if (!['vider', 'disque', 'journal', 'reglages'].includes(ecran)) ecran = 'vider';
+  etat.ecran = ecran;
+  $$('.ecran').forEach((s) => { s.hidden = s.id !== 'ecran-' + ecran; });
+  $$('[data-ecran]').forEach((a) => { a.dataset.ecran === ecran ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'); });
+  if (location.hash !== '#' + ecran) history.replaceState(null, '', '#' + ecran);
+  if (ecran === 'disque') rendreCarte();
+  rendreAction();
+  window.scrollTo(0, 0);
+}
+window.addEventListener('hashchange', () => aller(location.hash.slice(1)));
+
+/* ---------- Marque et icône ---------- */
+function dessinerIcone() {
+  const svg = '<rect width="64" height="64" rx="14" fill="var(--primary)"/><path d="M30 34V16A18 18 0 1 0 48 34Z" fill="var(--primary-foreground)"/><path d="M34 30V12a18 18 0 0 1 18 18Z" fill="var(--primary-foreground)"/>';
+  $$('.icone-appli').forEach((s) => { s.innerHTML = svg; });
+  const marque = getComputedStyle(document.documentElement).getPropertyValue('--marque').trim();
+  const fav = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="${marque}"/><path d="M30 34V16A18 18 0 1 0 48 34Z" fill="#fff"/><path d="M34 30V12a18 18 0 0 1 18 18Z" fill="#fff"/></svg>`;
+  $('#favicon').href = 'data:image/svg+xml,' + encodeURIComponent(fav);
+}
+$('#choix-marque').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-h]');
+  if (!b) return;
+  $$('#choix-marque [data-h]').forEach((x) => x.setAttribute('aria-checked', String(x === b)));
+  const r = document.documentElement.style;
+  r.setProperty('--marque', `oklch(0.5 ${b.dataset.c} ${b.dataset.h})`);
+  r.setProperty('--marque-sombre', `oklch(0.8 ${b.dataset.cs} ${b.dataset.h})`);
+  dessinerIcone();
+});
+
+/* ---------- Thème (règle commune des outils) ---------- */
+const CLE = 'skazy-outils:theme';
+const racine = document.documentElement;
+const boutonTheme = $('#bouton-theme');
+const lireTheme = () => { try { const t = JSON.parse(localStorage.getItem(CLE)); return t === 'light' || t === 'dark' ? t : null; } catch { return null; } };
+let theme = lireTheme();
+function appliquerTheme(t) {
+  theme = t;
+  if (t) racine.dataset.theme = t; else delete racine.dataset.theme;
+  const nom = t === 'light' ? 'clair' : t === 'dark' ? 'sombre' : 'celui du système';
+  boutonTheme.innerHTML = t === 'light' ? I.soleil : t === 'dark' ? I.lune : I.systemeTheme;
+  boutonTheme.setAttribute('aria-label', `Thème : ${nom}. Changer de thème`);
+  const couleur = getComputedStyle(racine).getPropertyValue('--theme-color').trim();
+  $('meta[name="theme-color"]').setAttribute('content', couleur || '#ffffff');
+}
+boutonTheme.addEventListener('click', () => {
+  const suivant = theme === null ? 'light' : theme === 'light' ? 'dark' : null;
+  try { suivant ? localStorage.setItem(CLE, JSON.stringify(suivant)) : localStorage.removeItem(CLE); } catch {}
+  appliquerTheme(suivant);
+});
+window.addEventListener('storage', (e) => { if (e.key === CLE) appliquerTheme(lireTheme()); });
+window.addEventListener('pageshow', () => appliquerTheme(lireTheme()));
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => appliquerTheme(theme));
+
+appliquerTheme(theme);
+dessinerIcone();
+tout();
+aller(location.hash.slice(1) || 'vider');
+</script>
+</body>
+</html>

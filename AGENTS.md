@@ -1,0 +1,114 @@
+# AGENTS.md : Clean (ce qui remplit le disque, et ce qui se vide)
+
+Consignes pour les agents de code (Claude Code, Codex, Copilot…) et pour les humains qui travaillent sur ce dépôt. Le produit est décrit dans `docs/PLAN.md`, l'analyse des outils existants et les mesures de départ dans `docs/BENCHMARK.md`, les décisions dans `docs/adr/`.
+
+Les demandes explicites de l'utilisateur priment sur ce document.
+
+## État du projet
+
+**Cadrage validé le 3 décembre 2026** : nom Clean, dépôt public `gharel/clean` (licence MIT), Tauri 2 et Rust (ADR 0001), Windows 11 x64 seulement, tout passe par la corbeille (ADR 0002), scan rapide en administrateur demandé au clic (ADR 0003), catalogue écrit en données (ADR 0004), couleur de marque **olive**. La maquette de référence est `maquette/index.html`. Le code n'est pas commencé : prochaine étape, la spec `001` du lot 1 « Ce qui se vide » (`docs/PLAN.md` § 6).
+
+## Le produit
+
+Un petit logiciel Windows qui répond en quelques secondes à « qu'est-ce qui remplit mon disque, et qu'est-ce que je peux vider sans rien casser ? ». Trois écrans : **Ce qui se vide** (les emplacements connus du catalogue, rangés par famille : IA, développement, jeux, système, navigateurs et applis, synchronisation), **Tout le disque** (carte de l'espace et classement), **Journal et corbeille**, plus les Réglages. Rien n'est supprimé sans aperçu ; tout passe par la corbeille ; rien ne quitte le PC.
+
+## Organisation (prévue)
+
+```
+crates/clean-core/   Bibliothèque sans interface : scan (MFT et parcours), arbre compact, catalogue, nettoyage, journal
+crates/clean-cli/    Ligne de commande : clean scan, clean caches --json, clean vider <cible> --essai
+src-tauri/           L'application : commandes et événements de progression, rien d'autre que de la colle
+src/                 Interface (Vite + TypeScript sans framework), socle shadcn, un module par écran
+catalogue/           Une règle TOML par cible (famille, emplacements, niveau, conséquence, méthode)
+maquette/            Maquette HTML autonome, avec les mesures réelles et anonymisées du 3 décembre 2026 (disque.js)
+docs/                PLAN.md, BENCHMARK.md, adr/, specs/, captures/
+```
+
+## Commandes (prévues)
+
+| Commande | Rôle |
+| --- | --- |
+| `cargo test --workspace` | Tests du cœur, du catalogue et des garde-fous |
+| `cargo clippy --workspace --all-targets -- -D warnings` | Lint, aucun avertissement accepté |
+| `cargo fmt --all --check` | Mise en forme |
+| `npm ci` puis `npm run tauri dev` | Développement de l'application |
+| `npm run tauri build` | Installateur NSIS et exécutable portable |
+| `cargo bench -p clean-core` | Bancs de vitesse du scan (criterion) |
+
+## Façon de travailler
+
+1. **Lire avant d'écrire** : `docs/PLAN.md`, la spec concernée dans `docs/specs/` et les fichiers touchés.
+2. **Une fonctionnalité = une spec courte** (`docs/specs/NNN-nom.md`, modèle dans `docs/specs/README.md`), validée par l'utilisateur, **puis les tests, puis le code**.
+3. **Une décision structurante** (dépendance, format, API Windows, droits, distribution) = un ADR dans `docs/adr/NNNN-titre.md`. Pas de nouvelle crate ni de paquet npm sans besoin concret.
+4. **Petits changements ciblés**, un sujet par commit. Logique dans `clean-core` (testable sans Windows réel quand c'est possible), effets de bord aux bords.
+5. **Sous-agents** seulement si l'utilisateur le demande ; leur attribuer des fichiers distincts.
+6. **Ce fichier est la mémoire partagée du projet** : le mettre à jour quand une règle ou une commande change, en restant court. `CLAUDE.md` ne fait que l'importer.
+7. **Rendre compte honnêtement** : ce qui a changé, ce qui a été vérifié, ce qui ne l'a pas été. Ne jamais annoncer une mesure de vitesse, une taille ou une suppression qui n'a pas été faite.
+
+## Règles
+
+### Ne rien casser (prioritaire sur tout le reste)
+
+- **Aucune suppression directe** : Clean déplace vers la corbeille ; le seul geste définitif est « Vider la corbeille », confirmé à part (ADR 0002). Une commande officielle qui supprime sans corbeille (`pnpm store prune`, `docker system prune`, `conda clean`) n'est lancée qu'après un aperçu qui dit « Définitif ».
+- **Aperçu obligatoire** : la liste exacte de ce qui part et le total, toujours, y compris en ligne de commande (`--essai` par défaut, `--oui` pour agir).
+- **Jamais traverser une jonction ni un lien symbolique**, ni pendant le scan ni pendant le déplacement ; un point d'analyse est traité comme une entrée à part entière, jamais comme son dossier cible.
+- **Liste d'interdits codée en dur**, vérifiée juste avant chaque déplacement, sur le chemin canonique : racine d'un disque, `C:\Windows` hors cibles du catalogue, `Program Files` et `Program Files (x86)`, `ProgramData` hors cibles, le profil utilisateur lui-même et ses dossiers connus (Documents, Images, Bureau…).
+- **Synchronisation** : Google Drive (`DriveFS`), OneDrive et Dropbox sont en information seulement ; Clean n'y touche jamais (un fichier pas encore envoyé serait perdu). Les lecteurs virtuels (G: de Drive) ne sont jamais scannés.
+- **Jeux** : désinstallation par le lanceur (Steam, Epic, EA, Ubisoft, GOG) ; Clean ne déplace jamais un dossier de jeu.
+- **Fichiers verrouillés** : sautés, comptés et annoncés (« 312 Mo non retirés : fichiers en cours d'utilisation ») ; jamais de fermeture forcée d'un programme.
+- **Corbeille trop petite** : vérifier sa capacité avant d'agir ; si tout n'y tient pas, le dire et proposer de l'agrandir, sans jamais laisser Windows supprimer en silence.
+- Tout changement du code de déplacement ou des interdits s'accompagne de tests sur un dossier temporaire piégé (jonction vers un dossier « précieux », lien symbolique, fichier verrouillé, chemin de plus de 260 caractères, nom Unicode).
+
+### Mesurer juste
+
+- Afficher la **taille sur le disque** (ce que la suppression libère), pas la taille apparente.
+- Un fichier à plusieurs liens physiques n'est compté qu'une fois ; les fichiers « disponibles en ligne seulement » ne comptent pas.
+- Chaque taille affichée vient d'une mesure ; aucune estimation présentée comme une mesure.
+
+### Vitesse (budgets, vérifiés par les bancs)
+
+- Emplacements du catalogue : moins de 2 s. Disque entier par la MFT : moins de 5 s pour un million de fichiers sur SSD NVMe. Disque entier sans droits : moins de 30 s pour un million de fichiers (référence du 3 décembre 2026 : 3,1 millions de fichiers en 60 s avec un parcours C# parallèle).
+- Mémoire : moins de 250 Mo pour deux millions de fichiers (nœuds indexés dans un tableau, noms dans un seul tampon).
+- L'interface ne reçoit que le niveau affiché, jamais l'arbre entier ; la carte de l'espace est dessinée en `canvas`, les listes sont virtualisées.
+
+### Catalogue
+
+- Une règle TOML par cible dans `catalogue/` : identifiant, famille, nom affiché, emplacements (avec variables d'environnement et emplacements configurés : `HF_HOME`, `OLLAMA_MODELS`, `npm config get cache`, bibliothèques Steam), niveau (`se-recree`, `a-verifier`, `information`), conséquence en une phrase, méthode, programmes à fermer.
+- Règles génériques d'abord (caches Electron et Chromium, dossiers `*-updater`, copies de PyTorch, dossiers de build des projets) ; une règle dédiée seulement pour ce que le générique ne voit pas.
+- Chaque règle a un test sur une arborescence factice.
+
+### Droits et confidentialité
+
+- Clean démarre sans droits. L'élévation n'est demandée qu'au clic sur « Scan rapide » (ADR 0003), et la partie élevée **ne fait que lire**.
+- Aucune connexion réseau, aucune télémétrie. Journal et réglages dans `%LOCALAPPDATA%\Clean`.
+- **Dépôt public : aucune donnée personnelle** dans le code, les docs, les captures, les jeux de test ni les commits (nom d'utilisateur, noms de projets, de modèles ou de dossiers personnels). Une mesure réelle est anonymisée avant d'être publiée (`Users\Utilisateur`, `projet-b`, « Modèle 3D »…) ; relire les captures avant de les committer.
+
+### Rust
+
+- Édition 2024, `#![forbid(unsafe_code)]` partout sauf dans le module des appels Windows (`clean-core/src/windows/`), où chaque bloc `unsafe` porte un commentaire `// SÛRETÉ :` qui dit pourquoi il l'est.
+- Erreurs typées (`thiserror`) dans le cœur, `anyhow` seulement dans les exécutables ; pas d'`unwrap` ni d'`expect` hors des tests.
+- Appels Windows par la crate `windows` (Microsoft), pas de crate non maintenue.
+
+### Interface
+
+- **Socle commun des applis perso** : `src/styles/socle-shadcn.css` est une copie du maître `perso/socle/socle-shadcn.css`, à ne pas modifier ici. Inter (fichiers locaux), une seule couleur de marque : olive, `--marque: oklch(0.5 0.118 120)`, `--marque-sombre: oklch(0.8 0.14 120)`. Couleurs de données : une par famille (`--f-ia`, `--f-dev`, `--f-jeux`, `--f-systeme`, `--f-nav`, `--f-sync`), en jetons, définies en clair et en sombre, jamais seules porteuses d'information (nom ou icône à côté). Jamais de violet.
+- Barre latérale dès 900 px, onglets en bas en fenêtre étroite ; un seul bouton principal par zone ; thème commun (`skazy-outils:theme`, bouton `#bouton-theme` à trois états).
+- **Pilules** : rayon égal à la moitié de la hauteur, jamais 999px. **Pas d'emoji** : icônes Lucide au trait, décoratives (`aria-hidden`).
+- **Textes** : français, vouvoiement, titres qui nomment la chose, boutons « verbe + objet ». Typographie : ’, « », espace insécable avant `: ; ! ? » %` et entre un nombre et son unité (« 39,1 Go »), décimales à virgule ; dans le code, la séquence `\u00a0`, jamais le caractère invisible.
+- **Accessibilité** : WCAG 2.2 AA, clavier, focus visible, `prefers-reduced-motion`, une seule `h1` par écran.
+- **Français partout** : identifiants, commentaires, messages de commit (Conventional Commits : `feat(scan): …`, `fix(corbeille): …`). Exceptions : noms imposés par Windows, Rust ou les crates.
+
+## Vérification
+
+- Cœur : tests des règles du catalogue, des garde-fous de suppression (dossier piégé), de l'agrégation des tailles (liens physiques, fichiers en ligne seulement).
+- Vitesse : `cargo bench` comparé à la référence du benchmark et, sur la machine de l'utilisateur, à WizTree (écart de moins de 1 % sur le total).
+- Interface : clair et sombre, 320, 390, 820 et 1440 px de large, axe-core sans violation, aucune erreur dans la console, aucun débordement horizontal.
+- Avant chaque version : un vrai cycle sur un compte de test (scan, mise à la corbeille, restauration, vidage), et l'installateur lancé sur un Windows 11 propre.
+
+## Git et publication
+
+- Dépôt **public** `gharel/clean` (licence MIT), branche `main`. Versions publiées sur GitHub Releases (installateur NSIS par utilisateur, sans droits, et exécutable portable), sans signature de code au départ : SmartScreen avertira au premier lancement.
+- Intégration continue GitHub Actions sur `windows-latest` (fmt, clippy, tests), actions épinglées par SHA.
+- Ne pas committer `target/`, `node_modules/`, `dist/`, `.env`, identifiants ni réglages d'IDE.
+- Fins de ligne LF (`.gitattributes`), même avec `core.autocrlf=true`.
+- Pas de `push --force`, de `reset --hard` ni de réécriture d'historique sans demande explicite.
