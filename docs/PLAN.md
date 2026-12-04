@@ -1,16 +1,22 @@
 # Plan de Clean
 
-Version du 3 décembre 2026 ; décisions au § 7. Le benchmark qui le justifie est dans [BENCHMARK.md](BENCHMARK.md).
+Version du 3 décembre 2026, complétée le 4 décembre 2026 par l'entretien du PC (étape 4) ; décisions au § 7. Le benchmark qui le justifie est dans [BENCHMARK.md](BENCHMARK.md).
 
 ## 1. Ce que fait Clean
 
-Clean répond en quelques secondes à « qu'est-ce qui remplit mon disque, et qu'est-ce que je peux vider sans rien casser ? », puis vide ce que tu choisis.
+Clean répond en quelques secondes à « qu'est-ce qui remplit mon disque, et qu'est-ce que je peux vider sans rien casser ? », puis vide ce que vous choisissez. Depuis la version 0.4, il entretient aussi le PC : programmes installés, vitesse du PC, programmes lancés au démarrage, mises à jour des logiciels et des pilotes.
 
-Trois vues, dans cet ordre :
+Neuf écrans, rangés en sections dans la barre latérale :
 
-1. **Ce qui se vide** (l'écran d'accueil) : les caches et dossiers connus, rangés par famille, chacun avec sa taille, sa dernière utilisation et ce qui se passe si on le vide. Résultat en moins de deux secondes, avant même le scan complet.
-2. **Tout le disque** : la carte de l'espace (treemap) et l'arborescence, pour trouver ce que le catalogue ne connaît pas.
-3. **Journal** : ce qui a été vidé, quand, et combien de place a été récupérée.
+1. **Bilan** (l'écran d'accueil) : l'état du PC en une page, d'après des mesures et les rapports de Windows (disques, place à récupérer, vitesse, mises à jour, démarrage, programmes). Ni note globale ni pourcentage de « santé ».
+2. **Nettoyer** :
+   - **Nettoyage** : les caches et dossiers connus, rangés par famille, chacun avec sa taille, sa dernière utilisation et la conséquence du vidage. Résultat en quelques secondes, avant même le scan complet ;
+   - **Espace disque** : la carte de l'espace (treemap) et l'arborescence, pour trouver les dossiers que le catalogue ne connaît pas, les plus gros fichiers et les doublons ;
+   - **Programmes** : les programmes installés, mesurés ; Clean ouvre l'assistant de désinstallation de l'éditeur, puis propose les fichiers laissés, qui passent par l'aperçu et la corbeille.
+3. **Accélérer** : **Vitesse**, les points mesurés qui ralentissent un PC, chacun avec son seuil et l'outil de Windows où le régler, sans note ni réglage fait par Clean (spec 015) ; **Démarrage**, les programmes lancés à l'ouverture de session, avec un conseil par entrée et un interrupteur pour celles de votre compte.
+4. **Mettre à jour** : **Mises à jour**, les logiciels que winget sait mettre à jour (une à une, après un aperçu) et les pilotes que Windows Update propose (montrés et comparés ; l'installation se fait dans Windows Update).
+5. **Journal et corbeille** : les fichiers vidés, les programmes désinstallés, les réglages et les mises à jour, avec leur date et la place récupérée.
+6. **Réglages**, avec la section « Pratiques refusées » (§ 4).
 
 ## 2. Le catalogue : ce que Clean sait reconnaître
 
@@ -54,7 +60,7 @@ Tenue en mémoire : un arbre compact (tableau de nœuds indexés, noms dans un s
 
 ## 4. Le nettoyage : sûr par construction
 
-1. **Aperçu obligatoire** : la liste exacte de ce qui part et le total, puis un bouton « Mettre 42,3 Go à la corbeille ».
+1. **Aperçu obligatoire** : la liste exacte des fichiers retirés et le total, puis un bouton « Mettre 42,3 Go à la corbeille ».
 2. **Tout passe par la corbeille** (décision du 3 décembre 2026) : rien n'est perdu tant qu'elle n'est pas vidée. Sur un même disque, c'est un simple déplacement, donc instantané même pour 40 Go. Conséquences :
    - la place n'est récupérée qu'au vidage de la corbeille : Clean affiche en permanence « 42,3 Go dans la corbeille » avec un bouton **Vider la corbeille**, seul geste définitif, confirmé à part ;
    - la corbeille de Windows a une taille maximale par disque (48 Go pour C: sur ce PC, alors que le seul dossier `target` en pèse 92) : avant d'agir, Clean vérifie que tout y tient ; sinon il le dit et propose de l'agrandir (une case cochée dans l'aperçu ; cela ne prend aucune place, les fichiers restent où ils sont), au lieu de laisser Windows supprimer sans passer par la corbeille ;
@@ -64,7 +70,21 @@ Tenue en mémoire : un arbre compact (tableau de nœuds indexés, noms dans un s
 4. **Le contenu, pas le dossier** : pour un cache, Clean vide le contenu et garde le dossier et sa configuration.
 5. **Garde-fous** : liste d'interdits codée en dur (racine d'un disque, `C:\Windows` hors cibles connues, `Program Files`, le profil lui-même) ; la suppression ne traverse jamais une jonction ; les fichiers verrouillés sont sautés et comptés (« 312 Mo non vidés : fichiers en cours d'utilisation »).
 6. **Journal local** : chaque nettoyage est noté (date, cible, place récupérée) dans `%LOCALAPPDATA%\Clean\journal.jsonl`.
-7. **Rien ne sort du PC** : aucune télémétrie, aucune connexion réseau.
+7. **Clean n'envoie rien** (ADR 0006) : aucune télémétrie, aucun code réseau dans Clean. Pour chercher des mises à jour, il demande à Windows (winget, Windows Update), qui se connecte à Internet, seulement quand vous cliquez ; les versions sont comparées par des règles fixes, sans IA ni service en ligne.
+8. **Agir sur le système, toujours par le geste officiel** (ADR 0007) : l'assistant de l'éditeur pour désinstaller, `StartupApproved` (comme le Gestionnaire des tâches) pour le démarrage, winget pour les logiciels. Clean ne supprime jamais une entrée de démarrage ni une clé du registre. Pour la vitesse, il ne change aucun réglage : il ouvre l'outil de Windows, pris dans une liste fermée (spec 015).
+
+### Pratiques refusées
+
+D'autres outils d'entretien les proposent ; Clean s'en abstient, et voici pourquoi (repris dans les Réglages et sur la page de présentation) :
+
+- **nettoyer le registre** : cela ne rend pas le PC plus rapide et peut le casser ;
+- **« optimiser » la mémoire, vider le Prefetch ou mettre les applis en veille** : Windows gère déjà la mémoire, et le Prefetch accélère le lancement des programmes ; ces outils promettent un gain qu'ils ne mesurent pas ;
+- **couper des services de Windows** : un service coupé casse une fonction de Windows des semaines plus tard, pour un gain que personne ne mesure ;
+- **réglages cachés du registre ou du réseau « pour accélérer »** : ils datent souvent d'anciennes versions de Windows ; au mieux, ils ne changent rien. L'écran Vitesse montre les points qui comptent, mesurés ;
+- **nettoyer le stockage en ligne** (Drive, OneDrive, Dropbox) : un fichier pas encore envoyé serait perdu. La place de chaque service est montrée dans « Nettoyage » ; pour OneDrive, Windows sait libérer de l'espace (`ms-settings:storagesense`) ;
+- **pilotes de sources tierces, installation de pilotes** : seulement Windows Update, qui connaît votre matériel ; l'installation se fait dans Windows Update ;
+- **effacer l'historique et les cookies** : ce sont vos données personnelles, et vous seriez déconnecté de tous vos sites ; votre navigateur le fait mieux (Ctrl+Maj+Suppr) ;
+- **effacement sécurisé et défragmentation** : inutiles sur un SSD ; Windows optimise déjà les disques durs.
 
 ## 5. Pile technique (validée le 3 décembre 2026)
 
@@ -83,7 +103,7 @@ Organisation du dépôt :
 clean/
 ├── crates/
 │   ├── clean-core/   scan (MFT et parcours), arbre, catalogue, nettoyage, journal
-│   └── clean-cli/    clean scan, clean caches --json, clean vider <cible> --essai
+│   └── clean-cli/    clean caches, vider, disque, gros, doublons, programmes, demarrage, logiciels, pilotes
 ├── src-tauri/        l'application : commandes, événements de progression
 ├── src/              l'interface (TypeScript, socle shadcn)
 ├── catalogue/        une règle TOML par cible
@@ -97,10 +117,11 @@ Bonnes pratiques retenues : `cargo clippy` et `cargo fmt` sans avertissement, te
 
 | Étape | Contenu | Livrable |
 |---|---|---|
-| **0. Cadrage** (maintenant) | Benchmark, plan, maquette HTML, `AGENTS.md`, décisions | Validation |
-| **1. Ce qui se vide** | Catalogue IA, développement, jeux, système, navigateurs ; mesure en parallèle ; aperçu et nettoyage ; journal | Première version utilisable, installateur sur GitHub Releases |
-| **2. Tout le disque** | Scan MFT et scan standard, carte de l'espace, arborescence, plus gros fichiers, projets dormants | Version 0.2 |
+| **0. Cadrage** | Benchmark, plan, maquette HTML, `AGENTS.md`, décisions | Validation |
+| **1. Nettoyage** | Catalogue IA, développement, jeux, système, navigateurs ; mesure en parallèle ; aperçu et nettoyage ; journal | Première version utilisable, installateur sur GitHub Releases |
+| **2. Espace disque** | Scan MFT et scan standard, carte de l'espace, arborescence, plus gros fichiers, projets dormants | Version 0.2 |
 | **3. Finitions** | Compactage des disques virtuels WSL et Docker (ils grossissent sans jamais rétrécir), doublons Hugging Face, ligne de commande publiée, rappel quand le disque dépasse 90 % | Version 0.3 |
+| **4. Entretien du PC** | Programmes installés et fichiers laissés (spec 010), programmes au démarrage (011), mises à jour des logiciels par winget (012) et des pilotes par Windows Update (013), bilan et navigation en sections (014), vitesse du PC (015), vocabulaire de l'interface (016) | Version 0.4 |
 
 Windows 11 seulement (x64). Pas de signature de code au départ : Windows SmartScreen avertira au premier lancement, comme pour Horizon.
 
@@ -112,5 +133,7 @@ Windows 11 seulement (x64). Pas de signature de code au départ : Windows SmartS
 4. **Périmètre de la V1** : les cinq familles, avec les applis d'IA, les éditeurs et les navigateurs ajoutés (§ 2).
 
 5. **Couleur de marque** : olive, `oklch(0.5 0.118 120)` en clair (#5b6c02, texte blanc à 5,8:1) et `oklch(0.8 0.14 120)` en sombre ; choisie sur la maquette parmi ambre, moutarde et olive (planche `captures/planche-2-couleurs.png`).
+
+Le 4 décembre 2026 : l'entretien du PC (étape 4), avec les mises à jour cherchées au clic par les outils de Windows (ADR 0006) et les gestes officiels pour agir sur le système (ADR 0007).
 
 Décisions détaillées : `docs/adr/`.

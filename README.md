@@ -1,26 +1,46 @@
 # Clean
 
-**Ce qui remplit le disque, et ce qui se vide.** Clean analyse en quelques secondes ce qui occupe le disque d'un PC Windows (modèles d'IA, caches Hugging Face, npm, pip et uv, dossiers de build, caches des applis et des navigateurs, fichiers temporaires) et met à la corbeille ce que vous choisissez.
+**Analyse et nettoyage du disque, entretien du PC.** Clean mesure en quelques secondes l'occupation du disque d'un PC Windows (modèles d'IA, caches Hugging Face, npm, pip et uv, dossiers de build, caches des applis et des navigateurs, fichiers temporaires) et met à la corbeille les fichiers que vous choisissez. Il entretient aussi le PC : programmes installés et fichiers laissés après leur désinstallation, vitesse du PC, programmes lancés au démarrage, mises à jour des logiciels et des pilotes.
 
 Windows 11 x64. Licence MIT. Présentation : [gharel.github.io/clean](https://gharel.github.io/clean/).
 
-## Ce que fait Clean
+## Fonctions
 
-- **Ce qui se vide** : 69 emplacements connus, mesurés en quelques secondes et rangés par famille (IA, développement, jeux, système, navigateurs et applis, synchronisation) et par niveau :
+- **Bilan** : l'état du PC en une page, d'après des mesures et les rapports de Windows (place libre et état des disques, place à récupérer, vitesse, mises à jour, démarrage, programmes). Ni note globale ni pourcentage de « santé ».
+- **Nettoyage** : 69 emplacements connus, mesurés en quelques secondes et rangés par famille (IA, développement, jeux, système, navigateurs et applis, synchronisation) et par niveau :
   - **Se recrée seul** : caches et builds, que l'outil concerné recrée quand il en a besoin ;
   - **À vérifier** : modèles, navigateurs de test, fichiers d'applis, à vous de juger ;
   - **Information** : géré par Windows ou par une autre appli, Clean explique sans y toucher.
 - **Emplacement par emplacement** : chaque projet, modèle ou appli se coche à part ; les projets que vous n'avez pas touchés depuis 90 jours sont signalés « dormants ».
-- **Aperçu avant tout** : la liste exacte de ce qui part et le total, avant chaque action.
-- **Journal et corbeille** : ce qui a été mis à la corbeille, et quand.
+- **Espace disque** : la carte de l'espace, les 100 plus gros fichiers et les doublons de plus de 100 Mo.
+- **Programmes** : les programmes installés et les applis du Store, avec leur taille mesurée. Clean ouvre l'assistant de désinstallation de l'éditeur (jamais en silence), puis montre les fichiers laissés dans votre profil ; ils passent par l'aperçu et la corbeille.
+- **Vitesse** : les points mesurés qui ralentissent un PC (redémarrage en attente, mémoire, processeur, place sur le disque de Windows, optimisation des disques, mode d'alimentation, fichier d'échange, antivirus, démarrage), chacun avec son seuil : « À régler », « À vous de voir », « Non lu » ou « En ordre ». Clean ne change aucun réglage : il ouvre l'outil de Windows où le faire. Ni note ni score.
+- **Démarrage** : les programmes lancés à l'ouverture de session, rangés en « Désactivables », « À vous de voir » et « À laisser actifs ». Un interrupteur pour les entrées de votre compte, comme dans le Gestionnaire des tâches (réactivable en un clic) ; les autres se règlent dans les outils de Windows, que Clean ouvre.
+- **Mises à jour** : les logiciels que winget sait mettre à jour (une à une, après un aperçu et l'acceptation des licences ; les programmes ouverts, pilotes, VPN et runtimes ne sont jamais cochés d'office) et les pilotes que Windows Update propose, comparés à ceux installés (l'installation se fait dans Windows Update). Clean compare les versions par des règles fixes, sans IA ni service en ligne.
+- **Aperçu avant tout** : la liste exacte des fichiers sélectionnés et le total, avant chaque action.
+- **Journal et corbeille** : les fichiers mis à la corbeille, les programmes désinstallés, les réglages du démarrage et les mises à jour, avec leur date.
 
-## Ce que Clean ne fait jamais
+## Limites que Clean s'impose
 
-- **Supprimer sans passer par la corbeille.** Tout ce que Clean retire se restaure depuis la corbeille de Windows. Si elle est trop petite, Clean le dit au lieu de laisser Windows supprimer en silence. Le seul geste définitif, « Vider la corbeille », se confirme à part.
+- **Supprimer sans passer par la corbeille.** Chaque fichier retiré par Clean se restaure depuis la corbeille de Windows. Si elle est trop petite, Clean le dit au lieu de laisser Windows supprimer en silence. Le seul geste définitif, « Vider la corbeille », se confirme à part.
 - **Toucher aux dossiers de synchronisation** : Google Drive, OneDrive et Dropbox sont montrés, jamais vidés (un fichier pas encore envoyé serait perdu).
 - **Toucher aux jeux, au système ou à vos documents** : un jeu se désinstalle avec son lanceur (Clean ouvre Steam pour vous) ; `Windows`, `Program Files` et vos dossiers personnels sont interdits, vérifiés juste avant chaque déplacement.
-- **Envoyer quoi que ce soit** : aucune connexion réseau, aucune télémétrie. Le journal reste dans `%LOCALAPPDATA%\Clean`.
-- **Fermer un programme de force** : les fichiers en cours d'utilisation sont laissés en place, et comptés.
+- **Envoyer quoi que ce soit** : **Clean n'envoie rien.** Pour chercher des mises à jour, il demande à Windows (winget, Windows Update), qui se connecte à Internet, seulement quand vous cliquez. Aucune télémétrie ; le journal reste dans `%LOCALAPPDATA%\Clean`.
+- **Fermer un programme de force** : les fichiers en cours d'utilisation sont laissés en place, et comptés ; un programme ouvert n'est pas mis à jour.
+- **Supprimer une entrée de démarrage ou une clé du registre** : désactiver se fait comme le Gestionnaire des tâches, et se défait.
+
+## Pratiques refusées, et pourquoi
+
+D'autres outils d'entretien les proposent ; Clean s'en abstient :
+
+- **Nettoyer le registre** : cela ne rend pas le PC plus rapide et peut le casser.
+- **« Optimiser » la mémoire, vider le Prefetch, mettre les applis en veille** : Windows gère déjà la mémoire, et le Prefetch accélère le lancement des programmes ; ces outils promettent un gain qu'ils ne mesurent pas.
+- **Couper des services de Windows** : un service coupé casse une fonction de Windows des semaines plus tard, pour un gain que personne ne mesure.
+- **Réglages cachés du registre ou du réseau « pour accélérer »** : ils datent souvent d'anciennes versions de Windows ; au mieux, ils ne changent rien. L'écran Vitesse montre les points qui comptent, mesurés.
+- **Nettoyer le stockage en ligne** (Drive, OneDrive, Dropbox) : un fichier pas encore envoyé serait perdu. La place de chaque service est montrée dans « Nettoyage » ; pour OneDrive, Windows sait libérer de l'espace.
+- **Pilotes de sources tierces, installation de pilotes** : seulement Windows Update, qui connaît votre matériel ; l'installation se fait dans Windows Update.
+- **Effacer l'historique et les cookies** : ce sont vos données personnelles, et vous seriez déconnecté de tous vos sites ; votre navigateur le fait mieux (Ctrl+Maj+Suppr).
+- **Effacement sécurisé et défragmentation** : inutiles sur un SSD ; Windows optimise déjà les disques durs.
 
 ## Installer
 
@@ -45,17 +65,22 @@ Get-FileHash .\Clean_0.1.0_x64-setup.exe -Algorithm SHA256
 
 ```powershell
 clean caches [--json]               # mesure les emplacements connus (lecture seule)
-clean vider npm                     # montre l'aperçu de ce qui partirait
+clean vider npm                     # montre l'aperçu des fichiers retirés
 clean vider npm --oui               # met à la corbeille, après l'aperçu
 clean disque C: [--profondeur N]    # arbre du disque entier, sans droits (--rapide : terminal administrateur)
 clean gros C: [--nombre N] [--json] # les N plus gros fichiers (100 par défaut)
 clean doublons C: [--seuil Mo] [--json] # fichiers de plus de 100 Mo en plusieurs copies identiques
+clean programmes [--json]           # programmes installés (registre et applis du Store)
+clean demarrage [--json]            # programmes lancés à l'ouverture de session, avec un conseil
+clean vitesse [--json]              # points qui ralentissent le PC, mesurés (lecture seule, une dizaine de secondes)
+clean logiciels [--json]            # mises à jour proposées par winget (winget se connecte à Internet)
+clean pilotes [--json]              # pilotes proposés par Windows Update (il se connecte à Internet)
 ```
 
-Seule `clean vider … --oui` modifie quelque chose ; tout le reste ne fait que lire. Pour un script :
+Seule `clean vider … --oui` modifie quelque chose ; tout le reste ne fait que lire. Désinstaller, régler le démarrage et mettre à jour se font dans la fenêtre, après un aperçu. Pour un script :
 
-- **Codes de sortie** : `0` fait, `1` commande mal écrite (rien n'a été fait), `2` refusé (cible interdite ou introuvable, programme ouvert, droits manquants), `3` alerte (Windows a supprimé un fichier sans passer par la corbeille).
-- **JSON** : `--json` écrit un seul objet sur la sortie standard ; celui de `gros` et `doublons` porte un champ `format` (aujourd'hui `1`), qui ne change qu'en cas de rupture. Tailles en octets, dates en secondes depuis 1970.
+- **Codes de sortie** : `0` fait, `1` commande mal écrite (rien n'a été fait), `2` refusé (cible interdite ou introuvable, programme ouvert, droits manquants), `3` alerte (Windows a supprimé un fichier sans passer par la corbeille), `4` outil de Windows absent ou trop ancien (winget).
+- **JSON** : `--json` écrit un seul objet sur la sortie standard ; celui de `gros`, `doublons`, `programmes`, `demarrage`, `vitesse`, `logiciels` et `pilotes` porte un champ `format` (aujourd'hui `1`), qui ne change qu'en cas de rupture. Tailles en octets, dates en secondes depuis 1970.
 
 ## Pour contribuer
 
