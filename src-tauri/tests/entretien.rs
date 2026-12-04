@@ -452,7 +452,9 @@ fn ne_plus_proposer_dans_les_reglages() {
 #[test]
 fn le_faux_ne_touche_que_son_bac() {
     let m = monde();
-    assert!(chemins::est_strictement_dans(&m.racine, &std::env::temp_dir()));
+    // La racine est canonique (nom long) ; %TEMP% peut être en nom court (RUNNER~1 sur la CI).
+    let temp = fs::canonicalize(std::env::temp_dir()).unwrap();
+    assert!(chemins::est_strictement_dans(&m.racine, &temp));
     let _ = demarrage::PARAMETRES_DEMARRAGE;
 }
 
