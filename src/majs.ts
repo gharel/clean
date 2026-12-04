@@ -233,8 +233,19 @@ const COMPARAISON: Record<Pilote["comparaison"], string> = {
   inconnue: "Pilote installé inconnu : pas de comparaison",
 };
 
+/** « 12 mars 2025 » depuis « 2025-03-12 » (midi : jamais la veille selon le fuseau). */
 function jour(iso: string | null) {
-  return iso ? iso.split("-").reverse().join("/") : "date inconnue";
+  const t = iso ? Date.parse(`${iso}T12:00:00`) : Number.NaN;
+  return Number.isNaN(t) ? "date inconnue" : date(t / 1000);
+}
+
+/** La flèche seulement vers un pilote plus récent ; sinon les deux dates côte à côte. */
+function dates(p: Pilote): string {
+  const installe = jour(p.installe?.date ?? null);
+  const propose = jour(p.date);
+  return p.comparaison === "plus-recent"
+    ? version(installe, propose, { avant: "Installé", apres: "Proposé" }, false)
+    : `Installé le ${installe} · proposé le ${propose}`;
 }
 
 function lignePilote(p: Pilote): string {
@@ -248,7 +259,7 @@ function lignePilote(p: Pilote): string {
   return `<li class="pilote">
     <div class="pilote__corps"><span class="pilote__nom">${echapper(p.classe)}${p.fabricant ? ` · ${echapper(p.fabricant)}` : ""}</span>
       <span class="pilote__meta">${echapper(p.titre)}</span>
-      <span class="pilote__dates">${version(jour(p.installe?.date ?? null), jour(p.date), { avant: "Installé", apres: "Proposé" })}</span>
+      <span class="pilote__dates">${dates(p)}</span>
       <span class="pilote__meta">${[appareil, ...details].join(" · ")}</span>
       ${p.avertissement ? `<span class="pilote__avertissement">${I.alerte}${echapper(p.avertissement)}</span>` : ""}</div>
     <span class="ui-badge ui-badge--${p.comparaison === "plus-recent" ? "success" : "secondary"}">${COMPARAISON[p.comparaison]}</span>

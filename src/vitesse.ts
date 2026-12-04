@@ -17,7 +17,7 @@ let auChargement: (v: VitesseVue) => void = () => {};
 const VERDICTS: Record<VerdictVitesse, { texte: string; badge: string; icone: string }> = {
   "a-regler": { texte: "À régler", badge: "ui-badge--warning", icone: I.alerte },
   "a-vous-de-voir": { texte: "À vous de voir", badge: "ui-badge--secondary", icone: I.info },
-  "non-lu": { texte: "Non lu", badge: "ui-badge--outline", icone: I.info },
+  "non-lu": { texte: "Non lu", badge: "ui-badge--outline", icone: I.question },
   "en-ordre": { texte: "En ordre", badge: "ui-badge--success", icone: I.coche },
 };
 
@@ -38,7 +38,7 @@ const ICONES: Record<string, string> = {
  * Une pastille par point mesuré : l'icône du verdict et le nom ; le verdict en clair au survol et
  * pour les lecteurs d'écran. `regrouper` réunit les points en ordre en une seule pastille (le bilan).
  */
-export function pastilles(constats: ConstatVitesse[], regrouper = false): string {
+export function pastilles(constats: ConstatVitesse[], regrouper = false, liens = false): string {
   const enOrdre = regrouper ? constats.filter((c) => c.verdict === "en-ordre") : [];
   const montres = regrouper ? constats.filter((c) => c.verdict !== "en-ordre") : constats;
   const groupe = enOrdre.length
@@ -47,7 +47,11 @@ export function pastilles(constats: ConstatVitesse[], regrouper = false): string
   return `<ul class="points" aria-label="Points mesurés">${montres
     .map((c) => {
       const v = VERDICTS[c.verdict];
-      return `<li class="point point--${c.verdict}" title="${echapper(`${c.nom}\u00a0: ${v.texte}`)}">${v.icone}<span>${echapper(c.nom)}</span><span class="sr-only">\u00a0: ${v.texte.toLowerCase()}</span></li>`;
+      const titre = echapper(`${c.nom}\u00a0: ${v.texte}`);
+      const contenu = `${v.icone}<span>${echapper(c.nom)}</span><span class="sr-only">\u00a0: ${v.texte.toLowerCase()}</span>`;
+      return liens
+        ? `<li><button type="button" class="point point--${c.verdict}" data-point="${echapper(c.id)}" title="${titre}">${contenu}</button></li>`
+        : `<li class="point point--${c.verdict}" title="${titre}">${contenu}</li>`;
     })
     .join("")}${groupe}</ul>`;
 }
@@ -96,9 +100,9 @@ function jaugeDe(c: ConstatVitesse): string {
   if (!c.jauge) return "";
   const { part, seuil } = c.jauge;
   const pc = (x: number) => `${Math.round(x * 100)}\u00a0%`;
-  const franchi = seuil !== null && part >= seuil;
+  // Le ton suit le verdict du cœur (la mémoire n'est « à régler » qu'avec peu de place libre en plus).
   return jauge({
-    parts: [{ part, ton: franchi ? "attention" : "marque" }],
+    parts: [{ part, ton: c.verdict === "a-regler" ? "attention" : "marque" }],
     seuil,
     nom: `${c.nom}\u00a0: ${pc(part)}${seuil !== null ? `, seuil de Clean à ${pc(seuil)}` : ""}`,
   });
@@ -106,7 +110,7 @@ function jaugeDe(c: ConstatVitesse): string {
 
 function constat(c: ConstatVitesse): string {
   const v = VERDICTS[c.verdict];
-  return `<li class="constat constat--${c.verdict}" data-constat="${echapper(c.id)}">
+  return `<li class="constat constat--${c.verdict}" data-constat="${echapper(c.id)}" tabindex="-1">
     <div class="constat__tete"><h2 class="constat__nom">${ICONES[c.id] ?? ""}${echapper(c.nom)}</h2><span class="ui-badge ${v.badge}">${v.icone}${v.texte}</span></div>
     <p class="constat__valeur">${echapper(c.valeur)}</p>
     ${jaugeDe(c)}
@@ -127,7 +131,7 @@ function rendre() {
     ? `${v.a_regler} ${pluriel(v.a_regler, "point à régler", "points à régler")}`
     : "Aucun point à régler";
   $("#resume-vitesse").textContent = `${resume}${voir ? `, ${voir} à voir` : ""}. Mesuré à ${heure(v.date)}.`;
-  $("#points-vitesse").innerHTML = pastilles(v.constats);
+  $("#points-vitesse").innerHTML = pastilles(v.constats, false, true);
   $("#liste-vitesse").innerHTML = `${visibles.length ? `<ul class="constats">${visibles.map(constat).join("")}</ul>` : ""}
     ${
       enOrdre.length
@@ -179,6 +183,17 @@ export async function vitessePourBilan(): Promise<VitesseVue> {
   return enFile(false);
 }
 
+/** Une pastille mène à son point : le groupe « en ordre » s'ouvre au besoin. */
+function allerAuPoint(id: string) {
+  const carte = document.querySelector<HTMLElement>(`[data-constat="${CSS.escape(id)}"]`);
+  if (!carte) return;
+  const plis = carte.closest("details");
+  if (plis) plis.open = true;
+  const doux = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+  carte.scrollIntoView({ block: "start", behavior: doux ? "smooth" : "auto" });
+  carte.focus({ preventScroll: true });
+}
+
 export function brancherVitesse(apresMesure: (v: VitesseVue) => void) {
   auChargement = apresMesure;
   document.addEventListener("click", (e) => {
@@ -188,5 +203,6 @@ export function brancherVitesse(apresMesure: (v: VitesseVue) => void) {
       b.disabled = true;
       void api.annulerVitesse();
     }
+    if (b?.dataset.point) allerAuPoint(b.dataset.point);
   });
 }

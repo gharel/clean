@@ -40,6 +40,9 @@ const AILLEURS: Record<string, { outil: Outil; texte: string }> = {
   planificateur: { outil: "planificateur", texte: "Régler dans le Planificateur de tâches" },
 };
 
+/** Commande dépliée ou repliée par l'utilisateur, par entrée (sinon : dépliée pour « À vous de voir »). */
+const ouvertes = new Map<string, boolean>();
+
 function statut(html: string) {
   $("#statut-demarrage").innerHTML = html;
 }
@@ -65,7 +68,7 @@ function ligne(e: EntreeDemarrage): string {
     <div class="entree__corps"><span class="entree__nom">${echapper(e.nom_affiche)}</span>${badges}
       ${e.conseil ? `<span class="entree__conseil">${echapper(e.conseil)}</span>` : ""}
       <span class="entree__meta">${meta}</span>
-      <details class="entree__commande"${e.niveau === "a-vous-de-voir" ? " open" : ""}><summary>Commande</summary><span class="mono">${echapper(e.commande)}</span></details></div>
+      <details class="entree__commande"${(ouvertes.get(e.id) ?? e.niveau === "a-vous-de-voir") ? " open" : ""}><summary>Commande</summary><span class="mono">${echapper(e.commande)}</span></details></div>
     <div class="entree__action">${action}</div>
   </li>`;
 }
@@ -75,13 +78,19 @@ function rendre() {
   const v = vue;
   const coupees = v.entrees.filter((e) => e.etat === "desactivee").length;
   $("#resume-demarrage").textContent = `${v.actives} ${pluriel(v.actives, "programme se lance", "programmes se lancent")} à l’ouverture de session, dont ${v.desactivables} ${pluriel(v.desactivables, "désactivable", "désactivables")} sans rien casser.${coupees ? ` ${coupees} ${pluriel(coupees, "entrée est déjà désactivée", "entrées sont déjà désactivées")}.` : ""}`;
+  // La barre compte ce qui se lance, comme la phrase au-dessus ; les entrées coupées à part.
+  const inconnues = v.entrees.filter((e) => e.etat === "inconnu").length;
   $("#groupes-demarrage").innerHTML = segments({
     nom: "Entrées au démarrage",
     haute: true,
-    parts: GROUPES.map((g) => {
-      const n = v.entrees.filter((e) => e.niveau === g.niveau).length;
-      return { nom: g.titre, valeur: n, couleur: COULEURS[g.niveau], texte: String(n) };
-    }),
+    parts: [
+      ...GROUPES.map((g) => {
+        const n = v.entrees.filter((e) => e.niveau === g.niveau && e.etat === "activee").length;
+        return { nom: g.titre, valeur: n, couleur: COULEURS[g.niveau], texte: String(n) };
+      }),
+      ...(coupees ? [{ nom: "Déjà désactivées", valeur: coupees, couleur: "var(--g-hachures)", texte: String(coupees) }] : []),
+      ...(inconnues ? [{ nom: "État inconnu", valeur: inconnues, couleur: "var(--border)", texte: String(inconnues) }] : []),
+    ],
   });
   $("#liste-demarrage").innerHTML = GROUPES.map((g) => {
     const entrees = v.entrees.filter((e) => e.niveau === g.niveau);
@@ -148,4 +157,14 @@ export function brancherDemarrage(surChargement: (v: DemarrageVue) => void) {
     const c = e.target as HTMLInputElement;
     if (c.dataset.entree) void regler(c);
   });
+  // « toggle » ne remonte pas : on l'écoute à la capture, pour garder la commande ouverte après un réglage.
+  $("#liste-demarrage").addEventListener(
+    "toggle",
+    (e) => {
+      const d = e.target as HTMLDetailsElement;
+      const id = d.closest<HTMLElement>(".entree")?.dataset.id;
+      if (d.classList.contains("entree__commande") && id) ouvertes.set(id, d.open);
+    },
+    true,
+  );
 }

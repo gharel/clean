@@ -495,6 +495,13 @@ test.describe("Visuels (spec 017)", () => {
     await expect(page.locator('[data-constat="redemarrage"] .g-jauge, [data-constat="echange"] .g-jauge')).toHaveCount(0);
     await expect(page.locator('[data-constat="memoire"] .constat__programmes .g-barre')).toHaveCount(5);
     await expect(page.locator("#ecran-vitesse .outil")).toHaveCount(5);
+    // Le ton suit le verdict du cœur : un point en ordre n'est jamais orange.
+    await expect(page.locator('[data-constat="memoire"] .g-jauge__part')).toHaveAttribute("style", /var\(--primary\)/);
+    await page.reload();
+    await expect(page.locator(".constats__en-ordre")).not.toHaveAttribute("open", "");
+    await page.locator("#points-vitesse").getByRole("button", { name: /Disque de Windows/ }).click();
+    await expect(page.locator(".constats__en-ordre")).toHaveAttribute("open", "");
+    await expect(page.locator('[data-constat="disque"]')).toBeFocused();
 
     await page.goto("/?scenario=vitesse-illisible#vitesse");
     await expect(page.locator(".constat--non-lu")).toHaveCount(9);
@@ -511,14 +518,24 @@ test.describe("Visuels (spec 017)", () => {
     await expect(page.locator('.programme[data-id] .programme__taille .chiffre').first()).not.toBeEmpty();
   });
 
-  test("Démarrage : la barre des trois groupes, la commande repliée sauf « À vous de voir »", async ({ page }) => {
+  test("Démarrage : la barre compte comme la phrase, suit un réglage, la commande garde son état", async ({ page }) => {
     await page.goto("/#demarrage");
     await expect(page.getByRole("switch").first()).toBeVisible();
-    expect(await nom(page, "#groupes-demarrage .g-segments")).toBe(
-      "Entrées au démarrage\u00a0: Désactivables 4, À vous de voir 1, À laisser actifs 4",
+    await expect(page.locator("#resume-demarrage")).toContainText("8 programmes se lancent à l’ouverture de session, dont 3 désactivables");
+    await expect(page.locator("#groupes-demarrage .g-segments")).toHaveAttribute(
+      "aria-label",
+      "Entrées au démarrage\u00a0: Désactivables 3, À vous de voir 1, À laisser actifs 4, Déjà désactivées 1",
     );
     await expect(page.locator("details.entree__commande")).toHaveCount(9);
     await expect(page.locator("details.entree__commande[open]")).toHaveCount(1);
+    const steam = page.locator('.entree[data-id="hkcu-run:Steam"]');
+    await steam.locator("summary").click();
+    await page.getByRole("switch", { name: "Lancer Steam à l’ouverture de session" }).click();
+    await expect(page.locator("#groupes-demarrage .g-segments")).toHaveAttribute(
+      "aria-label",
+      "Entrées au démarrage\u00a0: Désactivables 2, À vous de voir 1, À laisser actifs 4, Déjà désactivées 2",
+    );
+    await expect(steam.locator("details.entree__commande")).toHaveAttribute("open", "");
   });
 
   test("Mises à jour : le schéma de qui se connecte, les passages de version", async ({ page }) => {
@@ -531,6 +548,10 @@ test.describe("Visuels (spec 017)", () => {
     await expect(page.locator("#liste-pilotes .pilote__dates")).toHaveCount(4);
     await expect(page.locator("#liste-pilotes .pilote__dates").first()).toContainText("Installé");
     await expect(page.locator("#liste-pilotes .pilote__dates").first()).toContainText("Proposé");
+    // La flèche seulement vers un pilote plus récent.
+    await expect(page.locator("#liste-pilotes .pilote").first().locator(".g-version")).toHaveCount(1);
+    await expect(page.locator("#liste-pilotes .pilote").nth(3).locator(".g-version")).toHaveCount(0);
+    await expect(page.locator("#liste-pilotes .pilote").nth(3).locator(".pilote__dates")).toContainText("Installé le");
   });
 
   test("Journal : jauge de la corbeille, colonnes à partir de deux jours actifs", async ({ page }) => {

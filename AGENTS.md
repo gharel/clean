@@ -38,7 +38,8 @@ src-tauri/           L'application : src/service.rs (logique testable sans fenê
 src/                 Interface (Vite + TypeScript sans framework), socle shadcn, un module par écran (carte.ts : treemap,
                      reglages.ts, theme.ts : thème commun au bouton et aux Réglages, virtuels.ts : compacter et Docker,
                      doublons.ts : plus gros fichiers et doublons, bilan.ts, programmes.ts, vitesse.ts, demarrage.ts, majs.ts,
-                     graphiques.ts : jauges, barres, colonnes, frises et schémas en HTML et CSS, sans dépendance) ;
+                     graphiques.ts : jauges, barres, colonnes, frises et schémas en HTML et CSS, sans dépendance,
+                     journal-jours.ts : place retirée par jour, sans DOM) ;
                      api-simulee.ts et api-simulee-entretien.ts : faux cœur anonymisé du mode « essai » (tests-ui/ : Playwright)
 catalogue/           Une règle TOML par cible (famille, emplacements, niveau, conséquence, méthode) ;
                      catalogue/demarrage/conseils.toml : conseils pour les programmes au démarrage

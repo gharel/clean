@@ -496,7 +496,7 @@ async function agir() {
       texte.textContent = a.nom ? `${a.nom}…` : "Terminé.";
     });
     $("#apercu-titre").textContent = `${taille(rapport.deplace)} dans la corbeille`;
-    $("#apercu-frise").innerHTML = frise(ETAPES, 3, "Étapes du nettoyage", false);
+    $("#apercu-frise").innerHTML = frise(ETAPES, rapport.definitifs.length ? 2 : 3, "Étapes du nettoyage", false);
     const morceaux: string[] = [];
     if (rapport.definitifs.length) {
       morceaux.push(

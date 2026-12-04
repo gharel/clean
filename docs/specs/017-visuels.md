@@ -69,3 +69,16 @@ Codée le 4 décembre 2026, après la version 0.4.0 (son brouillon a été const
 - **Vu en passant** : huit fichiers de `src/` contenaient des espaces insécables littéraux, remplacés par `\u00a0` ; le tableau de l'historique, qui défile en fenêtre étroite, devient une région focalisable (axe-core) ; à 390 px, le bouton « Ne plus proposer » passe sous le nom du logiciel.
 - **Vérifié** : Vitest sur `graphiques.ts` (bornes, total nul, noms accessibles, échappement), tests du cœur sur les jauges, Playwright « Visuels (spec 017) » (chaque écran, noms accessibles avec les chiffres, 320 et 1440 px, axe-core) et toute la suite (109 tests), avec le scénario `journal-rempli` du faux cœur ; captures relues à 1440 et 390 px, en clair et en sombre ; captures de la page de présentation refaites.
 - **Reste** : la relecture à l'œil dans la vraie fenêtre, avec l'utilisateur.
+
+## Relecture après livraison
+
+Un sous-agent a relu le code livré le même jour, sans voir nos conclusions. Corrigé :
+
+- **Démarrage** : la barre comptait toutes les entrées (9) quand la phrase au-dessus parle de ce qui se lance (8, dont 3 désactivables). Elle ne compte plus que les entrées actives, ajoute « Déjà désactivées » en hachures (et « État inconnu » s'il y en a), et suit chaque réglage. Une commande dépliée ou repliée le reste après un réglage.
+- **Vitesse** : le ton de la jauge suit le verdict du cœur au lieu de le recalculer (la mémoire n'est « à régler » qu'à 85 % **et** sous 3 Go libres) ; « Non lu » a sa propre icône (un point d'interrogation, plus celle de « À vous de voir ») ; une pastille mène à son point, et ouvre au besoin le groupe « en ordre ».
+- **Mises à jour** : la flèche entre les dates d'un pilote n'apparaît que vers un pilote plus récent ; sinon « Installé le … · proposé le … ». Les dates s'écrivent en clair (« 10 juin 2024 »), plus en chiffres à chasse fixe.
+- **Aperçu** : la frise ne coche pas « Corbeille » quand Windows a supprimé sans passer par elle.
+- **Programmes** : les barres se redessinent aussi quand la mesure des tailles s'arrête en route.
+- **Journal** : une corbeille presque pleine (90 % et plus) le dit en mots, pas seulement en orange.
+- **Légendes** : les pastilles claires (« Libre ») sont mieux cernées.
+- **Tests** : le calcul des colonnes du journal passe dans `src/journal-jours.ts`, testé par Vitest (bord des 30 jours, moins de deux jours actifs, compactage et Docker comptés, entretien du PC ignoré) ; Playwright vérifie la barre du Démarrage contre la phrase et après un réglage, le ton d'une jauge en ordre, la pastille qui mène à son point, et la flèche des pilotes.

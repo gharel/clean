@@ -4,6 +4,7 @@ import { $, $$, etat } from "./etat";
 import { date, echapper, taille } from "./format";
 import { colonnes, jauge } from "./graphiques";
 import { I } from "./icones";
+import { placeParJour } from "./journal-jours";
 import type { EntreeJournal } from "./types";
 
 let entrees: EntreeJournal[] = [];
@@ -34,12 +35,12 @@ export function rendreCorbeille() {
   $("#jauge-corbeille").innerHTML = c
     ? jauge({
         parts: [{ part, ton: part >= 0.9 ? "attention" : "marque" }],
-        nom: `Corbeille\u00a0: ${taille(occupee)} sur ${taille(c.max)} au plus`,
+        nom: `Corbeille\u00a0: ${taille(occupee)} sur ${taille(c.max)} au plus${part >= 0.9 ? ", presque pleine" : ""}`,
         epaisse: true,
       })
     : "";
   $("#capacite-corbeille").textContent = c
-    ? `Sur ${taille(c.max)} au plus${c.max_par_defaut ? " (valeur par défaut de Windows)" : ""}. La place ne se libère qu’au vidage.${c.desactivee ? " Attention\u00a0: cette corbeille est désactivée." : ""}`
+    ? `${part >= 0.9 ? "Presque pleine. " : ""}Sur ${taille(c.max)} au plus${c.max_par_defaut ? " (valeur par défaut de Windows)" : ""}. La place ne se libère qu’au vidage.${c.desactivee ? " Attention\u00a0: cette corbeille est désactivée." : ""}`
     : "État de la corbeille illisible.";
   $("#titre-corbeille").textContent = c ? `Corbeille de ${c.volume.replace(/\\$/, "")}` : "Corbeille";
 }
@@ -56,26 +57,9 @@ function resultat(e: EntreeJournal): string {
   return taille(e.deplace);
 }
 
-/** La place retirée par jour sur les 30 derniers jours (corbeille, compactage, Docker) ; rien sous deux jours actifs. */
-function colonnesJournal(maintenant = new Date()): string {
-  const cle = (d: Date) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
-  const parJour = new Map<string, number>();
-  for (const e of entrees) {
-    const action = e.action ?? "corbeille";
-    const v = action === "corbeille" ? e.deplace : action === "compacte" || action === "definitif" ? e.libere : 0;
-    if (v <= 0) continue;
-    const k = cle(new Date(e.horodatage * 1000));
-    parJour.set(k, (parJour.get(k) ?? 0) + v);
-  }
-  const points = Array.from({ length: 30 }, (_, i) => {
-    const d = new Date(maintenant);
-    d.setHours(12, 0, 0, 0);
-    d.setDate(d.getDate() - (29 - i));
-    const valeur = parJour.get(cle(d)) ?? 0;
-    return { etiquette: date(d.getTime() / 1000, maintenant), valeur, texte: taille(valeur) };
-  });
-  if (points.filter((p) => p.valeur > 0).length < 2) return "";
-  return colonnes({ points, nom: "Place retirée par jour sur 30 jours" });
+function colonnesJournal(): string {
+  const points = placeParJour(entrees);
+  return points ? colonnes({ points, nom: "Place retirée par jour sur 30 jours" }) : "";
 }
 
 export function rendreJournal() {

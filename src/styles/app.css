@@ -536,10 +536,12 @@ label.copie__texte { cursor: pointer; }
 .g-segments { display: flex; gap: 2px; height: 8px; overflow: hidden; border-radius: 4px; }
 .g-segments--haute { height: 28px; border-radius: 6px; }
 .g-segments i { display: block; min-width: 3px; height: 100%; }
+/* Hachures : une part coupée ou éteinte (entrées de démarrage déjà désactivées). */
+:root { --g-hachures: repeating-linear-gradient(135deg, var(--muted) 0 3px, color-mix(in oklab, var(--muted-foreground) 45%, var(--muted)) 3px 4.5px); }
 .g-legende { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 8px 0 0; padding: 0; list-style: none; font-size: var(--text-sm); }
 .g-legende li { display: inline-flex; align-items: center; gap: 6px; }
 .g-legende__chiffre { color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
-.g-pastille { flex: none; width: 10px; height: 10px; border-radius: 3px; box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--foreground) 12%, transparent); }
+.g-pastille { flex: none; width: 10px; height: 10px; border-radius: 3px; box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--foreground) 25%, transparent); }
 
 .g-colonnes { margin: 0; }
 .g-colonnes ol { display: flex; align-items: flex-end; gap: 2px; height: 96px; margin: 0; padding: 18px 0 0; list-style: none; border-bottom: 1px solid var(--border); }
@@ -603,6 +605,10 @@ label.copie__texte { cursor: pointer; }
 .point--a-regler .ico { color: var(--warning); }
 .point--a-vous-de-voir .ico, .point--non-lu .ico { color: var(--muted-foreground); }
 .point--non-lu { border-style: dashed; }
+button.point { font: inherit; font-size: var(--text-sm); color: inherit; cursor: pointer; }
+button.point:hover { border-color: color-mix(in oklab, var(--foreground) 30%, var(--border)); }
+button.point:focus-visible, .constat:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.constat { scroll-margin-top: 16px; }
 #points-vitesse:not(:empty) { margin-bottom: 4px; }
 
 /* Barres de comparaison : Nettoyage, Programmes */
@@ -613,7 +619,7 @@ label.copie__texte { cursor: pointer; }
 .entree__commande summary { width: fit-content; cursor: pointer; }
 .entree__commande .mono { display: block; margin-top: 2px; }
 .flux-maj { margin-bottom: 4px; }
-.pilote__dates { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.pilote__dates { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: var(--text-xs); }
 .pilote__dates .g-version { font-size: var(--text-xs); }
 #journal-colonnes:not(:empty) { margin-bottom: 16px; }
 .apercu-corbeille { display: grid; gap: 6px; }

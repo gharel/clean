@@ -114,13 +114,13 @@ export function chargerProgrammes(): Promise<void> {
           const cellule = document.querySelector(`.programme[data-id="${CSS.escape(t.id)}"] .programme__taille .chiffre`);
           if (cellule) cellule.textContent = taille(t.taille);
         })
+        .catch(() => {})
         .then(() => {
-          // Toutes les tailles sont là : les barres se comparent au plus gros, le tri suit.
+          // Tailles connues (toutes, ou celles d'avant un arrêt) : les barres se comparent au plus gros, le tri suit.
           const actif = (document.activeElement as HTMLElement | null)?.dataset.desinstaller;
           rendre();
           if (actif) document.querySelector<HTMLElement>(`[data-desinstaller="${CSS.escape(actif)}"]`)?.focus();
-        })
-        .catch(() => {});
+        });
     } catch (e) {
       statut(alerte("Liste illisible", echapper(String(e))));
     } finally {

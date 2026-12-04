@@ -153,7 +153,8 @@ export function flux(noeuds: Noeud[], nom: string): string {
 }
 
 /** « 1.2 → 1.3 » : la flèche est décorative, le lecteur d'écran entend « vers ». */
-export function version(avant: string, apres: string, etiquettes?: { avant: string; apres: string }): string {
+export function version(avant: string, apres: string, etiquettes?: { avant: string; apres: string }, mono = true): string {
   const e = (t?: string) => (t ? `<span class="g-version__etiquette">${echapper(t)}</span>` : "");
-  return `<span class="g-version">${e(etiquettes?.avant)}<span class="mono">${echapper(avant)}</span>${I.fleche}<span class="sr-only"> vers </span>${e(etiquettes?.apres)}<span class="mono g-version__nouvelle">${echapper(apres)}</span></span>`;
+  const m = mono ? "mono " : "";
+  return `<span class="g-version">${e(etiquettes?.avant)}<span${mono ? ' class="mono"' : ""}>${echapper(avant)}</span>${I.fleche}<span class="sr-only"> vers </span>${e(etiquettes?.apres)}<span class="${m}g-version__nouvelle">${echapper(apres)}</span></span>`;
 }
