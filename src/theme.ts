@@ -33,7 +33,7 @@ function appliquer(t: Theme) {
   const bouton = $<HTMLButtonElement>("#bouton-theme");
   const nom = t === "light" ? "clair" : t === "dark" ? "sombre" : "celui du système";
   bouton.innerHTML = t === "light" ? I.soleil : t === "dark" ? I.lune : I.systemeTheme;
-  bouton.setAttribute("aria-label", `Thème : ${nom}. Changer de thème`);
+  bouton.setAttribute("aria-label", `Thème\u00a0: ${nom}. Changer de thème`);
   const couleur = getComputedStyle(racine).getPropertyValue("--theme-color").trim();
   $('meta[name="theme-color"]').setAttribute("content", couleur || "#ffffff");
   for (const f of abonnes) f(t);

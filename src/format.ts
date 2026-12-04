@@ -1,6 +1,6 @@
 // Mise en forme française, identique à clean-core/src/format.rs : « 39,1 Go », espace insécable.
 
-export const NB = " ";
+export const NB = "\u00a0";
 const KO = 1024;
 const MO = KO * 1024;
 const GO = MO * 1024;

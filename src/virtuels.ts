@@ -63,7 +63,7 @@ export async function ouvrirCompactage(disque: string) {
 }
 
 function rendreCompactage(a: CompactageVue) {
-  $("#virtuel-titre").textContent = `Compacter ${a.disque} ?`;
+  $("#virtuel-titre").textContent = `Compacter ${a.disque}\u00a0?`;
   const docker = a.disque === "Docker Desktop";
   const utilise =
     a.utilise !== null
@@ -121,7 +121,7 @@ async function compacter(vue: CompactageVue) {
         <div><dt>Avant</dt><dd>${taille(r.avant)}</dd></div>
         <div><dt>Après (mesuré)</dt><dd>${taille(r.apres)}</dd></div>
       </dl>
-      <p>${echapper(r.disque)} compacté par ${METHODES[r.methode] ?? echapper(r.methode)}. Aucune donnée n’a été retirée ; WSL redémarre au prochain usage.</p>`;
+      <p>${echapper(r.disque)} compacté par ${METHODES[r.methode] ?? echapper(r.methode)}. Aucune donnée n’a été retirée\u00a0; WSL redémarre au prochain usage.</p>`;
     $("#virtuel-alertes").innerHTML = r.notes.map((n) => alerte(echapper(n), "", "info")).join("");
     valider.textContent = "Fermer";
     valider.dataset.mode = "fermer";

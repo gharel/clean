@@ -53,14 +53,14 @@ function rendreCorbeille(c: CorbeilleReglee | null) {
   const refus = c.choix.filter((x) => x.refus);
   note.textContent = [
     c.par_defaut
-      ? `Réglée par Windows (valeur par défaut) : ${taille(c.max)}, dont ${taille(c.occupee)} occupés.`
+      ? `Réglée par Windows (valeur par défaut)\u00a0: ${taille(c.max)}, dont ${taille(c.occupee)} occupés.`
       : `Réglée à ${taille(c.max)}, dont ${taille(c.occupee)} occupés.`,
-    ...refus.map((x) => `${x.go} Go indisponible : ${x.refus}.`),
+    ...refus.map((x) => `${x.go}\u00a0Go indisponible\u00a0: ${x.refus}.`),
   ].join(" ");
   zone.innerHTML = c.choix
     .map((x) => {
       const actuel = !c.par_defaut && c.max === x.go * 1024 ** 3;
-      return `<button type="button" class="ui-btn ui-btn--outline ui-btn--sm" data-taille="${x.go}" aria-pressed="${actuel}" ${x.refus ? "disabled" : ""}>${x.go} Go</button>`;
+      return `<button type="button" class="ui-btn ui-btn--outline ui-btn--sm" data-taille="${x.go}" aria-pressed="${actuel}" ${x.refus ? "disabled" : ""}>${x.go}\u00a0Go</button>`;
     })
     .join("");
 }
