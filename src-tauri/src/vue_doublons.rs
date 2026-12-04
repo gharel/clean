@@ -1,5 +1,5 @@
 //! Doublons et plus gros fichiers (spec 009) côté application. La recherche part de l'arbre de
-//! « Tout le disque » ; la fenêtre ne reçoit que des clés opaques, et ne peut faire retirer que des
+//! « Espace disque » ; la fenêtre ne reçoit que des clés opaques, et ne peut faire retirer que des
 //! copies d'un groupe trouvé par la dernière recherche, jamais toutes, jamais une copie protégée.
 
 use std::collections::BTreeMap;

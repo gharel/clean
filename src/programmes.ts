@@ -1,0 +1,311 @@
+// Écran « Programmes » (spec 010, ADR 0007). La fenêtre ne donne que des identifiants : Clean
+// lance l'assistant de l'éditeur (visible), attend, puis propose les restes, qui passent par
+// l'aperçu et la corbeille comme tout le reste.
+import { api } from "./api";
+import { $ } from "./etat";
+import { echapper, nombre, pluriel, taille } from "./format";
+import { I } from "./icones";
+import type { ProgrammeVue, ResteVue } from "./types";
+import { ouvrirApercu } from "./vider";
+
+let liste: ProgrammeVue[] = [];
+let erreurStore: string | null = null;
+const tailles = new Map<string, number>();
+let charge = false;
+let enCours: Promise<void> | null = null;
+let auChargement: (n: number) => void = () => {};
+
+/** Le programme dont l'assistant est ouvert, et l'attente de sa fin. */
+let courant: ProgrammeVue | null = null;
+let attente: number | null = null;
+
+const PORTEE: Record<ProgrammeVue["portee"], string> = {
+  "pour-vous": "pour vous",
+  tous: "tous les utilisateurs",
+  store: "appli du Store",
+};
+
+const PROTECTION: Record<string, string> = {
+  "necessaire-a-clean": "Nécessaire à Clean",
+  "bloquee-par-l-editeur": "Bloqué par l’éditeur",
+  "partie-de-windows": "Fait partie de Windows",
+  partage: "Partagé par d’autres programmes",
+};
+
+function statut(html: string) {
+  $("#statut-programmes").innerHTML = html;
+}
+
+function alerte(titre: string, texte: string, type: "attention" | "info" = "attention") {
+  return `<div class="ui-alert ui-alert--${type}">${type === "attention" ? I.alerte : I.info}<p class="ui-alert__title">${titre}</p>${texte ? `<p class="ui-alert__description">${texte}</p>` : ""}</div>`;
+}
+
+function tailleDe(p: ProgrammeVue): { texte: string; valeur: number } {
+  const mesuree = tailles.get(p.id);
+  if (mesuree !== undefined) return { texte: taille(mesuree), valeur: mesuree };
+  if (p.taille_declaree) return { texte: `${taille(p.taille_declaree)} déclarés`, valeur: p.taille_declaree };
+  return { texte: "", valeur: 0 };
+}
+
+function ligne(p: ProgrammeVue): string {
+  const meta = [p.editeur, p.version, p.date ? `${p.date_approximative ? "vers le " : "installé le "}${p.date.split("-").reverse().join("/")}` : null, PORTEE[p.portee]]
+    .filter(Boolean)
+    .map((m) => echapper(String(m)))
+    .join(" · ");
+  const t = tailleDe(p);
+  const protection = p.protection ? `<span class="ui-badge ui-badge--secondary">${PROTECTION[p.protection]}</span>` : "";
+  const parametres =
+    p.protection === null || p.protection === "necessaire-a-clean"
+      ? `<button type="button" class="ui-btn ui-btn--link ui-btn--sm" data-outil="applis">Ouvrir les Paramètres</button>`
+      : "";
+  const action = p.refus
+    ? `<span class="ui-note programme__refus">${echapper(p.refus.charAt(0).toUpperCase() + p.refus.slice(1))}</span>${parametres}`
+    : `<button type="button" class="ui-btn ui-btn--outline ui-btn--sm" data-desinstaller="${echapper(p.id)}" aria-label="Désinstaller ${echapper(p.nom)}">Désinstaller…</button>`;
+  return `<li class="programme" data-id="${echapper(p.id)}">
+    <div class="programme__corps"><span class="programme__nom">${echapper(p.nom)}</span>${protection}<span class="programme__meta">${meta}</span></div>
+    <span class="chiffre programme__taille">${t.texte}</span>
+    <div class="programme__action">${action}</div>
+  </li>`;
+}
+
+function rendre() {
+  const filtre = ($<HTMLInputElement>("#cherche-programme").value || "").trim().toLowerCase();
+  const tri = $<HTMLSelectElement>("#tri-programmes").value;
+  const visibles = liste.filter(
+    (p) => !filtre || p.nom.toLowerCase().includes(filtre) || (p.editeur ?? "").toLowerCase().includes(filtre),
+  );
+  if (tri === "taille") visibles.sort((a, b) => tailleDe(b).valeur - tailleDe(a).valeur);
+  else if (tri === "date") visibles.sort((a, b) => (b.date ?? "").localeCompare(a.date ?? ""));
+  else visibles.sort((a, b) => a.nom.localeCompare(b.nom, "fr"));
+  $("#compte-programmes").textContent = charge
+    ? filtre
+      ? `${nombre(visibles.length)} sur ${nombre(liste.length)} ${pluriel(liste.length, "programme", "programmes")}.`
+      : `${nombre(liste.length)} ${pluriel(liste.length, "programme installé", "programmes installés")}.`
+    : "";
+  $("#liste-programmes").innerHTML = visibles.length
+    ? visibles.map(ligne).join("")
+    : charge
+      ? `<li class="vide">${I.info}<span>Aucun programme ne correspond.</span></li>`
+      : "";
+  if (erreurStore) statut(alerte("Applis du Store non lues", echapper(erreurStore), "info"));
+}
+
+/** Lit la liste (lecture seule), puis mesure les dossiers au fil de l'eau. */
+export function chargerProgrammes(): Promise<void> {
+  if (enCours) return enCours;
+  enCours = (async () => {
+    if (!charge) statut(`<p class="ui-note">Lecture des programmes installés…</p>`);
+    try {
+      const v = await api.programmes();
+      liste = v.programmes;
+      erreurStore = v.erreur_store;
+      charge = true;
+      statut("");
+      rendre();
+      auChargement(liste.length);
+      void api
+        .mesurerProgrammes((t) => {
+          tailles.set(t.id, t.taille);
+          const cellule = document.querySelector(`.programme[data-id="${CSS.escape(t.id)}"] .programme__taille`);
+          if (cellule) cellule.textContent = taille(t.taille);
+        })
+        .then(() => {
+          if ($<HTMLSelectElement>("#tri-programmes").value === "taille") rendre();
+        })
+        .catch(() => {});
+    } catch (e) {
+      statut(alerte("Liste illisible", echapper(String(e))));
+    } finally {
+      enCours = null;
+    }
+  })();
+  return enCours;
+}
+
+export const nombreDeProgrammes = () => (charge ? liste.length : null);
+
+// ---------- Désinstallation ----------
+
+function corps(html: string, pied: string) {
+  $("#desinstaller-corps").innerHTML = html;
+  $("#desinstaller-pied").innerHTML = pied;
+}
+
+function arreterAttente() {
+  if (attente !== null) window.clearInterval(attente);
+  attente = null;
+}
+
+// Une désinstallation à la fois : chaque ouverture du dialogue a son jeton, et un résultat qui
+// arrive après coup (vérification lente, autre programme) est ignoré. Les restes ne sont cherchés
+// qu'une fois : une seconde recherche remplacerait les clés que le dialogue affiche.
+let jeton = 0;
+let verificationEnCours = false;
+let restesCherches = false;
+const encoreActuel = (p: ProgrammeVue, j: number) => courant === p && jeton === j;
+
+function ouvrirConfirmation(p: ProgrammeVue) {
+  arreterAttente();
+  courant = p;
+  jeton += 1;
+  restesCherches = false;
+  const d = $<HTMLDialogElement>("#dlg-desinstaller");
+  $("#desinstaller-titre").textContent = `Désinstaller ${p.nom}\u00a0?`;
+  const store = p.portee === "store";
+  const lanceur = p.lanceur;
+  const explication = store
+    ? "Windows retire l’appli pour votre compte. Ses données dans votre profil partent avec elle."
+    : lanceur
+      ? `${echapper(lanceur)} s’ouvre pour la désinstallation&nbsp;: suivez ses étapes.`
+      : "Clean ouvre le programme de désinstallation de l’éditeur. Suivez ses étapes&nbsp;; Windows peut demander l’autorisation administrateur.";
+  const partage =
+    p.protection === "partage"
+      ? `<label class="case-confirmation"><input type="checkbox" id="desinstaller-partage">Je sais que d’autres programmes peuvent en avoir besoin.</label>`
+      : "";
+  corps(
+    `<p>${explication}</p>${p.geste ? `<p class="ui-note">Commande de désinstallation&nbsp;:</p><p class="mono geste">${echapper(p.geste)}</p>` : ""}<p class="ui-note">Ensuite, Clean cherche les fichiers laissés dans votre profil et vous les montre avant de les mettre à la corbeille.</p>${partage}`,
+    `<button type="button" class="ui-btn ui-btn--outline" data-fermer>Annuler</button><button type="button" class="ui-btn" id="desinstaller-lancer"${partage ? " disabled" : ""}>${store ? "Retirer l’appli" : lanceur ? `Ouvrir ${echapper(lanceur)}` : "Ouvrir l’assistant"}</button>`,
+  );
+  d.showModal();
+  $<HTMLButtonElement>("#dlg-desinstaller [data-fermer]").focus();
+}
+
+async function lancer() {
+  const p = courant;
+  if (!p) return;
+  const j = jeton;
+  corps(
+    `<p>En attente de l’assistant de désinstallation…</p><div class="progression progression--indeterminee" aria-hidden="true"><i></i></div><p class="ui-note">Suivez ses étapes. Quand il a fini, Clean le voit tout seul&nbsp;; sinon, cliquez sur «&nbsp;J’ai terminé&nbsp;».</p>`,
+    `<button type="button" class="ui-btn" id="desinstaller-fini">J’ai terminé</button>`,
+  );
+  try {
+    const r = await api.desinstallerProgramme(p.id);
+    if (!encoreActuel(p, j)) return;
+    if (r.lancement.genre === "adresse") {
+      corps(
+        `<p>${echapper(p.lanceur ?? "Le lanceur")} s’est ouvert. La désinstallation se fait là-bas&nbsp;; revenez ensuite relire la liste.</p>`,
+        `<button type="button" class="ui-btn" data-fermer>Fermer</button>`,
+      );
+      return;
+    }
+    if (!r.encore_installe) return void montrerRestes(p, j);
+    if (r.message && r.code !== 0) {
+      corps(
+        `<p>L’assistant s’est terminé&nbsp;: ${echapper(r.message)}.</p><p>${echapper(p.nom)} est encore installé.</p>`,
+        `<button type="button" class="ui-btn" data-fermer>Fermer</button>`,
+      );
+      return;
+    }
+    // L'assistant a pu se relancer ailleurs : on regarde toutes les deux secondes.
+    arreterAttente();
+    attente = window.setInterval(() => void verifier(false), 2000);
+  } catch (e) {
+    if (!encoreActuel(p, j)) return;
+    corps(alerte("Désinstallation non lancée", echapper(String(e))), `<button type="button" class="ui-btn" data-fermer>Fermer</button>`);
+  }
+}
+
+async function verifier(clic: boolean) {
+  const p = courant;
+  if (!p || verificationEnCours || restesCherches) return;
+  const j = jeton;
+  verificationEnCours = true;
+  const installe = await api.verifierProgramme(p.id).catch(() => true);
+  verificationEnCours = false;
+  if (!encoreActuel(p, j)) return;
+  if (!installe) {
+    arreterAttente();
+    void montrerRestes(p, j);
+  } else if (clic) {
+    arreterAttente();
+    corps(
+      `<p>${echapper(p.nom)} est encore installé&nbsp;: l’assistant a peut-être été annulé.</p>`,
+      `<button type="button" class="ui-btn ui-btn--outline" id="desinstaller-reverifier">Vérifier de nouveau</button><button type="button" class="ui-btn" data-fermer>Fermer</button>`,
+    );
+  }
+}
+
+let restes: ResteVue[] = [];
+
+function rendreRestes(p: ProgrammeVue) {
+  const deplacables = restes.filter((r) => r.deplacable);
+  const montres = restes.filter((r) => !r.deplacable);
+  const caseReste = (r: ResteVue) =>
+    `<li><label class="reste"><input type="checkbox" data-reste="${echapper(r.cle)}"${r.coche ? " checked" : ""}><span class="reste__texte"><span class="mono">${echapper(r.chemin)}</span>${r.donnees ? `<span class="ui-badge ui-badge--warning">Contient vos données</span>` : ""}</span><span class="chiffre">${taille(r.taille)}</span></label></li>`;
+  const html = [
+    `<p>${echapper(p.nom)} est désinstallé.</p>`,
+    deplacables.length
+      ? `<p>Fichiers laissés dans votre profil. Seul l’ancien dossier d’installation est coché d’office&nbsp;; les autres sont à vérifier.</p><ul class="restes">${deplacables.map(caseReste).join("")}</ul>`
+      : `<p class="ui-note">Aucun fichier laissé dans votre profil.</p>`,
+    montres.length
+      ? `<p class="ui-note">Montré seulement (dossiers partagés de Windows, que Clean ne déplace pas)&nbsp;:</p><ul class="restes">${montres.map((r) => `<li class="mono">${echapper(r.chemin)}</li>`).join("")}</ul>`
+      : "",
+  ].join("");
+  corps(
+    html,
+    deplacables.length
+      ? `<button type="button" class="ui-btn ui-btn--outline" data-fermer>Laisser ces fichiers</button><button type="button" class="ui-btn" id="restes-apercu">Voir l’aperçu</button>`
+      : `<button type="button" class="ui-btn" data-fermer>Fermer</button>`,
+  );
+  majBoutonRestes();
+}
+
+function majBoutonRestes() {
+  const b = document.querySelector<HTMLButtonElement>("#restes-apercu");
+  if (b) b.disabled = !document.querySelector('#desinstaller-corps input[data-reste]:checked');
+}
+
+async function montrerRestes(p: ProgrammeVue, j: number) {
+  if (!encoreActuel(p, j) || restesCherches) return;
+  restesCherches = true;
+  arreterAttente();
+  $("#desinstaller-titre").textContent = `${p.nom} désinstallé`;
+  corps(`<p class="ui-note">Recherche des fichiers laissés…</p>`, "");
+  try {
+    const trouves = await api.restesProgramme(p.id);
+    if (!encoreActuel(p, j)) return;
+    restes = trouves;
+    rendreRestes(p);
+  } catch (e) {
+    if (!encoreActuel(p, j)) return;
+    corps(alerte("Fichiers laissés non cherchés", echapper(String(e))), `<button type="button" class="ui-btn" data-fermer>Fermer</button>`);
+  }
+  // La liste a changé.
+  liste = liste.filter((x) => x.id !== p.id);
+  rendre();
+}
+
+function apercuRestes() {
+  const p = courant;
+  if (!p) return;
+  const cles = [...document.querySelectorAll<HTMLInputElement>("#desinstaller-corps input[data-reste]:checked")].map(
+    (c) => c.dataset.reste ?? "",
+  );
+  $<HTMLDialogElement>("#dlg-desinstaller").close();
+  void ouvrirApercu({ preparer: () => api.preparerRestes(p.id, cles), apres: () => {} });
+}
+
+export function brancherProgrammes(surChargement: (n: number) => void) {
+  auChargement = surChargement;
+  $("#cherche-programme").addEventListener("input", rendre);
+  $("#tri-programmes").addEventListener("change", rendre);
+  $("#liste-programmes").addEventListener("click", (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>("[data-desinstaller]");
+    const p = b && liste.find((x) => x.id === b.dataset.desinstaller);
+    if (p) ouvrirConfirmation(p);
+  });
+  const dialogue = $<HTMLDialogElement>("#dlg-desinstaller");
+  dialogue.addEventListener("click", (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>("button");
+    if (!b) return;
+    if (b.id === "desinstaller-lancer") void lancer();
+    else if (b.id === "desinstaller-fini" || b.id === "desinstaller-reverifier") void verifier(true);
+    else if (b.id === "restes-apercu") apercuRestes();
+  });
+  dialogue.addEventListener("change", (e) => {
+    const c = e.target as HTMLInputElement;
+    if (c.id === "desinstaller-partage") $<HTMLButtonElement>("#desinstaller-lancer").disabled = !c.checked;
+    if (c.dataset.reste !== undefined) majBoutonRestes();
+  });
+  dialogue.addEventListener("close", arreterAttente);
+}

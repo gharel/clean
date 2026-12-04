@@ -3,7 +3,7 @@ id = "claude-worktrees"
 famille = "ia"
 nom = "Claude Code : copies de travail de plus de 30 jours"
 niveau = "a-verifier"
-consequence = "Copies de travail créées pour des tâches anciennes ; ce qui n’a pas été commité part aussi, récupérable dans la corbeille. « git worktree prune » nettoie ensuite le dépôt."
+consequence = "Copies de travail créées pour des tâches anciennes ; le travail non commité part aussi, récupérable dans la corbeille. « git worktree prune » nettoie ensuite le dépôt."
 methode = "contenu"
 programmes = ["claude.exe"]
 

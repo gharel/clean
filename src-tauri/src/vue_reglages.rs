@@ -51,6 +51,8 @@ pub struct ReglagesVue {
     pub scan_rapide_ouverture: bool,
     /// Rappel quand le disque dépasse 90 % (spec 009).
     pub rappel: bool,
+    /// Identifiants winget que Clean ne propose plus (spec 012).
+    pub ne_plus_proposer: Vec<String>,
     /// `None` si l'état de la corbeille n'a pas pu être lu.
     pub corbeille: Option<CorbeilleReglee>,
     pub version: String,
@@ -113,6 +115,7 @@ impl Service {
             delais: DELAIS.to_vec(),
             scan_rapide_ouverture: r.scan_rapide_ouverture,
             rappel: r.rappel,
+            ne_plus_proposer: r.ne_plus_proposer,
             corbeille: self.corbeille_reglee(),
             version: env!("CARGO_PKG_VERSION").to_string(),
         }

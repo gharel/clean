@@ -359,7 +359,21 @@ fn aucune_commande_ne_prend_de_chemin() {
                 || parametre == "disque: String"
                 // Doublons (spec 009) : des clés opaques de la dernière recherche, un nombre borné.
                 || parametre == "copies: Vec<String>"
-                || parametre == "nombre: u32";
+                || parametre == "nombre: u32"
+                // Entretien (specs 010 à 014) : un identifiant retrouvé dans la dernière liste
+                // (programme, entrée du démarrage) ou vérifié par logiciels::verifier_id, des
+                // clés opaques de restes, des identifiants winget de la dernière recherche, des
+                // cases cochées, un outil de Windows d'une liste fermée.
+                || parametre == "id: String"
+                || parametre == "cles: Vec<String>"
+                || parametre == "ids: Vec<String>"
+                || parametre == "activer: bool"
+                || parametre == "oui: bool"
+                || parametre == "accepter_sources: bool"
+                || parametre == "accepter_licences: bool"
+                || parametre == "outil: String"
+                // Vitesse (spec 015) : mesurer aussi le processeur, ou non.
+                || parametre == "processus: bool";
             assert!(permis, "paramètre non prévu dans une commande : {parametre}");
         }
     }
@@ -787,4 +801,18 @@ fn rappel_compte_ce_qui_se_vide_dans_la_derniere_mesure() {
     assert!(recuperable <= total);
     let sauvee = m.service.derniere_mesure().unwrap();
     assert_eq!(clean_app::vue_rappel::recuperable(&sauvee, &m.service.catalogue), recuperable);
+    // Le bilan donne aussi la part qui se recrée seule, le chiffre de la barre latérale.
+    let se_recree = clean_app::vue_rappel::se_recree(&mesure, &m.service.catalogue);
+    let barre: u64 = mesure
+        .lignes
+        .iter()
+        .filter(|l| {
+            m.service.catalogue.regle(&l.id).is_some_and(|r| r.niveau == clean_core::catalogue::Niveau::SeRecree)
+        })
+        .map(|l| l.taille)
+        .sum();
+    assert!(se_recree > 0 && se_recree <= recuperable && se_recree <= barre, "{se_recree} {recuperable} {barre}");
+    let bilan = m.service.bilan();
+    assert_eq!(bilan.se_recree, Some(se_recree));
+    assert_eq!(bilan.recuperable, Some(recuperable));
 }

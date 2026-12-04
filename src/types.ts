@@ -118,8 +118,10 @@ export interface EntreeJournal {
   horodatage: number;
   regle: string;
   nom: string;
-  /** « corbeille », « compacte » (aucune donnée retirée) ou « definitif » (Docker). */
-  action: "corbeille" | "compacte" | "definitif";
+  /** « corbeille », « compacte » (aucune donnée retirée), « definitif » (Docker), et l’entretien du PC. */
+  action: "corbeille" | "compacte" | "definitif" | "desinstalle" | "demarrage-desactive" | "demarrage-reactive" | "mis-a-jour";
+  /** Ce qui s’est passé, en clair, pour l’entretien du PC. */
+  detail?: string | null;
   deplace: number;
   saute: number;
   /** Compactage : place rendue à Windows ; Docker : ce qu’il dit avoir retiré. */
@@ -181,7 +183,7 @@ export interface Avancement {
   nom: string;
 }
 
-// ---------- Tout le disque (spec 005) ----------
+// ---------- Espace disque (spec 005) ----------
 
 export type GenreDisque = "dossier" | "fichier" | "lien";
 
@@ -278,6 +280,8 @@ export interface ReglagesVue {
   scan_rapide_ouverture: boolean;
   /** Rappel quand le disque dépasse 90 % (spec 009) : une tâche planifiée de l’utilisateur. */
   rappel: boolean;
+  /** Identifiants winget que Clean ne propose plus (spec 012). */
+  ne_plus_proposer: string[];
   corbeille: CorbeilleReglee | null;
   version: string;
 }
@@ -328,6 +332,237 @@ export interface GrosFichier {
 }
 
 /** Ce que la fenêtre peut demander au cœur. Jamais un chemin : des règles et des identifiants. */
+// ---------- Entretien du PC (specs 010 à 014) ----------
+
+export interface VolumeBilan {
+  volume: string;
+  libre: number;
+  total: number;
+}
+
+export interface BilanVue {
+  volumes: VolumeBilan[];
+  recuperable: number | null;
+  /** La part de `recuperable` qui se recrée seule (le chiffre de la barre latérale). */
+  se_recree: number | null;
+  mesure_le: number | null;
+  corbeille: number | null;
+  total_retire: number;
+  logiciels_cherches_le: number | null;
+}
+
+export type EtatSante = "sain" | "avertissement" | "defaillant" | "inconnu";
+
+export interface SanteVue {
+  volume: string;
+  support: string | null;
+  etat: EtatSante;
+  phrase: string;
+  alerte: boolean;
+}
+
+export type Protection = "necessaire-a-clean" | "bloquee-par-l-editeur" | "partage" | "partie-de-windows";
+
+export interface ProgrammeVue {
+  id: string;
+  nom: string;
+  editeur: string | null;
+  version: string | null;
+  date: string | null;
+  date_approximative: boolean;
+  portee: "pour-vous" | "tous" | "store";
+  taille_declaree: number | null;
+  mesurable: boolean;
+  /** Ce qui sera lancé, en clair. */
+  geste: string | null;
+  /** Pourquoi il n’y a pas de bouton « Désinstaller ». */
+  refus: string | null;
+  protection: Protection | null;
+  lanceur: string | null;
+}
+
+export interface ProgrammesVue {
+  programmes: ProgrammeVue[];
+  erreur_store: string | null;
+}
+
+export interface TailleProgramme {
+  id: string;
+  taille: number;
+}
+
+export type Lancement = { genre: "assistant" } | { genre: "adresse"; adresse: string } | { genre: "retiree" };
+
+export interface DesinstallationVue {
+  lancement: Lancement;
+  code: number | null;
+  message: string | null;
+  encore_installe: boolean;
+}
+
+export interface ResteVue {
+  /** Clé opaque, jamais un chemin. */
+  cle: string;
+  chemin: string;
+  coche: boolean;
+  deplacable: boolean;
+  donnees: boolean;
+  taille: number;
+}
+
+export type SourceDemarrage = "hkcu-run" | "hklm-run" | "hklm-run32" | "hkcu-dossier" | "hklm-dossier" | "strategie" | "tache";
+export type EtatDemarrage = "activee" | "desactivee" | "inconnu";
+export type NiveauDemarrage = "desactivable" | "a-garder" | "a-vous-de-voir";
+
+export interface EntreeDemarrage {
+  id: string;
+  source: SourceDemarrage;
+  nom: string;
+  nom_affiche: string;
+  commande: string;
+  cible: string | null;
+  cible_existe: boolean;
+  script_inconnu: boolean;
+  editeur: string | null;
+  etat: EtatDemarrage;
+  niveau: NiveauDemarrage;
+  conseil: string;
+  systeme: boolean;
+  declencheurs: string[];
+  pour_tous: boolean;
+  reglable: boolean;
+  reactive_seul: boolean;
+  /** « gestionnaire », « planificateur »… quand Clean ne règle pas l’entrée. */
+  ailleurs: string | null;
+}
+
+export interface DemarrageVue {
+  entrees: EntreeDemarrage[];
+  erreur_taches: string | null;
+  actives: number;
+  desactivables: number;
+}
+
+export interface LogicielVue {
+  nom: string;
+  nom_tronque: boolean;
+  id: string;
+  version: string;
+  disponible: string;
+  source: string;
+  coche: boolean;
+  ouvert: boolean;
+  a_cocher_soi_meme: boolean;
+  /** Épinglé dans winget, ou mis à jour seulement sur demande : jamais coché d'office. */
+  explicite: boolean;
+}
+
+export interface LogicielsVue {
+  logiciels: LogicielVue[];
+  ecartes: LogicielVue[];
+  illisibles: number;
+  /** Le tableau de winget n'a pas pu être lu : rien n'est proposé, l'écran le dit. */
+  illisible: boolean;
+  versions_inconnues: number | null;
+  date: number;
+  conditions: boolean;
+  winget_absent: string | null;
+}
+
+export interface EtapeMiseAJour {
+  id: string;
+  etat: "en-cours" | "faite" | "redemarrage" | "echec" | "non-lancee";
+  message: string | null;
+  fait: number;
+  total: number;
+}
+
+export interface ResumeMisesAJour {
+  faites: number;
+  redemarrage: number;
+  ouverts: string[];
+  echecs: number;
+  non_lancees: number;
+  redemarre: boolean;
+}
+
+export interface PiloteInstalle {
+  peripherique: string;
+  version: string | null;
+  date: string | null;
+}
+
+export interface Pilote {
+  titre: string;
+  classe: string;
+  fabricant: string | null;
+  modele: string | null;
+  date: string | null;
+  version_titre: string | null;
+  taille: number | null;
+  installe: PiloteInstalle | null;
+  installe_le: string | null;
+  comparaison: "plus-recent" | "meme-date" | "plus-ancien" | "inconnue";
+  micrologiciel: boolean;
+  avertissement: string | null;
+}
+
+export interface RecherchePilotes {
+  pilotes: Pilote[];
+  gere: boolean;
+  note: string | null;
+}
+
+/** Outils de Windows qu’on peut ouvrir (liste fermée, côté cœur : `outils.rs`). */
+export type Outil =
+  | "gestionnaire"
+  | "gestionnaire-processus"
+  | "planificateur"
+  | "applis"
+  | "applis-demarrage"
+  | "windows-update"
+  | "windows-update-accueil"
+  | "stockage"
+  | "app-installer"
+  | "optimiser-lecteurs"
+  | "options-performances"
+  | "moniteur-ressources"
+  | "alimentation"
+  | "securite";
+
+// ---------- Vitesse du PC (spec 015) ----------
+/** Jamais une note : « Non lu » n’est jamais présenté comme « En ordre ». */
+export type VerdictVitesse = "a-regler" | "a-vous-de-voir" | "non-lu" | "en-ordre";
+
+export interface ProgrammeVitesse {
+  nom: string;
+  processus: number;
+  /** Jeu de travail privé, en octets. */
+  memoire: number;
+  /** Part du processeur de toute la machine pendant la mesure, en %. */
+  processeur: number;
+}
+
+export interface ConstatVitesse {
+  id: string;
+  nom: string;
+  verdict: VerdictVitesse;
+  valeur: string;
+  phrase: string;
+  seuil: string;
+  /** Un outil de Windows (liste fermée) ou un écran de Clean (`ecran:<nom>`). */
+  action: { libelle: string; outil: string } | null;
+  programmes: ProgrammeVitesse[];
+}
+
+export interface VitesseVue {
+  constats: ConstatVitesse[];
+  a_regler: number;
+  /** Avec la mesure du processeur (l’écran) ou sans (le bilan). */
+  processus: boolean;
+  date: number;
+}
+
 export interface Api {
   catalogue(): Promise<RegleVue[]>;
   derniereMesure(): Promise<MesureSauvee | null>;
@@ -373,4 +608,26 @@ export interface Api {
   grosFichiers(generation: number, nombre: number): Promise<GrosFichier[]>;
   /** Crée ou retire la tâche planifiée du rappel. */
   reglerRappel(actif: boolean): Promise<void>;
+  // Entretien du PC (specs 010 à 014). Rien n’est cherché sur le réseau sans clic.
+  bilan(): Promise<BilanVue>;
+  santeDisques(): Promise<SanteVue[]>;
+  programmes(): Promise<ProgrammesVue>;
+  mesurerProgrammes(surTaille: (t: TailleProgramme) => void): Promise<void>;
+  desinstallerProgramme(id: string): Promise<DesinstallationVue>;
+  verifierProgramme(id: string): Promise<boolean>;
+  restesProgramme(id: string): Promise<ResteVue[]>;
+  preparerRestes(id: string, cles: string[]): Promise<ApercuVue>;
+  demarrage(): Promise<DemarrageVue>;
+  reglerDemarrage(id: string, activer: boolean): Promise<EtatDemarrage>;
+  chercherLogiciels(accepterSources: boolean): Promise<LogicielsVue>;
+  annulerLogiciels(): Promise<void>;
+  nePlusProposer(id: string, oui: boolean): Promise<void>;
+  mettreAJourLogiciels(ids: string[], accepterLicences: boolean, surEtape: (e: EtapeMiseAJour) => void): Promise<ResumeMisesAJour>;
+  arreterMisesAJour(): Promise<void>;
+  chercherPilotes(): Promise<RecherchePilotes>;
+  annulerPilotes(): Promise<void>;
+  /** Lecture seule : aucun réglage n’est changé (spec 015). */
+  mesurerVitesse(processus: boolean): Promise<VitesseVue>;
+  annulerVitesse(): Promise<void>;
+  ouvrirOutil(outil: Outil): Promise<void>;
 }

@@ -67,6 +67,46 @@ impl Journal {
         }))
     }
 
+    /// Un programme désinstallé par son assistant (spec 010, ADR 0007) : ce que Clean a lancé et
+    /// ce qu'il a constaté ensuite.
+    pub fn ecrire_desinstallation(&self, programme: &str, nom: &str, issue: &str) -> io::Result<()> {
+        self.ajouter(&serde_json::json!({
+            "horodatage": maintenant(), "action": "desinstalle", "programme": programme, "nom": nom, "issue": issue,
+        }))
+    }
+
+    /// Une entrée du démarrage désactivée ou réactivée (spec 011), avec la valeur d'avant pour
+    /// pouvoir la remettre.
+    pub fn ecrire_demarrage(&self, entree: &str, nom: &str, active: bool, avant: Option<&[u8]>) -> io::Result<()> {
+        let avant: Option<String> = avant.map(|o| o.iter().map(|b| format!("{b:02x}")).collect());
+        self.ajouter(&serde_json::json!({
+            "horodatage": maintenant(), "action": if active { "demarrage-reactive" } else { "demarrage-desactive" },
+            "entree": entree, "nom": nom, "avant": avant,
+        }))
+    }
+
+    /// Une mise à jour lancée par winget (spec 012) : versions et issue.
+    pub fn ecrire_mise_a_jour(
+        &self,
+        id: &str,
+        nom: &str,
+        avant: &str,
+        apres: &str,
+        issue: &str,
+        message: Option<&str>,
+    ) -> io::Result<()> {
+        self.ajouter(&serde_json::json!({
+            "horodatage": maintenant(), "action": "mis-a-jour", "id": id, "nom": nom,
+            "avant": avant, "apres": apres, "issue": issue, "message": message,
+        }))
+    }
+
+    /// Ce que Clean a retiré depuis le début : mis à la corbeille, gagné en compactant, retiré par
+    /// Docker. Lignes illisibles ignorées.
+    pub fn total_retire(&self) -> u64 {
+        self.lire().unwrap_or_default().iter().map(retire_par).sum()
+    }
+
     /// Heure du dernier compactage de ce disque, s'il y en a eu un.
     pub fn dernier_compactage(&self, disque: &str) -> Option<u64> {
         self.lire()
@@ -84,5 +124,38 @@ impl Journal {
             .filter(|l| !l.trim().is_empty())
             .map(|l| serde_json::from_str(l).map_err(io::Error::other))
             .collect()
+    }
+}
+
+/// Octets retirés par une ligne du journal.
+fn retire_par(ligne: &serde_json::Value) -> u64 {
+    let n = |cle: &str| ligne[cle].as_u64().unwrap_or(0);
+    match ligne["action"].as_str() {
+        Some("compacte") => n("avant").saturating_sub(n("apres")),
+        Some("definitif") => n("recupere"),
+        Some(_) => 0,
+        None => ligne["rapport"]["total_deplace"].as_u64().unwrap_or(0),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn total_retire_depuis_le_debut() {
+        let dossier = std::env::temp_dir().join(format!("clean-essai-journal-{}", std::process::id()));
+        let journal = Journal { chemin: dossier.join("journal.jsonl") };
+        journal.ecrire_compactage("wsl", "wsl:{X}", 10_000, 4_000).unwrap();
+        journal.ecrire_docker("docker", 500).unwrap();
+        journal.ecrire_desinstallation("hkcu:Exemple", "Exemple", "termine").unwrap();
+        journal.ecrire_demarrage("hkcu-run:Exemple", "Exemple", false, Some(&[2, 0, 0, 0])).unwrap();
+        let ligne = serde_json::json!({"horodatage": 1, "regle": "npm", "emplacement": "x", "rapport": {"total_deplace": 1_500}});
+        journal.ajouter(&ligne).unwrap();
+        assert_eq!(journal.total_retire(), 6_000 + 500 + 1_500);
+        let lignes = journal.lire().unwrap();
+        assert_eq!(lignes[3]["action"], "demarrage-desactive");
+        assert_eq!(lignes[3]["avant"], "02000000");
+        let _ = fs::remove_dir_all(&dossier);
     }
 }

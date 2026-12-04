@@ -23,6 +23,9 @@ jobs:
       CLEAN_ESSAI_COMPACTER: "1"
       # Spec 009 : création et retrait de la vraie tâche planifiée du rappel.
       CLEAN_ESSAI_RAPPEL: "1"
+      # Specs 010 et 011 : faux programme désinstallé, entrée de démarrage factice réglée (HKCU).
+      CLEAN_ESSAI_DESINSTALLER: "1"
+      CLEAN_ESSAI_DEMARRAGE: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0

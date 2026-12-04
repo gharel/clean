@@ -1,0 +1,135 @@
+// Écran « Démarrage » (spec 011). Clean règle seulement les entrées de votre compte (un
+// interrupteur) ; celles de la machine et les tâches planifiées se règlent dans les outils de
+// Windows, que l'écran ouvre.
+import { api } from "./api";
+import { $ } from "./etat";
+import { echapper, pluriel } from "./format";
+import { I } from "./icones";
+import type { DemarrageVue, EntreeDemarrage, NiveauDemarrage, Outil } from "./types";
+
+let vue: DemarrageVue | null = null;
+let enCours: Promise<void> | null = null;
+let auChargement: (v: DemarrageVue) => void = () => {};
+
+const GROUPES: { niveau: NiveauDemarrage; titre: string; texte: string }[] = [
+  { niveau: "desactivable", titre: "Désactivables", texte: "Rien ne casse si elles ne se lancent plus au démarrage." },
+  { niveau: "a-vous-de-voir", titre: "À vous de voir", texte: "Clean ne les connaît pas : regardez la commande qu’elles lancent." },
+  { niveau: "a-garder", titre: "À laisser actifs", texte: "Sécurité, matériel, synchronisation ou mises à jour." },
+];
+
+const SOURCES: Record<EntreeDemarrage["source"], string> = {
+  "hkcu-run": "registre, votre compte",
+  "hklm-run": "registre, tous les comptes",
+  "hklm-run32": "registre, tous les comptes",
+  "hkcu-dossier": "dossier Démarrage, votre compte",
+  "hklm-dossier": "dossier Démarrage, tous les comptes",
+  strategie: "stratégie de l’organisation",
+  tache: "tâche planifiée",
+};
+
+const AILLEURS: Record<string, { outil: Outil; texte: string }> = {
+  gestionnaire: { outil: "gestionnaire", texte: "Régler dans le Gestionnaire des tâches" },
+  planificateur: { outil: "planificateur", texte: "Régler dans le Planificateur de tâches" },
+};
+
+function statut(html: string) {
+  $("#statut-demarrage").innerHTML = html;
+}
+
+function etatTexte(e: EntreeDemarrage) {
+  return e.etat === "activee" ? "Activée" : e.etat === "desactivee" ? "Désactivée" : "État inconnu";
+}
+
+function ligne(e: EntreeDemarrage): string {
+  const meta = [SOURCES[e.source], e.editeur, e.declencheurs.length ? `déclencheurs : ${e.declencheurs.join(", ")}` : null]
+    .filter(Boolean)
+    .map((m) => echapper(String(m)))
+    .join(" · ");
+  const badges = [
+    e.reactive_seul ? `<span class="ui-badge ui-badge--warning">S’est réactivé tout seul</span>` : "",
+    !e.cible_existe && !e.script_inconnu ? `<span class="ui-badge ui-badge--secondary">Programme introuvable</span>` : "",
+  ].join("");
+  const ailleurs = e.ailleurs ? AILLEURS[e.ailleurs] : null;
+  const action = e.reglable
+    ? `<label class="demarrage__interrupteur"><span class="sr-only">Lancer ${echapper(e.nom_affiche)} à l’ouverture de session</span><input type="checkbox" role="switch" class="ui-switch" data-entree="${echapper(e.id)}"${e.etat === "activee" ? " checked" : ""}></label>`
+    : `<span class="ui-note">${etatTexte(e)}</span>${ailleurs ? `<button type="button" class="ui-btn ui-btn--link ui-btn--sm" data-outil="${ailleurs.outil}">${ailleurs.texte}</button>` : ""}`;
+  return `<li class="entree" data-id="${echapper(e.id)}">
+    <div class="entree__corps"><span class="entree__nom">${echapper(e.nom_affiche)}</span>${badges}
+      ${e.conseil ? `<span class="entree__conseil">${echapper(e.conseil)}</span>` : ""}
+      <span class="entree__meta">${meta}</span>
+      <span class="entree__commande mono">${echapper(e.commande)}</span></div>
+    <div class="entree__action">${action}</div>
+  </li>`;
+}
+
+function rendre() {
+  if (!vue) return;
+  const v = vue;
+  const coupees = v.entrees.filter((e) => e.etat === "desactivee").length;
+  $("#resume-demarrage").textContent = `${v.actives} ${pluriel(v.actives, "programme se lance", "programmes se lancent")} à l’ouverture de session, dont ${v.desactivables} ${pluriel(v.desactivables, "désactivable", "désactivables")} sans rien casser.${coupees ? ` ${coupees} ${pluriel(coupees, "entrée est déjà désactivée", "entrées sont déjà désactivées")}.` : ""}`;
+  $("#liste-demarrage").innerHTML = GROUPES.map((g) => {
+    const entrees = v.entrees.filter((e) => e.niveau === g.niveau);
+    if (!entrees.length) return "";
+    return `<section class="ui-card" aria-labelledby="groupe-${g.niveau}"><div class="ui-card__header"><h2 class="ui-card__title" id="groupe-${g.niveau}">${g.titre} (${entrees.length})</h2><p class="ui-card__description">${g.texte}</p></div><ul class="entrees">${entrees.map(ligne).join("")}</ul></section>`;
+  }).join("");
+  if (v.erreur_taches) {
+    statut(
+      `<div class="ui-alert ui-alert--info">${I.info}<p class="ui-alert__title">Tâches planifiées non lues</p><p class="ui-alert__description">${echapper(v.erreur_taches)}</p></div>`,
+    );
+  }
+}
+
+export function chargerDemarrage(): Promise<void> {
+  if (enCours) return enCours;
+  enCours = (async () => {
+    if (!vue) statut(`<p class="ui-note">Lecture des programmes lancés au démarrage…</p>`);
+    try {
+      vue = await api.demarrage();
+      statut("");
+      rendre();
+      auChargement(vue);
+    } catch (e) {
+      statut(`<div class="ui-alert ui-alert--attention">${I.alerte}<p class="ui-alert__title">Lecture impossible</p><p class="ui-alert__description">${echapper(String(e))}</p></div>`);
+    } finally {
+      enCours = null;
+    }
+  })();
+  return enCours;
+}
+
+async function regler(c: HTMLInputElement) {
+  const id = c.dataset.entree ?? "";
+  const activer = c.checked;
+  c.disabled = true;
+  try {
+    const etat = await api.reglerDemarrage(id, activer);
+    const e = vue?.entrees.find((x) => x.id === id);
+    if (e) {
+      e.etat = etat;
+      e.reactive_seul = false;
+    }
+    if (vue) {
+      vue.actives = vue.entrees.filter((x) => x.etat === "activee").length;
+      vue.desactivables = vue.entrees.filter((x) => x.etat === "activee" && x.niveau === "desactivable").length;
+    }
+    statut(
+      `<p class="ui-note">${echapper(e?.nom_affiche ?? "L’entrée")} ${activer ? "se lancera de nouveau" : "ne se lancera plus"} à l’ouverture de session. Noté au journal.</p>`,
+    );
+    rendre();
+    if (vue) auChargement(vue);
+    document.querySelector<HTMLInputElement>(`[data-entree="${CSS.escape(id)}"]`)?.focus();
+  } catch (err) {
+    c.checked = !activer;
+    statut(`<div class="ui-alert ui-alert--attention">${I.alerte}<p class="ui-alert__title">Réglage non changé</p><p class="ui-alert__description">${echapper(String(err))}</p></div>`);
+  } finally {
+    c.disabled = false;
+  }
+}
+
+export function brancherDemarrage(surChargement: (v: DemarrageVue) => void) {
+  auChargement = surChargement;
+  $("#liste-demarrage").addEventListener("change", (e) => {
+    const c = e.target as HTMLInputElement;
+    if (c.dataset.entree) void regler(c);
+  });
+}

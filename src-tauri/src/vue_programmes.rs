@@ -1,0 +1,285 @@
+//! Écran « Programmes » (spec 010, ADR 0007) côté service : la liste, les tailles mesurées, la
+//! désinstallation par l'assistant de l'éditeur, puis les restes, qui passent par l'aperçu et la
+//! corbeille comme tout le reste. La fenêtre ne donne que des identifiants.
+
+use std::path::{Path, PathBuf};
+
+use rayon::prelude::*;
+use serde::Serialize;
+
+use clean_core::catalogue::{Emplacement, Methode};
+use clean_core::chemins::Interdits;
+use clean_core::mesure::mesurer_rapide;
+use clean_core::programmes::{self, Desinstallation, Lancement, Origine, Programme, Protection, Recherche};
+
+use crate::service::{ApercuVue, Choix, Service};
+use crate::systeme::EtatEntretien;
+
+/// Règle du journal et de l'aperçu pour les restes.
+pub const REGLE_RESTES: &str = "restes";
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ProgrammeVue {
+    pub id: String,
+    pub nom: String,
+    pub editeur: Option<String>,
+    pub version: Option<String>,
+    pub date: Option<String>,
+    pub date_approximative: bool,
+    /// « pour-vous », « tous » ou « store ».
+    pub portee: &'static str,
+    /// Taille déclarée par l'éditeur, montrée comme telle tant que la mesure n'est pas arrivée.
+    pub taille_declaree: Option<u64>,
+    /// Vrai si un dossier peut être mesuré (`mesurer_programmes`).
+    pub mesurable: bool,
+    /// Ce qui sera lancé, en clair (« Programme de l'éditeur : C:\…\unins000.exe »).
+    pub geste: Option<String>,
+    /// Pourquoi il n'y a pas de bouton « Désinstaller ».
+    pub refus: Option<String>,
+    pub protection: Option<Protection>,
+    pub lanceur: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ProgrammesVue {
+    pub programmes: Vec<ProgrammeVue>,
+    pub erreur_store: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct TailleProgramme {
+    pub id: String,
+    pub taille: u64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct DesinstallationVue {
+    pub lancement: Lancement,
+    /// Code de sortie de l'assistant, quand il s'est terminé.
+    pub code: Option<u32>,
+    /// Sens du code, quand il est connu.
+    pub message: Option<String>,
+    pub encore_installe: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ResteVue {
+    /// Clé opaque, à renvoyer pour l'aperçu (jamais un chemin).
+    pub cle: String,
+    pub chemin: String,
+    /// L'ancien dossier d'installation : coché d'office.
+    pub coche: bool,
+    /// Faux pour `Program Files` ou `ProgramData` : montré, jamais déplacé.
+    pub deplacable: bool,
+    /// Contient des données (bases, coffres, sauvegardes) : « Contient vos données ».
+    pub donnees: bool,
+    pub taille: u64,
+}
+
+fn affichable(chemin: &Path) -> String {
+    let texte = chemin.display().to_string();
+    texte.strip_prefix(r"\\?\").map(str::to_string).unwrap_or(texte)
+}
+
+fn geste(p: &Programme) -> Option<String> {
+    match programmes::commande_de(p) {
+        Ok(Some((exe, arguments))) => {
+            let arguments = if arguments.is_empty() { String::new() } else { format!(" {arguments}") };
+            Some(format!("{}{arguments}", affichable(&exe)))
+        }
+        Ok(None) => match &p.desinstallation {
+            Desinstallation::Lanceur { lanceur, .. } => Some(format!("Désinstallation par {lanceur}")),
+            Desinstallation::Store { .. } => Some("Retrait de l'appli par Windows, pour vous seulement".into()),
+            _ => None,
+        },
+        Err(_) => None,
+    }
+}
+
+fn vue(p: &Programme, interdits: &Interdits) -> ProgrammeVue {
+    let refus = programmes::commande_de(p).err().map(|e| e.to_string());
+    ProgrammeVue {
+        id: p.id.clone(),
+        nom: p.nom.clone(),
+        editeur: p.editeur.clone(),
+        version: p.version.clone(),
+        date: p.date.clone(),
+        date_approximative: p.date_approximative,
+        portee: match p.origine {
+            Origine::Store => "store",
+            o if o.pour_tous() => "tous",
+            _ => "pour-vous",
+        },
+        taille_declaree: p.taille_declaree,
+        mesurable: a_mesurer(p, interdits).is_some(),
+        geste: geste(p),
+        refus,
+        protection: p.protection,
+        lanceur: p.lanceur.clone(),
+    }
+}
+
+/// Le dossier mesuré : le dossier de données d'une appli du Store, sinon l'`InstallLocation`.
+/// Jamais un dossier trop large pour un seul programme (`C:\`, `Program Files`…), que certains
+/// installateurs déclarent : sa taille serait fausse et sa mesure très longue.
+fn a_mesurer(p: &Programme, interdits: &Interdits) -> Option<PathBuf> {
+    p.dossier_donnees.clone().or_else(|| p.emplacement.clone()).filter(|d| d.is_dir() && !interdits.trop_large(d))
+}
+
+impl Service {
+    fn programme(&self, id: &str) -> Result<Programme, String> {
+        let liste = self.entretien.programmes.lock().map_err(|_| "Liste indisponible.".to_string())?;
+        liste.iter().find(|p| p.id == id).cloned().ok_or_else(|| "Programme inconnu : relisez la liste.".into())
+    }
+
+    /// Lit les programmes installés (lecture seule) et garde la liste pour les commandes suivantes.
+    pub fn programmes(&self) -> ProgrammesVue {
+        let (liste, erreur_store) = self.systeme.programmes();
+        let programmes = liste.iter().map(|p| vue(p, &self.interdits)).collect();
+        if let Ok(mut garde) = self.entretien.programmes.lock() {
+            *garde = liste;
+        }
+        ProgrammesVue { programmes, erreur_store }
+    }
+
+    /// Mesure le dossier de chaque programme (mesure rapide, en parallèle) ; chaque taille arrive
+    /// par `rappel`.
+    pub fn mesurer_programmes(&self, rappel: &(dyn Fn(&TailleProgramme) + Sync)) -> Result<(), String> {
+        let liste = self.entretien.programmes.lock().map(|l| l.clone()).unwrap_or_default();
+        liste.par_iter().for_each(|p| {
+            if let Some(dossier) = a_mesurer(p, &self.interdits) {
+                rappel(&TailleProgramme { id: p.id.clone(), taille: mesurer_rapide(&dossier).taille });
+            }
+        });
+        Ok(())
+    }
+
+    /// Lance la désinstallation officielle de `id` et attend la fin de l'assistant lancé (qui
+    /// peut se relancer ailleurs et rendre la main tout de suite : la fenêtre vérifie ensuite).
+    pub fn desinstaller_programme(&self, id: &str) -> Result<DesinstallationVue, String> {
+        let p = self.programme(id)?;
+        programmes::commande_de(&p).map_err(|e| format!("Clean ne lance pas cette désinstallation : {e}."))?;
+        let _occupe =
+            EtatEntretien::occuper(&self.entretien.desinstallation, "Une désinstallation est déjà en cours.")?;
+        let (lancement, code) = self.systeme.desinstaller(&p)?;
+        let encore_installe = match lancement {
+            Lancement::Adresse { .. } => true,
+            _ => self.systeme.encore_installe(&p),
+        };
+        if !encore_installe {
+            self.noter_desinstallation(&p, code);
+        }
+        Ok(DesinstallationVue {
+            lancement,
+            code,
+            message: code.and_then(programmes::sens_du_code).map(str::to_string),
+            encore_installe,
+        })
+    }
+
+    fn noter_desinstallation(&self, p: &Programme, code: Option<u32>) {
+        let Ok(mut notes) = self.entretien.notes.lock() else { return };
+        if notes.contains(&p.id) {
+            return;
+        }
+        notes.push(p.id.clone());
+        let issue = code.map_or_else(|| "retiré".to_string(), |c| format!("retiré (code {c})"));
+        let _ = self.journal.ecrire_desinstallation(&p.id, &p.nom, &issue);
+    }
+
+    /// Vrai si le programme est encore installé ; sinon la désinstallation est notée au journal.
+    pub fn verifier_programme(&self, id: &str) -> Result<bool, String> {
+        let p = self.programme(id)?;
+        let installe = self.systeme.encore_installe(&p);
+        if !installe {
+            self.noter_desinstallation(&p, None);
+        }
+        Ok(installe)
+    }
+
+    /// Les restes d'un programme désinstallé, mesurés. Refusé tant qu'il est encore installé.
+    pub fn restes_programme(&self, id: &str) -> Result<Vec<ResteVue>, String> {
+        let p = self.programme(id)?;
+        if self.systeme.encore_installe(&p) {
+            return Err("Le programme est encore installé : Clean ne cherche les fichiers laissés qu'après.".into());
+        }
+        let tous = self.entretien.programmes.lock().map(|l| l.clone()).unwrap_or_default();
+        let autres: Vec<PathBuf> = tous.iter().filter(|a| a.id != p.id).filter_map(|a| a.emplacement.clone()).collect();
+        let autres_noms = programmes::autres_noms(&tous, &p.id);
+        let processus = self.systeme.executables_en_cours();
+        let env = |n: &str| (self.env)(n).map(PathBuf::from);
+        let mut bases = Vec::new();
+        if let Some(r) = env("APPDATA") {
+            bases.push(r);
+        }
+        if let Some(l) = env("LOCALAPPDATA") {
+            bases.push(l.join("Programs"));
+            bases.push(l);
+        }
+        let bases_information: Vec<PathBuf> =
+            ["ProgramFiles", "ProgramFiles(x86)", "ProgramData"].iter().filter_map(|n| env(n)).collect();
+        let existe = |c: &Path| c.is_dir();
+        let recherche = Recherche {
+            bases,
+            bases_information,
+            autres_emplacements: &autres,
+            processus: &processus,
+            autres_noms: &autres_noms,
+            interdits: &self.interdits,
+            existe: &existe,
+            donnees: &programmes::contient_des_donnees,
+        };
+        let trouves = programmes::restes(&p, &recherche);
+        let mut vues = Vec::new();
+        let mut gardes = Vec::new();
+        for r in trouves {
+            let cle = format!("{:x}", self.prochain_id());
+            vues.push(ResteVue {
+                cle: cle.clone(),
+                chemin: affichable(&r.chemin),
+                coche: r.installation && r.deplacable && !r.donnees,
+                deplacable: r.deplacable,
+                donnees: r.donnees,
+                taille: mesurer_rapide(&r.chemin).taille,
+            });
+            // Seuls les restes déplaçables gardent une clé : les autres sont montrés, jamais choisis.
+            if r.deplacable {
+                gardes.push((cle, p.id.clone(), r.chemin));
+            }
+        }
+        if let Ok(mut restes) = self.entretien.restes.lock() {
+            restes.retain(|(_, programme, _)| programme != &p.id);
+            restes.extend(gardes);
+        }
+        Ok(vues)
+    }
+
+    /// L'aperçu des restes cochés : chaque dossier part entier à la corbeille, revérifié par les
+    /// interdits ; un reste non déplaçable ou inconnu est refusé.
+    pub fn preparer_restes(&self, id: &str, cles: &[String]) -> Result<ApercuVue, String> {
+        let p = self.programme(id)?;
+        if cles.is_empty() {
+            return Err("Aucun reste coché.".into());
+        }
+        let restes = self.entretien.restes.lock().map(|r| r.clone()).unwrap_or_default();
+        let mut choix = Vec::new();
+        for cle in cles {
+            let Some((_, _, chemin)) = restes.iter().find(|(c, programme, _)| c == cle && programme == &p.id) else {
+                return Err("Reste inconnu : relancez la recherche.".into());
+            };
+            if self.interdits.verifier(chemin).is_err() || self.interdits.trop_large(chemin) {
+                return Err(format!("Clean ne déplace pas {}.", affichable(chemin)));
+            }
+            choix.push(Choix {
+                regle: REGLE_RESTES.into(),
+                nom: format!("Fichiers laissés par {}", p.nom),
+                exclure: Vec::new(),
+                emplacements: vec![Emplacement {
+                    libelle: chemin.file_name().map(|n| n.to_string_lossy().into_owned()),
+                    ..Emplacement::simple(chemin.clone(), Methode::Dossier)
+                }],
+            });
+        }
+        self.preparer_choix(choix, Vec::new(), Vec::new())
+    }
+}

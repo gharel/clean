@@ -1,0 +1,34 @@
+name: Essais réseau
+
+# Les recherches qui interrogent les serveurs de Microsoft (spec 013 : pilotes proposés par
+# Windows Update). Jamais à chaque poussée : à la main, et une fois par semaine pour voir si le
+# format des réponses change. Machine jetable : le service Windows Update y est démarré.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 5 * * 1"
+
+permissions:
+  contents: read
+
+jobs:
+  reseau:
+    name: Pilotes de Windows Update (lecture seule)
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      CARGO_TERM_COLOR: always
+      CLEAN_ESSAI_RESEAU: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Chaîne Rust stable
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+      - name: Service Windows Update démarré
+        shell: pwsh
+        run: |
+          Set-Service -Name wuauserv -StartupType Manual
+          Start-Service -Name wuauserv
+      - name: Recherche réelle des pilotes
+        run: cargo test -p clean-core --lib pilotes::tests::recherche_reelle_seulement_dans_les_essais_reseau -- --exact --nocapture

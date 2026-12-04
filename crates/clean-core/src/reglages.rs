@@ -25,12 +25,15 @@ pub struct Reglages {
     pub format: u32,
     /// Dossiers de projets ajoutés, en plus du profil (toujours cherché).
     pub projets: Vec<String>,
-    /// Dossiers jamais analysés (catalogue, « Tout le disque », scan rapide).
+    /// Dossiers jamais analysés (catalogue, « Espace disque », scan rapide).
     pub exclus: Vec<String>,
     pub dormant_jours: u32,
     pub scan_rapide_ouverture: bool,
     /// Rappel quand le disque dépasse 90 % (spec 009) : une tâche planifiée de l'utilisateur.
     pub rappel: bool,
+    /// Identifiants winget que Clean ne propose plus de mettre à jour (spec 012). Clean ne touche
+    /// pas aux épingles de winget.
+    pub ne_plus_proposer: Vec<String>,
 }
 
 impl Default for Reglages {
@@ -42,6 +45,7 @@ impl Default for Reglages {
             dormant_jours: DELAI_PAR_DEFAUT,
             scan_rapide_ouverture: false,
             rappel: false,
+            ne_plus_proposer: Vec::new(),
         }
     }
 }
@@ -69,6 +73,10 @@ impl Reglages {
             });
             liste.truncate(DOSSIERS_MAX);
         }
+        r.ne_plus_proposer.retain(|id| crate::logiciels::verifier_id(id).is_ok());
+        r.ne_plus_proposer.sort();
+        r.ne_plus_proposer.dedup();
+        r.ne_plus_proposer.truncate(500);
         r
     }
 

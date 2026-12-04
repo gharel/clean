@@ -1,0 +1,584 @@
+// Entretien du PC (specs 010 à 014), avec le faux cœur (src/api-simulee-entretien.ts) : bilan,
+// programmes, démarrage, mises à jour, pilotes. Rien n'est cherché sur le réseau sans clic, la
+// fenêtre n'envoie que des identifiants, et chaque écran reste accessible à toutes les largeurs.
+import AxeBuilder from "@axe-core/playwright";
+import { expect, type Page, test } from "@playwright/test";
+
+const erreursConsole = (page: Page) => {
+  const erreurs: string[] = [];
+  page.on("console", (m) => {
+    if (m.type() === "error") erreurs.push(m.text());
+  });
+  page.on("pageerror", (e) => erreurs.push(e.message));
+  return erreurs;
+};
+
+const appels = (page: Page) =>
+  page.evaluate(() => (window as unknown as { __appels: { commande: string; args: unknown }[] }).__appels);
+
+const commandes = async (page: Page) => (await appels(page)).map((a) => a.commande);
+
+const deborde = (page: Page) =>
+  page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
+
+async function axe(page: Page, zone?: string) {
+  // Les transitions finies : axe lirait sinon une couleur intermédiaire.
+  await page.evaluate(() =>
+    Promise.all(
+      document
+        .getAnimations()
+        .filter((a) => a instanceof CSSTransition)
+        .map((a) => a.finished.catch(() => undefined)),
+    ),
+  );
+  const constructeur = new AxeBuilder({ page });
+  if (zone) constructeur.include(zone);
+  const r = await constructeur.analyze();
+  return r.violations.map((v) => `${v.id} : ${v.nodes.map((n) => n.target).join(" | ")}`);
+}
+
+test.describe("Bilan (spec 014)", () => {
+  test("à l’ouverture : mesures locales, aucune recherche réseau", async ({ page }) => {
+    const erreurs = erreursConsole(page);
+    await page.goto("/");
+    await expect(page.locator("#ecran-bilan")).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Bilan" })).toBeVisible();
+    await expect(page.locator("#bilan-maj")).toHaveText("Pas encore cherchées.");
+    await expect(page.locator("#bilan-programmes")).toHaveText("16 programmes installés.");
+    await expect(page.locator("#bilan-demarrage")).toHaveText(
+      "8 programmes se lancent à l’ouverture de session, dont 3 désactivables.",
+    );
+    await expect(page.locator("#bilan-disques")).toContainText("C:");
+    await expect(page.locator("#bilan-disques")).toContainText("Windows ne signale aucun problème");
+    await expect(page.locator("#bilan-vider")).toContainText("peuvent partir");
+    // Ni note globale ni pourcentage de « santé ».
+    await expect(page.locator("#ecran-bilan")).not.toContainText(/santé|score|\/ ?100/i);
+    const liste = await commandes(page);
+    expect(liste).not.toContain("chercher_logiciels");
+    expect(liste).not.toContain("chercher_pilotes");
+    expect(erreurs).toEqual([]);
+  });
+
+  test("« Préparer le nettoyage » coche les « Se recrée seul », sans rien retirer", async ({ page }) => {
+    await page.goto("/");
+    await expect(page.locator("#bilan-vider")).toContainText("peuvent partir");
+    await page.getByRole("button", { name: "Préparer le nettoyage" }).click();
+    await expect(page.locator("#ecran-vider")).toBeVisible();
+    await expect(page.locator("#barre-action")).toBeVisible();
+    expect(await commandes(page)).not.toContain("executer");
+  });
+
+  test("un disque signalé par Windows : alerte et page Stockage", async ({ page }) => {
+    await page.goto("/?scenario=disque-alerte");
+    const disques = page.locator("#bilan-disques");
+    await expect(disques).toContainText("Sauvegardez vos fichiers dès maintenant");
+    await disques.getByRole("button", { name: "Ouvrir la page Stockage de Windows" }).click();
+    expect((await appels(page)).find((a) => a.commande === "ouvrir_outil")?.args).toEqual({ outil: "stockage" });
+  });
+
+  test("état illisible : dit tel quel, sans inventer", async ({ page }) => {
+    await page.goto("/?scenario=sante-illisible");
+    await expect(page.locator("#bilan-disques")).toContainText("État non communiqué par Windows.");
+  });
+
+  test("« Chercher les mises à jour » du bilan : logiciels et pilotes, puis le résumé", async ({ page }) => {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Chercher les mises à jour" }).click();
+    await expect(page.locator("#bilan-maj")).toContainText("6 logiciels à mettre à jour", { timeout: 10_000 });
+    await expect(page.locator("#bilan-maj")).toContainText("3 pilotes proposés par Windows Update");
+    await page.locator("#bilan-maj").getByRole("link", { name: "Voir les mises à jour" }).click();
+    await expect(page.locator("#ecran-maj")).toBeVisible();
+    await expect(page.locator("#liste-logiciels .logiciel")).toHaveCount(6);
+  });
+
+  test("« Pratiques refusées » : lien vers la section des Réglages", async ({ page }) => {
+    await page.goto("/");
+    await page.getByRole("link", { name: "Pratiques refusées par Clean, et pourquoi" }).click();
+    await expect(page.locator("#ecran-reglages")).toBeVisible();
+    await expect(page.locator("#ne-fait-pas")).toBeFocused();
+    await expect(page.locator("#ne-fait-pas")).toContainText("Nettoyer le registre");
+    await expect(page.locator("#ne-fait-pas")).toContainText("Pilotes de sources tierces");
+  });
+});
+
+test.describe("Navigation", () => {
+  test("fenêtre étroite : cinq onglets, les autres écrans sous « Plus »", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 800 });
+    await page.goto("/");
+    const onglets = page.locator(".onglets-bas");
+    await expect(onglets.locator("a, button")).toHaveCount(5);
+    await onglets.getByRole("button", { name: "Plus" }).click();
+    const plus = page.locator("#dlg-plus");
+    await expect(plus).toBeVisible();
+    await plus.getByRole("link", { name: "Démarrage" }).click();
+    await expect(plus).toBeHidden();
+    await expect(page.locator("#ecran-demarrage")).toBeVisible();
+    await expect(page.locator("#bouton-plus")).toHaveAttribute("aria-current", "page");
+    await onglets.getByRole("link", { name: "Bilan" }).click();
+    await expect(page.locator("#bouton-plus")).not.toHaveAttribute("aria-current", "page");
+    // Échap ferme le menu « Plus ».
+    await onglets.getByRole("button", { name: "Plus" }).click();
+    await expect(plus).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(plus).toBeHidden();
+  });
+
+  test("barre latérale : un lien par écran, l’écran courant marqué", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/#programmes");
+    const nav = page.locator(".laterale .nav");
+    await expect(nav.locator("a")).toHaveCount(9);
+    await expect(nav.getByRole("link", { name: "Programmes" })).toHaveAttribute("aria-current", "page");
+    await nav.getByRole("link", { name: "Mises à jour" }).click();
+    await expect(page.locator("#ecran-maj")).toBeVisible();
+    await expect(page).toHaveURL(/#maj$/);
+  });
+});
+
+test.describe("Programmes (spec 010)", () => {
+  test("liste, tailles mesurées, protections et recherche", async ({ page }) => {
+    const erreurs = erreursConsole(page);
+    await page.goto("/#programmes");
+    const liste = page.locator("#liste-programmes");
+    await expect(liste.locator(".programme")).toHaveCount(16);
+    await expect(page.locator("#compte-programmes")).toHaveText("16 programmes installés.");
+    await expect(liste.locator('[data-id="hklm:VLC media player"] .programme__taille')).toHaveText("172 Mo");
+    // Clean et son runtime : pas de bouton, renvoi aux Paramètres de Windows.
+    const clean = liste.locator('[data-id="hkcu:Clean"]');
+    await expect(clean.getByRole("button", { name: /Désinstaller/ })).toHaveCount(0);
+    await expect(clean).toContainText("Nécessaire à Clean");
+    await expect(clean.getByRole("button", { name: "Ouvrir les Paramètres" })).toBeVisible();
+    const store = liste.locator('[data-id="msix:Microsoft.WindowsStore"]');
+    await expect(store).toContainText("Fait partie de Windows");
+    await expect(store.getByRole("button")).toHaveCount(0);
+    await expect(liste.locator('[data-id="hklm:Pilote audio"]')).toContainText("L'éditeur bloque la désinstallation");
+    // Recherche par nom ou éditeur.
+    await page.getByLabel("Chercher un programme").fill("videolan");
+    await expect(liste.locator(".programme")).toHaveCount(1);
+    await expect(page.locator("#compte-programmes")).toHaveText("1 sur 16 programmes.");
+    await page.getByLabel("Chercher un programme").fill("");
+    await page.getByLabel("Trier par").selectOption("taille");
+    await expect(liste.locator(".programme__nom").first()).toHaveText("Jeu de plateformes");
+    expect(erreurs).toEqual([]);
+  });
+
+  test("désinstaller : l’assistant de l’éditeur, puis les fichiers laissés, par clés opaques et la corbeille", async ({ page }) => {
+    const erreurs = erreursConsole(page);
+    await page.goto("/#programmes");
+    await page.getByRole("button", { name: "Désinstaller VLC media player" }).click();
+    const d = page.locator("#dlg-desinstaller");
+    await expect(d).toBeVisible();
+    await expect(d.locator(".geste")).toContainText("uninstall.exe");
+    await expect(d.locator("[data-fermer]")).toBeFocused();
+    await d.getByRole("button", { name: "Ouvrir l’assistant" }).click();
+    await expect(page.locator("#desinstaller-titre")).toHaveText("VLC media player désinstallé");
+    // Rien n'est coché d'office hors de l'ancien dossier d'installation ; les données sont signalées.
+    const cases = d.locator("input[data-reste]");
+    await expect(cases).toHaveCount(2);
+    for (const c of await cases.all()) await expect(c).not.toBeChecked();
+    await expect(d).toContainText("Contient vos données");
+    await expect(d).toContainText(String.raw`C:\ProgramData\VideoLAN`);
+    const apercu = d.getByRole("button", { name: "Voir l’aperçu" });
+    await expect(apercu).toBeDisabled();
+    await d.getByRole("checkbox", { name: /AppData\\Local\\VideoLAN/ }).check();
+    await expect(apercu).toBeEnabled();
+    await apercu.click();
+    const dlgApercu = page.locator("#dlg-apercu");
+    await expect(dlgApercu).toContainText("Fichiers laissés par VLC media player");
+    await dlgApercu.locator("#apercu-valider").click();
+    await expect(dlgApercu.locator("#apercu-titre")).toContainText("dans la corbeille");
+    await dlgApercu.locator("#apercu-valider").click();
+    await expect(page.locator("#liste-programmes")).not.toContainText("VLC media player");
+
+    // La fenêtre n'a envoyé que l'identifiant du programme et des clés opaques.
+    const liste = await appels(page);
+    expect(liste.find((a) => a.commande === "desinstaller_programme")?.args).toEqual({ id: "hklm:VLC media player" });
+    expect(liste.find((a) => a.commande === "preparer_restes")?.args).toEqual({ id: "hklm:VLC media player", cles: ["reste-1"] });
+    expect(JSON.stringify(liste)).not.toContain("\\\\");
+
+    await page.goto("/#journal");
+    await expect(page.locator("#historique")).toContainText("VLC media player");
+    expect(erreurs).toEqual([]);
+  });
+
+  test("assistant annulé : le programme est encore installé, et c’est dit", async ({ page }) => {
+    await page.goto("/?scenario=desinstaller-annule#programmes");
+    await page.getByRole("button", { name: "Désinstaller 7-Zip 24.08 (x64)" }).click();
+    await page.getByRole("button", { name: "Ouvrir l’assistant" }).click();
+    const d = page.locator("#dlg-desinstaller");
+    await expect(d).toContainText("annulé par l’utilisateur");
+    await expect(d).toContainText("7-Zip 24.08 (x64) est encore installé");
+    expect(await commandes(page)).not.toContain("restes_programme");
+  });
+
+  test("programme partagé : une case de plus avant d’ouvrir l’assistant", async ({ page }) => {
+    await page.goto("/#programmes");
+    await page.getByRole("button", { name: /Désinstaller Microsoft Visual C\+\+/ }).click();
+    const lancer = page.getByRole("button", { name: "Ouvrir l’assistant" });
+    await expect(lancer).toBeDisabled();
+    await page.getByLabel("Je sais que d’autres programmes peuvent en avoir besoin.").check();
+    await expect(lancer).toBeEnabled();
+  });
+
+  test("jeu d’un lanceur et appli du Store : le bon geste", async ({ page }) => {
+    await page.goto("/#programmes");
+    await page.getByRole("button", { name: "Désinstaller Jeu de plateformes" }).click();
+    await page.getByRole("button", { name: "Ouvrir Steam" }).click();
+    await expect(page.locator("#dlg-desinstaller")).toContainText("Steam s’est ouvert");
+    await page.locator("#dlg-desinstaller").getByRole("button", { name: "Fermer" }).click();
+    await page.getByRole("button", { name: "Désinstaller Podcasts" }).click();
+    await expect(page.locator("#dlg-desinstaller")).toContainText("Windows retire l’appli pour votre compte");
+    await page.getByRole("button", { name: "Retirer l’appli" }).click();
+    await expect(page.locator("#desinstaller-titre")).toHaveText("Podcasts désinstallé");
+    await expect(page.locator("#dlg-desinstaller")).toContainText("Aucun fichier laissé dans votre profil.");
+  });
+});
+
+test.describe("Démarrage (spec 011)", () => {
+  test("groupes, interrupteurs seulement pour votre compte, outils de Windows pour le reste", async ({ page }) => {
+    const erreurs = erreursConsole(page);
+    await page.goto("/#demarrage");
+    await expect(page.locator("#resume-demarrage")).toHaveText(
+      "8 programmes se lancent à l’ouverture de session, dont 3 désactivables sans rien casser. 1 entrée est déjà désactivée.",
+    );
+    await expect(page.getByRole("heading", { name: "Désactivables (4)" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "À vous de voir (1)" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "À laisser actifs (4)" })).toBeVisible();
+    await expect(page.getByRole("switch")).toHaveCount(6);
+    const securite = page.locator('.entree[data-id="hklm-run:SecurityHealth"]');
+    await expect(securite.getByRole("switch")).toHaveCount(0);
+    await securite.getByRole("button", { name: "Régler dans le Gestionnaire des tâches" }).click();
+    expect((await appels(page)).find((a) => a.commande === "ouvrir_outil")?.args).toEqual({ outil: "gestionnaire" });
+    await expect(page.locator('.entree[data-id="hkcu-run:Steam"]')).toContainText("S’est réactivé tout seul");
+    await expect(page.locator('.entree[data-id="hkcu-run:Ancien"]')).toContainText("Programme introuvable");
+    await expect(page.locator('.entree[data-id="tache:\\\\Exemple\\\\MiseAJour"]')).toContainText(
+      "déclencheurs : ouverture de session, chaque jour",
+    );
+    expect(erreurs).toEqual([]);
+  });
+
+  test("désactiver puis réactiver : un identifiant envoyé, le journal le note", async ({ page }) => {
+    await page.goto("/#demarrage");
+    const steam = page.getByRole("switch", { name: "Lancer Steam à l’ouverture de session" });
+    await expect(steam).toBeChecked();
+    await steam.uncheck();
+    await expect(page.locator("#statut-demarrage")).toContainText("Steam ne se lancera plus à l’ouverture de session. Noté au journal.");
+    await expect(page.locator("#resume-demarrage")).toContainText("7 programmes se lancent");
+    await expect(page.locator('.entree[data-id="hkcu-run:Steam"]')).not.toContainText("S’est réactivé tout seul");
+    // Le focus reste sur l'interrupteur, réactivable au clavier.
+    await expect(steam).toBeFocused();
+    await page.keyboard.press("Space");
+    await expect(steam).toBeChecked();
+    await expect(page.locator("#statut-demarrage")).toContainText("se lancera de nouveau");
+    const reglages = (await appels(page)).filter((a) => a.commande === "regler_demarrage").map((a) => a.args);
+    expect(reglages).toEqual([
+      { id: "hkcu-run:Steam", activer: false },
+      { id: "hkcu-run:Steam", activer: true },
+    ]);
+    await page.goto("/#journal");
+    await expect(page.locator("#historique")).toContainText("Ne se lance plus à l’ouverture de session.");
+  });
+});
+
+test.describe("Mises à jour (specs 012 et 013)", () => {
+  test("rien n’est cherché à l’ouverture ; le texte dit qui se connecte", async ({ page }) => {
+    await page.goto("/#maj");
+    await expect(page.locator("#ecran-maj")).toContainText("Clean n’envoie rien.");
+    await expect(page.locator("#liste-logiciels")).toBeEmpty();
+    const liste = await commandes(page);
+    expect(liste).not.toContain("chercher_logiciels");
+    expect(liste).not.toContain("chercher_pilotes");
+  });
+
+  test("logiciels : ouverts et runtimes jamais cochés d’office, aperçu, licences, file une à une", async ({ page }) => {
+    const erreurs = erreursConsole(page);
+    await page.goto("/#maj");
+    await page.locator('[data-action="chercher-logiciels"]').click();
+    const liste = page.locator("#liste-logiciels");
+    await expect(liste.locator(".logiciel")).toHaveCount(6);
+    await expect(liste.locator('[data-id="VideoLAN.VLC"]')).toContainText("Ouvert : fermez-le avant");
+    await expect(page.getByLabel("Mettre à jour VLC media player")).not.toBeChecked();
+    await expect(page.getByLabel(/Mettre à jour Microsoft Visual C\+\+/)).not.toBeChecked();
+    await expect(liste).toContainText("3 programmes dont winget ne connaît pas la version");
+    await expect(page.locator("#action-logiciels-texte")).toHaveText("4 mises à jour cochées");
+
+    await page.getByRole("button", { name: "Mettre à jour 4 programmes" }).click();
+    const d = page.locator("#dlg-maj");
+    await expect(d).toBeVisible();
+    await expect(d).toContainText("Enregistrez votre travail");
+    const lancer = d.locator("#maj-lancer");
+    await expect(lancer).toBeDisabled();
+    await d.getByLabel("J’accepte les conditions de licence de ces programmes").check();
+    await lancer.click();
+    await expect(page.locator("#maj-titre")).toHaveText("Mises à jour terminées", { timeout: 10_000 });
+    await expect(d.locator('[data-maj="Notepad++.Notepad++"] .maj__etat')).toHaveText(
+      "Redémarrage nécessaire : redémarrez le PC pour terminer",
+    );
+    await expect(d.getByRole("status")).toHaveText("3 faites, 1 à finir au redémarrage.");
+    const maj = (await appels(page)).find((a) => a.commande === "mettre_a_jour_logiciels")?.args as {
+      ids: string[];
+      accepter_licences: boolean;
+    };
+    expect(maj.accepter_licences).toBe(true);
+    expect(maj.ids.sort()).toEqual(["7zip.7zip", "Microsoft.AppInstaller", "Mozilla.Firefox", "Notepad++.Notepad++"]);
+    await d.getByRole("button", { name: "Fermer" }).click();
+    // La liste est relue : il ne reste que ce qui n'a pas été fait.
+    await expect(liste.locator(".logiciel")).toHaveCount(2);
+    expect(erreurs).toEqual([]);
+  });
+
+  test("un programme ouvert échoue : « Réessayer ceux qui étaient ouverts »", async ({ page }) => {
+    await page.goto("/#maj");
+    await page.locator('[data-action="chercher-logiciels"]').click();
+    await expect(page.locator("#liste-logiciels .logiciel")).toHaveCount(6);
+    for (const c of await page.locator("#liste-logiciels input[data-logiciel]").all()) await c.uncheck();
+    await page.getByLabel("Mettre à jour VLC media player").check();
+    await page.getByRole("button", { name: "Mettre à jour 1 programme" }).click();
+    await page.getByLabel("J’accepte les conditions de licence de ces programmes").check();
+    await page.locator("#maj-lancer").click();
+    await expect(page.locator("#maj-titre")).toHaveText("Mises à jour terminées");
+    await expect(page.locator("#dlg-maj").getByRole("status")).toHaveText("0 faite, 1 programme ouvert.");
+    await page.getByRole("button", { name: "Réessayer ceux qui étaient ouverts" }).click();
+    await expect(page.locator("#maj-titre")).toHaveText("Mettre à jour 1 programme ?");
+  });
+
+  test("ne plus proposer, puis proposer de nouveau depuis les Réglages", async ({ page }) => {
+    await page.goto("/#maj");
+    await page.locator('[data-action="chercher-logiciels"]').click();
+    await page.getByRole("button", { name: "Ne plus proposer Notepad++ (64-bit x64)" }).click();
+    await expect(page.locator(".ecartes summary")).toHaveText("Jamais proposées (1)");
+    await expect(page.locator("#liste-logiciels > ul .logiciel")).toHaveCount(5);
+    expect((await appels(page)).find((a) => a.commande === "ne_plus_proposer")?.args).toEqual({
+      id: "Notepad++.Notepad++",
+      oui: true,
+    });
+    await page.goto("/#reglages");
+    const ecartes = page.locator("#liste-ecartes");
+    await expect(ecartes).toContainText("Notepad++.Notepad++");
+    await ecartes.getByRole("button", { name: "Proposer de nouveau Notepad++.Notepad++" }).click();
+    await expect(ecartes).toContainText("Aucune pour l’instant.");
+  });
+
+  test("winget demande d’accepter ses sources : jamais à votre place", async ({ page }) => {
+    await page.goto("/?scenario=conditions#maj");
+    await page.locator('[data-action="chercher-logiciels"]').first().click();
+    const relancer = page.getByRole("button", { name: "Chercher avec ces conditions acceptées" });
+    await expect(relancer).toBeDisabled();
+    await page.getByLabel("J’accepte les conditions de Microsoft pour chercher des mises à jour avec winget").check();
+    await relancer.click();
+    await expect(page.locator("#liste-logiciels .logiciel")).toHaveCount(6);
+    const recherches = (await appels(page)).filter((a) => a.commande === "chercher_logiciels").map((a) => a.args);
+    expect(recherches).toEqual([{ accepter_sources: false }, { accepter_sources: true }]);
+  });
+
+  test("winget absent : c’est dit, avec le Microsoft Store", async ({ page }) => {
+    await page.goto("/?scenario=winget-absent#maj");
+    await page.locator('[data-action="chercher-logiciels"]').click();
+    await expect(page.locator("#liste-logiciels")).toContainText("winget est introuvable");
+    await page.getByRole("button", { name: "Ouvrir le Microsoft Store" }).click();
+    expect((await appels(page)).find((a) => a.commande === "ouvrir_outil")?.args).toEqual({ outil: "app-installer" });
+  });
+
+  test("pilotes : montrés et comparés, micrologiciel averti, installation dans Windows Update", async ({ page }) => {
+    await page.goto("/#maj");
+    await page.locator('[data-action="chercher-pilotes"]').click();
+    const pilotes = page.locator("#liste-pilotes .pilote");
+    await expect(pilotes).toHaveCount(4);
+    await expect(pilotes.nth(0)).toContainText("Plus récent que le vôtre");
+    await expect(pilotes.nth(1)).toContainText("clé de récupération BitLocker");
+    await expect(pilotes.nth(3)).toContainText("Plus ancien que le vôtre : inutile");
+    // Pas de bouton d'installation : Windows Update s'en charge.
+    await expect(page.locator("#liste-pilotes").getByRole("button")).toHaveCount(0);
+    await page.getByRole("button", { name: "Ouvrir Windows Update" }).click();
+    expect((await appels(page)).find((a) => a.commande === "ouvrir_outil")?.args).toEqual({ outil: "windows-update" });
+  });
+
+  test("PC géré par une organisation : la limite est dite", async ({ page }) => {
+    await page.goto("/?scenario=pc-gere#maj");
+    await page.locator('[data-action="chercher-pilotes"]').click();
+    await expect(page.locator("#liste-pilotes")).toContainText("Votre organisation gère les mises à jour de ce PC");
+  });
+});
+
+test.describe("Vitesse (spec 015)", () => {
+  test("mesure à l’ouverture, points à voir d’abord, outils de Windows seulement", async ({ page }) => {
+    const erreurs = erreursConsole(page);
+    await page.goto("/#vitesse");
+    await expect(page.getByRole("heading", { level: 1, name: "Vitesse du PC" })).toBeVisible();
+    await expect(page.locator("#resume-vitesse")).toContainText("1 point à régler, 3 à voir. Mesuré à");
+    const constats = page.locator("#liste-vitesse > .constats > .constat");
+    await expect(constats).toHaveCount(4);
+    await expect(constats.first()).toHaveAttribute("data-constat", "redemarrage");
+    await expect(constats.first()).toContainText("À régler");
+    await expect(page.locator(".constats__en-ordre summary")).toHaveText("5 points en ordre");
+    await expect(page.locator('[data-constat="antivirus"]')).toContainText("Antivirus Exemple");
+    // Chaque point dit son seuil ; aucune note, aucun score.
+    await expect(page.locator("#ecran-vitesse .constat__seuil")).toHaveCount(9);
+    await expect(page.locator("#ecran-vitesse")).not.toContainText(/score|\bnote\b|% optimisé|\/ ?100/i);
+    // Clean ne règle rien lui-même : ni fermer, ni arrêter, ni désactiver, ni « optimiser » d’un clic.
+    await expect(
+      page.locator("#ecran-vitesse").getByRole("button", { name: /^(Fermer|Arrêter|Redémarrer|Désactiver|Nettoyer|Libérer|Accélérer)/ }),
+    ).toHaveCount(0);
+    const liste = await appels(page);
+    expect(liste.filter((a) => a.commande === "mesurer_vitesse").map((a) => a.args)).toContainEqual({ processus: true });
+
+    await page.locator('[data-constat="antivirus"]').getByRole("button", { name: "Ouvrir Sécurité Windows" }).click();
+    expect((await appels(page)).filter((a) => a.commande === "ouvrir_outil").map((a) => a.args)).toEqual([{ outil: "securite" }]);
+    await page.getByRole("button", { name: "Moniteur de ressources" }).click();
+    expect((await appels(page)).filter((a) => a.commande === "ouvrir_outil").at(-1)?.args).toEqual({ outil: "moniteur-ressources" });
+
+    // Un point qui renvoie à un écran de Clean n’ouvre aucun outil.
+    await page.locator('[data-constat="demarrage"]').getByRole("button", { name: "Ouvrir Démarrage" }).click();
+    await expect(page.locator("#ecran-demarrage")).toBeVisible();
+    expect((await appels(page)).filter((a) => a.commande === "ouvrir_outil")).toHaveLength(2);
+    expect(erreurs).toEqual([]);
+  });
+
+  test("carte du bilan : les points à régler, nommés, sans le processeur", async ({ page }) => {
+    await page.goto("/");
+    await expect(page.locator("#bilan-vitesse")).toHaveText("1 point à régler\u00a0: Redémarrage.");
+    const mesures = (await appels(page)).filter((a) => a.commande === "mesurer_vitesse");
+    expect(mesures.map((a) => a.args)).toEqual([{ processus: false }]);
+    await page.getByRole("button", { name: "Ouvrir Vitesse" }).click();
+    await expect(page.locator("#ecran-vitesse")).toBeVisible();
+    await expect(page.locator('[data-constat="processeur"]')).toBeAttached();
+  });
+
+  test("tout en ordre : la liste se replie en une ligne ouverte", async ({ page }) => {
+    await page.goto("/?scenario=vitesse-en-ordre#vitesse");
+    await expect(page.locator("#resume-vitesse")).toContainText("Aucun point à régler. Mesuré à");
+    await expect(page.locator(".constats__en-ordre")).toHaveAttribute("open", "");
+    await expect(page.locator(".constats__en-ordre summary")).toHaveText("9 points en ordre");
+  });
+
+  test("Windows ne répond pas : « Non lu », jamais « En ordre »", async ({ page }) => {
+    await page.goto("/?scenario=vitesse-illisible#vitesse");
+    await expect(page.locator(".constat--non-lu")).toHaveCount(9);
+    await expect(page.locator(".constat--en-ordre")).toHaveCount(0);
+    await expect(page.locator("#resume-vitesse")).toContainText("Aucun point à régler.");
+  });
+
+  test("mesure annulée : c’est dit, et la mesure suivante repart", async ({ page }) => {
+    await page.goto("/?scenario=vitesse-lente#vitesse");
+    await page.getByRole("button", { name: "Annuler la mesure" }).click();
+    await expect(page.locator("#statut-vitesse")).toContainText("Mesure annulée.");
+    expect(await commandes(page)).toContain("annuler_vitesse");
+    await expect(page.getByRole("button", { name: "Mesurer de nouveau" })).toBeEnabled();
+  });
+});
+
+test.describe("Vocabulaire (spec 016)", () => {
+  const ANCIENS = [
+    "Ce qui se vide",
+    "Tout le disque",
+    "Ce qui occupe le disque",
+    "Voir ce qui peut partir",
+    "Voir ce qui part",
+    "Cocher tout ce qui se recrée seul",
+    "Garder les restes",
+    "Ce qui reste dans votre profil",
+    "Ce qui se lance",
+    "Ce qui sera lancé",
+    "Ce qui sera arrêté",
+    "Retirer ce qui ne sert plus",
+    "Ce que Clean ne fait pas",
+    "Tout ce que winget connaît",
+    "À garder",
+    "À vider",
+    "Restes de ",
+  ];
+
+  test("aucun ancien libellé, et aucun titre ni bouton qui commence par « Ce qui » ou « Ce que »", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/");
+    const textes: string[] = [];
+    const debuts: string[] = [];
+    for (const ecran of ["bilan", "vider", "disque", "programmes", "vitesse", "demarrage", "maj", "journal", "reglages"]) {
+      await page.goto(`/#${ecran}`);
+      await expect(page.locator(`#ecran-${ecran}`)).toBeVisible();
+      await page.waitForTimeout(400);
+      if (ecran === "maj") {
+        await page.locator('[data-action="chercher-logiciels"]').click();
+        await expect(page.locator("#liste-logiciels .logiciel").first()).toBeVisible();
+      }
+      textes.push(
+        await page.evaluate(() =>
+          [
+            document.body.textContent ?? "",
+            ...[...document.querySelectorAll("[aria-label], [title]")].map(
+              (e) => `${e.getAttribute("aria-label") ?? ""} ${e.getAttribute("title") ?? ""}`,
+            ),
+          ].join("\n"),
+        ),
+      );
+      debuts.push(
+        ...(await page.evaluate(() =>
+          [...document.querySelectorAll("h1, h2, h3, h4, button, a, [role=tab], summary, .ui-badge")]
+            .map((e) => (e.textContent ?? "").trim())
+            .filter((t) => /^Ce (qui|que)\b/.test(t)),
+        )),
+      );
+    }
+    const tout = textes.join("\n");
+    expect(ANCIENS.filter((a) => tout.includes(a))).toEqual([]);
+    expect(debuts).toEqual([]);
+  });
+});
+
+for (const largeur of [320, 390, 820, 1440]) {
+  for (const theme of ["light", "dark"] as const) {
+    test(`entretien, ${largeur} px, thème ${theme === "light" ? "clair" : "sombre"} : accessible, sans débordement`, async ({ page }) => {
+      const erreurs = erreursConsole(page);
+      await page.setViewportSize({ width: largeur, height: 900 });
+      await page.emulateMedia({ colorScheme: theme });
+
+      await page.goto("/?scenario=disque-alerte");
+      await expect(page.locator("#bilan-disques")).toContainText("Sauvegardez");
+      await expect(page.locator("#bilan-programmes")).toContainText("16");
+      expect(await deborde(page)).toBe(false);
+      expect(await axe(page)).toEqual([]);
+
+      await page.goto("/#programmes");
+      await expect(page.locator(".programme__taille").first()).not.toBeEmpty();
+      expect(await deborde(page)).toBe(false);
+      expect(await axe(page)).toEqual([]);
+      await page.getByRole("button", { name: "Désinstaller Éditeur de code (pour vous)" }).click();
+      await page.getByRole("button", { name: "Ouvrir l’assistant" }).click();
+      await expect(page.locator("#desinstaller-corps input[data-reste]")).toHaveCount(3);
+      await expect(page.locator("#desinstaller-corps input[data-reste]").first()).toBeChecked();
+      expect(await deborde(page)).toBe(false);
+      expect(await axe(page, "#dlg-desinstaller")).toEqual([]);
+      await page.keyboard.press("Escape");
+
+      await page.goto("/#vitesse");
+      await expect(page.locator(".constat").first()).toBeVisible();
+      expect(await deborde(page)).toBe(false);
+      expect(await axe(page)).toEqual([]);
+
+      await page.goto("/#demarrage");
+      await expect(page.getByRole("switch").first()).toBeVisible();
+      expect(await deborde(page)).toBe(false);
+      expect(await axe(page)).toEqual([]);
+
+      await page.goto("/#maj");
+      await page.locator('[data-action="chercher-logiciels"]').click();
+      await page.locator('[data-action="chercher-pilotes"]').click();
+      await expect(page.locator("#liste-pilotes .pilote")).toHaveCount(4);
+      await expect(page.locator("#liste-logiciels .logiciel")).toHaveCount(6);
+      expect(await deborde(page)).toBe(false);
+      expect(await axe(page)).toEqual([]);
+      await page.getByRole("button", { name: "Mettre à jour 4 programmes" }).click();
+      await expect(page.locator("#dlg-maj")).toBeVisible();
+      expect(await deborde(page)).toBe(false);
+      expect(await axe(page, "#dlg-maj")).toEqual([]);
+      await page.keyboard.press("Escape");
+
+      if (largeur < 900) {
+        await page.getByRole("button", { name: "Plus", exact: true }).click();
+        await expect(page.locator("#dlg-plus")).toBeVisible();
+        expect(await axe(page, "#dlg-plus")).toEqual([]);
+      }
+      expect(erreurs).toEqual([]);
+    });
+  }
+}

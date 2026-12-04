@@ -40,7 +40,7 @@ async function toutDecocher(page: Page) {
 
 test("affiche la dernière mesure tout de suite, puis la nouvelle au fil de l’eau", async ({ page }) => {
   const erreurs = erreursConsole(page);
-  await page.goto("/");
+  await page.goto("/#vider");
   await expect(page.locator("#note-vider")).toContainText(/il y a 3 jours|analyse en cours/);
   await expect(page.locator(".ligne").first()).toBeVisible();
   await expect(page.locator("#note-vider")).toContainText("analyse en cours");
@@ -51,15 +51,15 @@ test("affiche la dernière mesure tout de suite, puis la nouvelle au fil de l’
 });
 
 test("premier lancement : l’analyse remplit l’écran", async ({ page }) => {
-  await page.goto("/?scenario=premier");
+  await page.goto("/?scenario=premier#vider");
   await expect(page.locator("#note-vider")).toContainText(/analyse en cours|mesuré à l’instant/);
   await finDeMesure(page);
   await expect(page.locator(".ligne")).toHaveCount(18);
 });
 
-test("parcours complet : cocher, voir ce qui part, corbeille, journal, vidage", async ({ page }) => {
+test("parcours complet : cocher, voir l’aperçu, corbeille, journal, vidage", async ({ page }) => {
   const erreurs = erreursConsole(page);
-  await page.goto("/");
+  await page.goto("/#vider");
   await finDeMesure(page);
   await toutDecocher(page);
 
@@ -68,7 +68,7 @@ test("parcours complet : cocher, voir ce qui part, corbeille, journal, vidage", 
   await expect(page.locator("#barre-action")).toBeVisible();
   await expect(page.locator("#action-texte")).toContainText("2 emplacements");
 
-  await page.getByRole("button", { name: "Voir ce qui part" }).click();
+  await page.getByRole("button", { name: "Voir l’aperçu" }).click();
   const dialogue = page.locator("#dlg-apercu");
   await expect(dialogue).toBeVisible();
   await expect(dialogue.locator("#apercu-titre")).toContainText("à la corbeille ?");
@@ -108,21 +108,21 @@ test("parcours complet : cocher, voir ce qui part, corbeille, journal, vidage", 
 });
 
 test("un programme lancé depuis la cible bloque l’action", async ({ page }) => {
-  await page.goto("/?scenario=programme");
+  await page.goto("/?scenario=programme#vider");
   await finDeMesure(page);
   await page.getByLabel("Cocher Outils lancés par npx").check();
-  await page.getByRole("button", { name: "Voir ce qui part" }).click();
+  await page.getByRole("button", { name: "Voir l’aperçu" }).click();
   await expect(page.locator("#apercu-alertes")).toContainText("Fermez d’abord : node.exe (18 fois)");
   await expect(page.locator("#apercu-valider")).toBeDisabled();
 });
 
 test("une corbeille trop petite bloque l’action, et s’agrandit depuis l’aperçu", async ({ page }) => {
   const erreurs = erreursConsole(page);
-  await page.goto("/?scenario=trop-gros");
+  await page.goto("/?scenario=trop-gros#vider");
   await finDeMesure(page);
   await toutDecocher(page);
   await page.getByLabel("Cocher Cache uv").check();
-  await page.getByRole("button", { name: "Voir ce qui part" }).click();
+  await page.getByRole("button", { name: "Voir l’aperçu" }).click();
   await expect(page.locator("#apercu-alertes")).toContainText("Tout ne tient pas dans la corbeille");
   await expect(page.locator("#apercu-valider")).toBeDisabled();
   const agrandir = page.getByRole("button", { name: "Agrandir la corbeille à 48 Go" });
@@ -137,17 +137,17 @@ test("une corbeille trop petite bloque l’action, et s’agrandit depuis l’ap
 });
 
 test("un refus du cœur est dit, et l’aperçu se refait", async ({ page }) => {
-  await page.goto("/?scenario=refus");
+  await page.goto("/?scenario=refus#vider");
   await finDeMesure(page);
   await page.getByLabel("Cocher Cache npm").check();
-  await page.getByRole("button", { name: "Voir ce qui part" }).click();
+  await page.getByRole("button", { name: "Voir l’aperçu" }).click();
   await page.locator("#apercu-valider").click();
   await expect(page.locator("#apercu-alertes")).toContainText("Rien n’a été déplacé");
   await expect(page.locator("#apercu-valider")).toHaveText("Revoir l’aperçu");
 });
 
-test("seuls les projets dormants sont cochés d’office ; « Cocher tout ce qui se recrée seul » ne coche que le vert", async ({ page }) => {
-  await page.goto("/");
+test("seuls les projets dormants sont cochés d’office ; « Cocher tous les « Se recrée seul » » ne coche que le vert", async ({ page }) => {
+  await page.goto("/#vider");
   await finDeMesure(page);
   // projet-b (151 jours) et projet-c (210 jours) dépassent les 90 jours par défaut.
   await expect(page.locator("#action-texte")).toContainText("2 emplacements");
@@ -162,7 +162,7 @@ test("seuls les projets dormants sont cochés d’office ; « Cocher tout ce qui
   await expect(page.getByLabel("Cocher projet-b")).not.toBeChecked();
   await toutDecocher(page);
   await expect(page.locator(".case:checked")).toHaveCount(0);
-  await page.getByRole("button", { name: "Cocher tout ce qui se recrée seul" }).click();
+  await page.getByRole("button", { name: "Cocher tous les «\u00a0Se recrée seul\u00a0»" }).click();
   await expect(page.getByLabel("Cocher Modèles Hugging Face")).not.toBeChecked();
   await expect(page.getByLabel("Cocher Cache uv")).toBeChecked();
   await expect(page.getByLabel("Cocher Magasin pnpm")).toBeDisabled();
@@ -170,7 +170,7 @@ test("seuls les projets dormants sont cochés d’office ; « Cocher tout ce qui
 
 test("un seul emplacement : la fenêtre envoie une clé opaque, jamais un chemin", async ({ page }) => {
   const erreurs = erreursConsole(page);
-  await page.goto("/");
+  await page.goto("/#vider");
   await finDeMesure(page);
   await toutDecocher(page);
   const ligne = page.locator('.ligne[data-id="rust-target"]');
@@ -183,7 +183,7 @@ test("un seul emplacement : la fenêtre envoie une clé opaque, jamais un chemin
   expect(await caseRegle.evaluate((c: HTMLInputElement) => c.indeterminate)).toBe(true);
   await expect(page.locator("#action-texte")).toContainText("30,0 Go");
   await expect(page.locator("#action-texte")).toContainText("1 emplacement");
-  await page.getByRole("button", { name: "Voir ce qui part" }).click();
+  await page.getByRole("button", { name: "Voir l’aperçu" }).click();
   await expect(page.locator("#apercu-groupes")).toContainText("projet-b");
   await expect(page.locator("#apercu-groupes")).not.toContainText("projet-rust");
   const preparer = (await appels(page)).find((a) => a.commande === "preparer");
@@ -198,7 +198,7 @@ test("un seul emplacement : la fenêtre envoie une clé opaque, jamais un chemin
 });
 
 test("jeux et couches partagées : montrés, jamais cochables ; le bouton ouvre le lanceur", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/#vider");
   await finDeMesure(page);
   await toutDecocher(page);
   const steam = page.locator('.ligne[data-id="steam"]');
@@ -224,7 +224,7 @@ test("jeux et couches partagées : montrés, jamais cochables ; le bouton ouvre 
 });
 
 test("le lanceur qui refuse de s’ouvrir est dit", async ({ page }) => {
-  await page.goto("/?scenario=lien");
+  await page.goto("/?scenario=lien#vider");
   await finDeMesure(page);
   await page.locator('.ligne[data-id="steam"] [data-deplier]').click();
   await page.getByRole("button", { name: "Désinstaller avec Steam : Jeu de stratégie" }).click();
@@ -232,14 +232,14 @@ test("le lanceur qui refuse de s’ouvrir est dit", async ({ page }) => {
 });
 
 test("clavier seul : cocher, ouvrir l’aperçu, Échap le ferme", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/#vider");
   await finDeMesure(page);
   const caseNpm = page.getByLabel("Cocher Cache npm");
   await caseNpm.focus();
   await page.keyboard.press("Space");
   await expect(caseNpm).toBeChecked();
   await expect(caseNpm).toBeFocused();
-  await page.getByRole("button", { name: "Voir ce qui part" }).focus();
+  await page.getByRole("button", { name: "Voir l’aperçu" }).focus();
   await page.keyboard.press("Enter");
   await expect(page.locator("#dlg-apercu")).toBeVisible();
   await page.keyboard.press("Escape");
@@ -252,7 +252,7 @@ for (const largeur of [320, 390, 820, 1440]) {
       const erreurs = erreursConsole(page);
       await page.setViewportSize({ width: largeur, height: 900 });
       await page.emulateMedia({ colorScheme: theme });
-      await page.goto("/");
+      await page.goto("/#vider");
       await finDeMesure(page);
       await page.getByLabel("Cocher Cache npm").check();
       await page.locator('[data-deplier="rust-target"]').click();
@@ -265,7 +265,7 @@ for (const largeur of [320, 390, 820, 1440]) {
       const axe = await new AxeBuilder({ page }).analyze();
       expect(axe.violations.map((v) => `${v.id} : ${v.nodes.map((n) => n.target).join(" | ")}`)).toEqual([]);
 
-      await page.getByRole("button", { name: "Voir ce qui part" }).click();
+      await page.getByRole("button", { name: "Voir l’aperçu" }).click();
       await expect(page.locator("#apercu-valider")).toBeEnabled();
       expect(await deborde()).toBe(false);
       const axeDialogue = await new AxeBuilder({ page }).include("#dlg-apercu").analyze();
@@ -292,7 +292,7 @@ for (const largeur of [320, 390, 820, 1440]) {
   }
 }
 
-test.describe("Tout le disque", () => {
+test.describe("Espace disque", () => {
   async function analyser(page: Page, scenario = "") {
     await page.goto(`/${scenario ? `?scenario=${scenario}` : ""}#disque`);
     await page.locator('[data-action="scanner"]').click();
@@ -321,7 +321,7 @@ test.describe("Tout le disque", () => {
     await entrer(page, "Utilisateur");
     await entrer(page, "AppData");
     await entrer(page, "Local");
-    await page.getByRole("button", { name: "Voir npm-cache dans Ce qui se vide" }).click();
+    await page.getByRole("button", { name: "Voir npm-cache dans Nettoyage" }).click();
     await expect(page.locator("#ecran-vider")).toBeVisible();
     await expect(page.locator('.ligne[data-id="npm"] [data-deplier]')).toHaveAttribute("aria-expanded", "true");
 
@@ -452,13 +452,13 @@ test.describe("Réglages", () => {
   });
 
   test("délai dormant : la mesure suivante suit le réglage", async ({ page }) => {
-    await page.goto("/");
+    await page.goto("/#vider");
     await finDeMesure(page);
     await expect(page.locator('.ligne[data-id="node-modules"] .ligne__meta')).toContainText("1 projet dormant");
     await page.getByRole("link", { name: "Réglages" }).first().click();
     await page.getByLabel("Signaler un projet comme dormant après").selectOption({ label: "1 an" });
     await expect(page.getByLabel("Signaler un projet comme dormant après")).toHaveValue("365");
-    await page.getByRole("link", { name: "Ce qui se vide" }).first().click();
+    await page.getByRole("link", { name: "Nettoyage" }).first().click();
     await finDeMesure(page);
     await expect(page.locator('.ligne[data-id="node-modules"] .ligne__meta')).not.toContainText("projet dormant");
   });
@@ -501,7 +501,8 @@ test.describe("Réglages", () => {
     await expect(propos).toContainText("licence MIT");
     await expect(propos).toContainText("github.com/gharel/clean");
     await expect(propos.locator("a")).toHaveCount(0);
-    await expect(propos).toContainText("Clean ne se connecte jamais à Internet");
+    await expect(propos).toContainText("Clean n’envoie rien.");
+    await expect(propos).toContainText("seulement quand vous cliquez");
   });
 
   for (const largeur of [320, 390, 820, 1440]) {
@@ -528,7 +529,7 @@ test.describe("Réglages", () => {
 test.describe("Disques virtuels (WSL, Docker)", () => {
   test("WSL : pas de case, estimation dite, aperçu complet, compacté une seule fois", async ({ page }) => {
     const erreurs = erreursConsole(page);
-    await page.goto("/");
+    await page.goto("/#vider");
     await finDeMesure(page);
     const ligne = page.locator('.ligne[data-id="wsl"]');
     await expect(ligne.locator(".case")).toHaveCount(0);
@@ -576,7 +577,7 @@ test.describe("Disques virtuels (WSL, Docker)", () => {
   });
 
   test("mode creux refusé : compactage classique, dit dans le rapport", async ({ page }) => {
-    await page.goto("/?scenario=creux-refuse");
+    await page.goto("/?scenario=creux-refuse#vider");
     await finDeMesure(page);
     await page.locator('[data-deplier="wsl"]').click();
     await page.getByRole("button", { name: "Compacter Ubuntu" }).click();
@@ -586,7 +587,7 @@ test.describe("Disques virtuels (WSL, Docker)", () => {
 
   test("Docker Desktop ouvert : compactage bloqué ; retrait définitif, jamais les volumes", async ({ page }) => {
     const erreurs = erreursConsole(page);
-    await page.goto("/?scenario=docker-ouvert");
+    await page.goto("/?scenario=docker-ouvert#vider");
     await finDeMesure(page);
     await page.locator('[data-deplier="docker"]').click();
     await page.getByRole("button", { name: "Compacter Docker Desktop" }).click();
@@ -595,7 +596,7 @@ test.describe("Disques virtuels (WSL, Docker)", () => {
     await expect(page.locator("#virtuel-valider")).toBeDisabled();
     await page.locator("#dlg-virtuel [data-fermer]").click();
 
-    await page.getByRole("button", { name: "Retirer ce que Docker n’utilise plus" }).click();
+    await page.getByRole("button", { name: "Retirer les données Docker inutilisées" }).click();
     await expect(dlg).toContainText("Définitif");
     await expect(dlg).toContainText("Les volumes, qui contiennent des données, n’en font jamais partie.");
     await expect(dlg.locator("code")).toHaveText(["docker system prune --force", "docker builder prune --force"]);
@@ -608,11 +609,11 @@ test.describe("Disques virtuels (WSL, Docker)", () => {
   });
 
   test("Docker arrêté : rien à retirer, le bouton reste désactivé", async ({ page }) => {
-    await page.goto("/");
+    await page.goto("/#vider");
     await finDeMesure(page);
     await page.locator('[data-deplier="docker"]').click();
     await expect(page.locator('.ligne[data-id="docker"]')).toContainText("inconnu tant que Docker Desktop est quitté");
-    await page.getByRole("button", { name: "Retirer ce que Docker n’utilise plus" }).click();
+    await page.getByRole("button", { name: "Retirer les données Docker inutilisées" }).click();
     await expect(page.locator("#dlg-virtuel")).toContainText("Docker ne répond pas");
     await expect(page.locator("#virtuel-valider")).toBeDisabled();
   });
@@ -622,7 +623,7 @@ test.describe("Disques virtuels (WSL, Docker)", () => {
       test(`dialogue de compactage, ${largeur} px, thème ${theme === "light" ? "clair" : "sombre"} : accessible, sans débordement`, async ({ page }) => {
         await page.setViewportSize({ width: largeur, height: 900 });
         await page.emulateMedia({ colorScheme: theme });
-        await page.goto("/?scenario=docker-ouvert");
+        await page.goto("/?scenario=docker-ouvert#vider");
         await finDeMesure(page);
         await page.locator('[data-deplier="wsl"]').click();
         await page.locator('[data-deplier="docker"]').click();
@@ -634,7 +635,7 @@ test.describe("Disques virtuels (WSL, Docker)", () => {
         const axe = await new AxeBuilder({ page }).analyze();
         expect(axe.violations.map((v) => `${v.id} : ${v.nodes.map((n) => n.target).join(" | ")}`)).toEqual([]);
         await page.locator("#dlg-virtuel [data-fermer]").click();
-        await page.getByRole("button", { name: "Retirer ce que Docker n’utilise plus" }).click();
+        await page.getByRole("button", { name: "Retirer les données Docker inutilisées" }).click();
         await expect(page.locator("#dlg-virtuel")).toContainText("Définitif");
         await finDesTransitions(page);
         const axe2 = await new AxeBuilder({ page }).analyze();
@@ -665,7 +666,7 @@ test.describe("Plus gros fichiers et doublons (spec 009)", () => {
     const modele = page.locator("#gros-espace .rang", { hasText: "modele.gguf" });
     await expect(modele).toContainText("IA");
     await modele.locator("[data-explorer]").click();
-    await page.getByRole("button", { name: "Voir modele.gguf dans Ce qui se vide" }).click();
+    await page.getByRole("button", { name: "Voir modele.gguf dans Nettoyage" }).click();
     await expect(page.locator("#ecran-vider")).toBeVisible();
     await expect(page.locator('.ligne[data-id="huggingface"] [data-deplier]')).toHaveAttribute("aria-expanded", "true");
     const liste = await appels(page);
@@ -674,7 +675,7 @@ test.describe("Plus gros fichiers et doublons (spec 009)", () => {
     expect(erreurs).toEqual([]);
   });
 
-  test("doublons : copies protégées sans case, ce qui se retélécharge coché, la dernière copie gardée", async ({ page }) => {
+  test("doublons : copies protégées sans case, les fichiers retéléchargeables cochés, la dernière copie gardée", async ({ page }) => {
     const erreurs = erreursConsole(page);
     await analyser(page);
     await chercher(page);

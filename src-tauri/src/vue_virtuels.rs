@@ -214,7 +214,7 @@ impl Service {
             "Sur un PC portable, branchez-le sur secteur avant de commencer.".to_string(),
         ];
         avertissements.push(if creux {
-            "Clean active le mode creux de la distribution (il reste actif ensuite), puis lance fstrim dedans, ce qui la démarre un instant. Si WSL refuse le mode creux, Clean passe au compactage classique : Windows demandera alors l’autorisation.".into()
+            "Clean active le mode creux de la distribution (il reste actif ensuite), puis lance fstrim dedans (elle démarre un instant). Si WSL refuse le mode creux, Clean passe au compactage classique : Windows demandera alors l’autorisation.".into()
         } else {
             "Windows demandera l’autorisation : seule une petite aide de Clean compacte le disque, puis s’arrête.".into()
         });
@@ -318,7 +318,7 @@ impl Service {
             Some(l) => l.into_iter().filter(|l| l.genre != "Local Volumes").collect(),
             None => {
                 blocages.push(
-                    "Docker ne répond pas : lancez Docker Desktop pour voir et retirer ce qui ne sert plus.".into(),
+                    "Docker ne répond pas : lancez Docker Desktop pour voir et retirer ses données inutilisées.".into(),
                 );
                 Vec::new()
             }

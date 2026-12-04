@@ -1,0 +1,152 @@
+//! Ce que l'entretien du PC demande à Windows (specs 010 à 014). Un faux le remplace dans les
+//! tests : `cargo test` ne désinstalle, ne règle, ne cherche et ne met à jour jamais rien pour de
+//! vrai.
+
+use std::path::PathBuf;
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, SystemTime};
+
+use clean_core::{demarrage, logiciels, pilotes, programmes, sante, vitesse};
+
+/// Ce que Clean demande à Windows.
+pub trait Systeme: Send + Sync {
+    /// Programmes du registre et applis du Store (lecture seule).
+    fn programmes(&self) -> (Vec<programmes::Programme>, Option<String>);
+    /// Lance la désinstallation officielle, attend la fin de l'assistant lancé (au plus 30 min)
+    /// et rend son code de sortie quand il y en a un.
+    fn desinstaller(&self, p: &programmes::Programme) -> Result<(programmes::Lancement, Option<u32>), String>;
+    fn encore_installe(&self, p: &programmes::Programme) -> bool;
+    fn executables_en_cours(&self) -> Vec<PathBuf>;
+    fn demarrage(&self, annule: &AtomicBool) -> Result<(Vec<demarrage::Entree>, Option<String>), String>;
+    /// Règle une entrée de l'utilisateur ; rend la valeur d'avant.
+    fn regler_demarrage(&self, source: demarrage::Source, nom: &str, activer: bool)
+    -> std::io::Result<Option<Vec<u8>>>;
+    fn chercher_logiciels(
+        &self,
+        accepter_sources: bool,
+        annule: &AtomicBool,
+    ) -> Result<logiciels::Analyse, logiciels::ErreurLogiciels>;
+    fn mettre_a_jour(&self, m: &logiciels::MiseAJour, accepter_licences: bool) -> logiciels::Issue;
+    fn chercher_pilotes(&self, annule: &AtomicBool) -> Result<pilotes::Recherche, pilotes::ErreurPilotes>;
+    fn sante(&self, annule: &AtomicBool) -> Result<Vec<sante::EtatVolume>, String>;
+    /// La mesure de l'écran « Vitesse » (spec 015), en lecture seule ; `processus` : avec la
+    /// mesure de 3 s du processeur et de la mémoire de chaque programme.
+    fn vitesse(&self, processus: bool, annule: &AtomicBool) -> Result<vitesse::Releve, String>;
+}
+
+/// Le vrai Windows.
+pub struct SystemeWindows;
+
+/// L'heure actuelle en FILETIME (centaines de nanosecondes depuis 1601).
+pub fn filetime_maintenant() -> u64 {
+    let secondes = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+    (secondes + 11_644_473_600) * 10_000_000
+}
+
+impl Systeme for SystemeWindows {
+    fn programmes(&self) -> (Vec<programmes::Programme>, Option<String>) {
+        programmes::lire()
+    }
+
+    fn desinstaller(&self, p: &programmes::Programme) -> Result<(programmes::Lancement, Option<u32>), String> {
+        let (lancement, assistant) = programmes::desinstaller(p).map_err(|e| e.to_string())?;
+        let code = assistant.and_then(|a| a.attendre(30 * 60 * 1000));
+        Ok((lancement, code))
+    }
+
+    fn encore_installe(&self, p: &programmes::Programme) -> bool {
+        programmes::encore_installe(p)
+    }
+
+    fn executables_en_cours(&self) -> Vec<PathBuf> {
+        programmes::executables_en_cours()
+    }
+
+    fn demarrage(&self, annule: &AtomicBool) -> Result<(Vec<demarrage::Entree>, Option<String>), String> {
+        demarrage::lire(annule)
+    }
+
+    fn regler_demarrage(
+        &self,
+        source: demarrage::Source,
+        nom: &str,
+        activer: bool,
+    ) -> std::io::Result<Option<Vec<u8>>> {
+        demarrage::regler(source, nom, activer, filetime_maintenant())
+    }
+
+    fn chercher_logiciels(
+        &self,
+        accepter_sources: bool,
+        annule: &AtomicBool,
+    ) -> Result<logiciels::Analyse, logiciels::ErreurLogiciels> {
+        logiciels::chercher(accepter_sources, annule)
+    }
+
+    fn mettre_a_jour(&self, m: &logiciels::MiseAJour, accepter_licences: bool) -> logiciels::Issue {
+        logiciels::mettre_a_jour(m, accepter_licences)
+    }
+
+    fn chercher_pilotes(&self, annule: &AtomicBool) -> Result<pilotes::Recherche, pilotes::ErreurPilotes> {
+        pilotes::chercher(annule)
+    }
+
+    fn sante(&self, annule: &AtomicBool) -> Result<Vec<sante::EtatVolume>, String> {
+        sante::lire(annule)
+    }
+
+    fn vitesse(&self, processus: bool, annule: &AtomicBool) -> Result<vitesse::Releve, String> {
+        vitesse::lire(processus, annule)
+    }
+}
+
+/// L'état de l'entretien gardé par le service entre deux commandes.
+#[derive(Default)]
+pub struct EtatEntretien {
+    /// La dernière liste des programmes : la fenêtre ne donne que leurs identifiants.
+    pub programmes: Mutex<Vec<programmes::Programme>>,
+    /// Restes proposés, par clé opaque : `(programme, chemin)`.
+    pub restes: Mutex<Vec<(String, String, PathBuf)>>,
+    /// Programmes dont la désinstallation est déjà notée au journal.
+    pub notes: Mutex<Vec<String>>,
+    /// La dernière recherche de winget et son heure (secondes depuis 1970).
+    pub logiciels: Mutex<Option<(logiciels::Analyse, u64)>>,
+    pub annule_logiciels: AtomicBool,
+    pub annule_pilotes: AtomicBool,
+    /// « Arrêter après celle-ci ».
+    pub arret_file: AtomicBool,
+    /// Une file de mises à jour tourne.
+    pub file_en_cours: AtomicBool,
+    /// Une recherche de winget, une recherche de pilotes, une désinstallation en cours : une seule
+    /// de chaque à la fois, même si la fenêtre en demandait deux.
+    pub recherche_logiciels: AtomicBool,
+    pub recherche_pilotes: AtomicBool,
+    pub desinstallation: AtomicBool,
+    /// La mesure de l'écran « Vitesse » : une à la fois, annulable.
+    pub mesure_vitesse: AtomicBool,
+    pub annule_vitesse: AtomicBool,
+}
+
+/// Tant qu'il vit, le drapeau reste levé ; il retombe tout seul, même après une erreur.
+pub struct Occupe<'a>(&'a AtomicBool);
+
+impl Drop for Occupe<'_> {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::SeqCst);
+    }
+}
+
+impl EtatEntretien {
+    pub fn remettre(drapeau: &AtomicBool) {
+        drapeau.store(false, Ordering::SeqCst);
+    }
+
+    /// Lève le drapeau, ou refuse s'il l'est déjà.
+    pub fn occuper<'a>(drapeau: &'a AtomicBool, deja: &str) -> Result<Occupe<'a>, String> {
+        if drapeau.swap(true, Ordering::SeqCst) { Err(deja.to_string()) } else { Ok(Occupe(drapeau)) }
+    }
+}
+
+/// Délai d'attente d'un assistant de désinstallation.
+pub const ATTENTE_ASSISTANT: Duration = Duration::from_secs(30 * 60);

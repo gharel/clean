@@ -147,6 +147,8 @@ impl Interdits {
             for sous in [r"Google\DriveFS", "Dropbox", r"Microsoft\OneDrive", "Clean"] {
                 interdits.ajouter_arbre(&local.join(sous));
             }
+            // Les installations par utilisateur (spec 010) : le dossier lui-même ne part jamais.
+            interdits.ajouter_exact(&local.join("Programs"));
         }
         if let Some(profil) = variable("USERPROFILE") {
             for sous in ["Dropbox", "iCloudDrive", "Google Drive", "OneDrive"] {
@@ -237,6 +239,14 @@ impl Interdits {
             }
         }
         Ok(())
+    }
+
+    /// Vrai si un dossier est trop large pour représenter un seul programme (spec 010) : racine
+    /// d'un disque, dossier protégé lui-même, ou dossier qui en contient un (`Program Files`,
+    /// `AppData\Local`, le profil…). Un dossier *dans* `Program Files` n'est pas trop large.
+    pub fn trop_large(&self, chemin: &Path) -> bool {
+        let cle = normaliser(chemin);
+        racine_refusee(&cle, chemin).is_err() || self.exacts.iter().chain(&self.arbres).any(|p| dans(&p.cle, &cle))
     }
 
     /// Refuse un chemin (canonique) protégé. Les racines de disque sont toujours refusées.

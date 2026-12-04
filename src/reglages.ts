@@ -10,7 +10,7 @@ import type { CorbeilleReglee, ListeDossiers, ReglagesVue } from "./types";
 
 let r: ReglagesVue | null = null;
 let occupe = false;
-/** Appelée quand un réglage change ce que mesure « Ce qui se vide ». */
+/** Appelée quand un réglage change la mesure du nettoyage. */
 let changement: () => void = () => {};
 
 const DOSSIER =
@@ -81,6 +81,14 @@ function rendre() {
   $<HTMLInputElement>("#rappel").checked = r.rappel;
   rendreCorbeille(r.corbeille);
   rendreTheme(themeCourant());
+  $("#liste-ecartes").innerHTML = r.ne_plus_proposer.length
+    ? r.ne_plus_proposer
+        .map(
+          (id) =>
+            `<li><span class="mono">${echapper(id)}</span><button type="button" class="ui-btn ui-btn--ghost ui-btn--sm" data-reproposer-reglage="${echapper(id)}" aria-label="Proposer de nouveau ${echapper(id)}">Proposer de nouveau</button></li>`,
+        )
+        .join("")
+    : `<li class="dossiers__vide">Aucune pour l’instant.</li>`;
 }
 
 export async function chargerReglages() {
@@ -122,6 +130,11 @@ export function brancherReglages(surChangement: () => void) {
       const index = Number(b.dataset.index);
       void modifier(() => api.retirerDossier(liste, index), "Ce dossier n’a pas été retiré").then(() =>
         $<HTMLButtonElement>(`[data-ajouter="${liste}"]`).focus(),
+      );
+    } else if (b.dataset.reproposerReglage) {
+      const id = b.dataset.reproposerReglage;
+      void modifier(() => api.nePlusProposer(id, false), "Le réglage n’a pas changé", false).then(() =>
+        $<HTMLElement>("#titre-ecartes").focus(),
       );
     } else if (b.dataset.taille) {
       const go = Number(b.dataset.taille);

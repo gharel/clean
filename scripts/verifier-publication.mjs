@@ -4,7 +4,8 @@
 // Échoue (code 1) au premier problème : aucune version ne sort avec une donnée personnelle,
 // un installateur qui demande les droits administrateur, ou une bibliothèque réseau.
 import { execFileSync } from "node:child_process";
-import { readFileSync, statSync } from "node:fs";
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
 
 const echecs = [];
 const echec = (message) => echecs.push(message);
@@ -42,6 +43,24 @@ function reseau() {
   if (conf.plugins?.updater) echec("greffon de mise à jour automatique configuré");
   const csp = conf.app?.security?.csp ?? "";
   if (/https?:\/\/(?!ipc\.localhost)/.test(csp)) echec(`la politique de contenu autorise le réseau : ${csp}`);
+
+  // ADR 0006 : aucune feature réseau de la crate `windows`, ni d'arrêt du système (spec 013).
+  const manifestes = ["crates/clean-core/Cargo.toml", "crates/clean-cli/Cargo.toml", "src-tauri/Cargo.toml"];
+  for (const m of manifestes) {
+    for (const [, feature] of readFileSync(m, "utf8").matchAll(/"((?:Win32_)?(?:Web|Networking|System_Shutdown)[A-Za-z_]*)"/g)) {
+      echec(`feature interdite de la crate windows dans ${m} : ${feature}`);
+    }
+  }
+  const sources = (dossier) =>
+    readdirSync(dossier, { withFileTypes: true }).flatMap((e) =>
+      e.isDirectory() ? sources(join(dossier, e.name)) : e.name.endsWith(".rs") ? [join(dossier, e.name)] : [],
+    );
+  for (const f of ["crates/clean-core/src", "crates/clean-cli/src", "src-tauri/src"].flatMap(sources)) {
+    const texte = readFileSync(f, "utf8");
+    for (const appel of ["ExitWindowsEx", "InitiateSystemShutdown", "InitiateShutdown", "shutdown.exe", `"QuietUninstallString"`]) {
+      if (texte.includes(appel)) echec(`appel interdit dans ${f} : ${appel}`);
+    }
+  }
 }
 
 function fichiers([installateur, portable, ...autres]) {

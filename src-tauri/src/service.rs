@@ -180,8 +180,11 @@ pub struct EntreeJournal {
     pub horodatage: u64,
     pub regle: String,
     pub nom: String,
-    /// « corbeille », « compacte » (spec 008) ou « definitif » (Docker).
+    /// « corbeille », « compacte » (spec 008), « definitif » (Docker), « desinstalle » (010),
+    /// « demarrage-desactive » ou « demarrage-reactive » (011), « mis-a-jour » (012).
     pub action: String,
+    /// Ce qui s'est passé, en clair, pour les actions de l'entretien.
+    pub detail: Option<String>,
     pub deplace: u64,
     pub saute: u64,
     /// Compactage : place rendue à Windows ; Docker : ce qu'il dit avoir retiré.
@@ -239,7 +242,7 @@ pub struct Service {
     mesure_en_cours: AtomicBool,
     /// Délai avant qu'un projet soit dit « dormant », en jours.
     pub dormant_jours: std::sync::atomic::AtomicU32,
-    /// « Tout le disque » : l'arbre du dernier parcours (spec 005).
+    /// « Espace disque » : l'arbre du dernier parcours (spec 005).
     pub disque: crate::vue_disque::EtatDisque,
     /// `%LOCALAPPDATA%\Clean\reglages.json` (spec 007), à côté de la dernière mesure.
     pub fichier_reglages: PathBuf,
@@ -253,6 +256,9 @@ pub struct Service {
     pub doublons: crate::vue_doublons::EtatDoublons,
     /// Tâche planifiée du rappel (spec 009) ; un faux dans les tests.
     pub planificateur: Box<dyn crate::vue_rappel::Planificateur>,
+    /// Programmes, démarrage, mises à jour, état des disques (specs 010 à 014) ; un faux dans les tests.
+    pub systeme: Box<dyn crate::systeme::Systeme>,
+    pub entretien: crate::systeme::EtatEntretien,
 }
 
 /// Délai par défaut avant qu'un projet soit dit « dormant ».
@@ -304,6 +310,8 @@ impl Service {
             apercus_virtuels: Mutex::new(HashMap::new()),
             doublons: crate::vue_doublons::EtatDoublons::default(),
             planificateur: Box::new(crate::vue_rappel::PlanificateurWindows),
+            systeme: Box::new(crate::systeme::SystemeWindows),
+            entretien: crate::systeme::EtatEntretien::default(),
         }
     }
 
@@ -588,9 +596,9 @@ impl Service {
             .lock()
             .map_err(|_| erreur("État interne illisible."))?
             .remove(&id)
-            .ok_or_else(|| erreur("Cet aperçu n’existe pas ou a déjà servi. Revoyez ce qui part."))?;
+            .ok_or_else(|| erreur("Cet aperçu n’existe pas ou a déjà servi. Revoyez l’aperçu."))?;
         if garde.cree.elapsed() >= VALIDITE_APERCU {
-            return Err(erreur("Cet aperçu a plus de dix minutes. Revoyez ce qui part."));
+            return Err(erreur("Cet aperçu a plus de dix minutes. Revoyez l’aperçu."));
         }
         let apercus: Vec<Apercu> = garde.regles.iter().map(|(_, a)| a.clone()).collect();
         let programmes = programmes_bloquants(&garde.programmes_regles, &apercus);
@@ -672,9 +680,30 @@ impl Service {
                     "definitif" => l["recupere"].as_u64().unwrap_or(0),
                     _ => 0,
                 };
+                let detail = match action.as_str() {
+                    "desinstalle" => Some(format!("Désinstallé : {}", l["issue"].as_str().unwrap_or("retiré"))),
+                    "demarrage-desactive" => Some("Ne se lance plus à l’ouverture de session".to_string()),
+                    "demarrage-reactive" => Some("Se lance de nouveau à l’ouverture de session".to_string()),
+                    "mis-a-jour" => Some(format!(
+                        "{} → {} : {}",
+                        l["avant"].as_str().unwrap_or("?"),
+                        l["apres"].as_str().unwrap_or("?"),
+                        match l["issue"].as_str() {
+                            Some("faite") => "fait".to_string(),
+                            Some("redemarrage") => "redémarrage nécessaire".to_string(),
+                            _ => format!("échec, {}", l["message"].as_str().unwrap_or("raison inconnue")),
+                        }
+                    )),
+                    _ => None,
+                };
+                let nom = match l["nom"].as_str() {
+                    Some(n) if detail.is_some() => n.to_string(),
+                    _ => self.nom_regle(&regle),
+                };
                 EntreeJournal {
                     horodatage: l["horodatage"].as_u64().unwrap_or(0),
-                    nom: self.nom_regle(&regle),
+                    nom,
+                    detail,
                     regle,
                     action,
                     deplace: l["rapport"]["total_deplace"].as_u64().unwrap_or(0),

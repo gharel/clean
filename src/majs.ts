@@ -1,0 +1,333 @@
+// Écran « Mises à jour » (specs 012 et 013). Rien n'est cherché sans clic. Les logiciels passent
+// par winget, une à une, après un aperçu et la case des licences ; les pilotes sont seulement
+// montrés et comparés : l'installation se fait dans Windows Update.
+import { api } from "./api";
+import { $ } from "./etat";
+import { date, echapper, pluriel, taille } from "./format";
+import { I } from "./icones";
+import type { EtapeMiseAJour, LogicielVue, LogicielsVue, Pilote, RecherchePilotes, ResumeMisesAJour } from "./types";
+
+let logiciels: LogicielsVue | null = null;
+let pilotes: RecherchePilotes | null = null;
+const coches = new Set<string>();
+let accepterSources = false;
+let rechercheLogiciels: Promise<void> | null = null;
+let recherchePilotes: Promise<void> | null = null;
+let auChangement: () => void = () => {};
+/** Les identifiants à réessayer (ceux qui étaient ouverts). */
+let aReessayer: string[] = [];
+
+const alerte = (titre: string, texte: string, type: "attention" | "info" = "attention") =>
+  `<div class="ui-alert ui-alert--${type}">${type === "attention" ? I.alerte : I.info}<p class="ui-alert__title">${titre}</p>${texte ? `<p class="ui-alert__description">${texte}</p>` : ""}</div>`;
+
+function heure(secondes: number) {
+  const d = new Date(secondes * 1000);
+  return `${date(secondes)} à ${String(d.getHours()).padStart(2, "0")}\u00a0h\u00a0${String(d.getMinutes()).padStart(2, "0")}`;
+}
+
+export const resumeMisesAJour = () => ({
+  logiciels: logiciels && !logiciels.conditions && !logiciels.winget_absent ? logiciels.logiciels.length : null,
+  pilotes: pilotes ? pilotes.pilotes.filter((p) => p.comparaison !== "plus-ancien").length : null,
+  date: logiciels?.date ?? null,
+  enCours: rechercheLogiciels !== null || recherchePilotes !== null,
+});
+
+// ---------- Logiciels ----------
+
+function ligneLogiciel(l: LogicielVue, ecarte: boolean): string {
+  const nom = `${echapper(l.nom)}${l.nom_tronque ? "…" : ""}`;
+  const notes = [
+    l.ouvert ? `<span class="ui-badge ui-badge--warning">Ouvert : fermez-le avant, Clean ne le ferme pas</span>` : "",
+    l.a_cocher_soi_meme ? `<span class="ui-badge ui-badge--secondary">Pilote, VPN ou runtime : à cocher vous-même</span>` : "",
+    l.explicite ? `<span class="ui-badge ui-badge--secondary">Épinglé ou sur demande dans winget : à cocher vous-même</span>` : "",
+  ].join("");
+  const caseHtml = ecarte
+    ? ""
+    : `<input type="checkbox" class="case" data-logiciel="${echapper(l.id)}" aria-label="Mettre à jour ${echapper(l.nom)}"${coches.has(l.id) ? " checked" : ""}>`;
+  const bouton = ecarte
+    ? `<button type="button" class="ui-btn ui-btn--link ui-btn--sm" data-reproposer="${echapper(l.id)}">Proposer de nouveau</button>`
+    : `<button type="button" class="ui-btn ui-btn--ghost ui-btn--sm" data-ecarter="${echapper(l.id)}" aria-label="Ne plus proposer ${echapper(l.nom)}">Ne plus proposer</button>`;
+  return `<li class="logiciel" data-id="${echapper(l.id)}">${caseHtml}
+    <div class="logiciel__corps"><span class="logiciel__nom">${nom}</span>${notes}
+      <span class="logiciel__meta"><span class="chiffre">${echapper(l.version)} → ${echapper(l.disponible)}</span> · ${echapper(l.source || "winget")} · <span class="mono">${echapper(l.id)}</span></span></div>
+    <div class="logiciel__action">${bouton}</div>
+  </li>`;
+}
+
+function rendreLogiciels() {
+  const zone = $("#liste-logiciels");
+  const action = $("#action-logiciels");
+  action.hidden = true;
+  if (!logiciels) {
+    zone.innerHTML = "";
+    return;
+  }
+  const v = logiciels;
+  if (v.winget_absent) {
+    zone.innerHTML = alerte(
+      echapper(v.winget_absent),
+      `Installez App Installer depuis le Microsoft Store. <button type="button" class="ui-btn ui-btn--link ui-btn--sm" data-outil="app-installer">Ouvrir le Microsoft Store</button>`,
+    );
+    return;
+  }
+  if (v.conditions) {
+    zone.innerHTML = `${alerte("winget demande d’accepter les conditions de ses sources", "Les sources de winget (Microsoft Store et dépôt de winget) ont leurs conditions d’utilisation. Clean ne les accepte jamais à votre place.", "info")}
+      <label class="case-confirmation"><input type="checkbox" id="accepter-sources"${accepterSources ? " checked" : ""}>J’accepte les conditions de Microsoft pour chercher des mises à jour avec winget</label>
+      <div><button type="button" class="ui-btn ui-btn--sm" data-action="chercher-logiciels" id="relancer-sources"${accepterSources ? "" : " disabled"}>Chercher avec ces conditions acceptées</button></div>`;
+    return;
+  }
+  const notes = [
+    `Cherché le ${heure(v.date)}.`,
+    "winget ne suit qu’une partie de vos programmes&nbsp;; les autres se mettent à jour par eux-mêmes ou depuis le site de leur éditeur.",
+    v.illisibles ? `${v.illisibles} ${pluriel(v.illisibles, "ligne illisible écartée", "lignes illisibles écartées")} (jamais devinées).` : "",
+    v.versions_inconnues ? `${v.versions_inconnues} ${pluriel(v.versions_inconnues, "programme dont winget ne connaît pas la version", "programmes dont winget ne connaît pas la version")} (non proposés).` : "",
+  ].filter(Boolean);
+  zone.innerHTML = `${
+    v.logiciels.length
+      ? `<ul class="logiciels" aria-label="Mises à jour proposées">${v.logiciels.map((l) => ligneLogiciel(l, false)).join("")}</ul>`
+      : v.illisible
+        ? alerte("Résultat illisible", "winget a répondu, mais Clean n’a pas su lire son tableau&nbsp;: rien n’est proposé. Relancez la recherche, ou mettez à jour App Installer depuis le Microsoft Store.")
+        : `<div class="vide">${I.coche}<span>Aucune mise à jour proposée par winget.</span></div>`
+  }<p class="ui-note">${notes.join(" ")}</p>${
+    v.ecartes.length
+      ? `<details class="ecartes"><summary>Jamais proposées (${v.ecartes.length})</summary><ul class="logiciels">${v.ecartes.map((l) => ligneLogiciel(l, true)).join("")}</ul></details>`
+      : ""
+  }`;
+  rendreAction();
+}
+
+function rendreAction() {
+  const n = logiciels?.logiciels.filter((l) => coches.has(l.id)).length ?? 0;
+  const action = $("#action-logiciels");
+  action.hidden = n === 0;
+  $("#action-logiciels-texte").textContent = `${n} ${pluriel(n, "mise à jour cochée", "mises à jour cochées")}`;
+  $("[data-action='apercu-logiciels']").textContent = `Mettre à jour ${n} ${pluriel(n, "programme", "programmes")}`;
+}
+
+export function chercherLogiciels(): Promise<void> {
+  if (rechercheLogiciels) return rechercheLogiciels;
+  const bouton = $<HTMLButtonElement>("[data-action='chercher-logiciels']");
+  const annuler = $("[data-action='annuler-logiciels']");
+  rechercheLogiciels = (async () => {
+    bouton.disabled = true;
+    annuler.hidden = false;
+    $("#statut-logiciels").innerHTML = `<div class="progression progression--indeterminee" aria-hidden="true"><i></i></div><p class="ui-note">winget cherche les mises à jour… (souvent moins d’une minute)</p>`;
+    auChangement();
+    try {
+      logiciels = await api.chercherLogiciels(accepterSources);
+      coches.clear();
+      for (const l of logiciels.logiciels) if (l.coche) coches.add(l.id);
+      $("#statut-logiciels").innerHTML = "";
+    } catch (e) {
+      $("#statut-logiciels").innerHTML = alerte("Recherche interrompue", echapper(String(e)));
+    } finally {
+      bouton.disabled = false;
+      annuler.hidden = true;
+      rechercheLogiciels = null;
+      rendreLogiciels();
+      auChangement();
+    }
+  })();
+  return rechercheLogiciels;
+}
+
+async function ecarter(id: string, oui: boolean) {
+  try {
+    await api.nePlusProposer(id, oui);
+    if (!logiciels) return;
+    const de = oui ? logiciels.logiciels : logiciels.ecartes;
+    const vers = oui ? logiciels.ecartes : logiciels.logiciels;
+    const i = de.findIndex((l) => l.id === id);
+    if (i >= 0) vers.push(...de.splice(i, 1));
+    coches.delete(id);
+    rendreLogiciels();
+    auChangement();
+  } catch (e) {
+    $("#statut-logiciels").innerHTML = alerte("Réglage non enregistré", echapper(String(e)));
+  }
+}
+
+// ---------- Aperçu et file ----------
+
+const ETATS: Record<EtapeMiseAJour["etat"], string> = {
+  "en-cours": "En cours…",
+  faite: "Fait",
+  redemarrage: "Redémarrage nécessaire",
+  echec: "Échec",
+  "non-lancee": "Non lancée",
+};
+
+function dialogue(corps: string, pied: string) {
+  $("#maj-corps").innerHTML = corps;
+  $("#maj-pied").innerHTML = pied;
+}
+
+function ouvrirApercu(ids: string[]) {
+  if (!logiciels) return;
+  const choisis = logiciels.logiciels.filter((l) => ids.includes(l.id));
+  if (!choisis.length) return;
+  const d = $<HTMLDialogElement>("#dlg-maj");
+  $("#maj-titre").textContent = `Mettre à jour ${choisis.length} ${pluriel(choisis.length, "programme", "programmes")}\u00a0?`;
+  dialogue(
+    `<p>${choisis.length} ${pluriel(choisis.length, "installation", "installations, une à une")}&nbsp;: comptez plusieurs minutes.</p>
+    <ul class="dialogue__liste" tabindex="0" aria-label="Programmes mis à jour">${choisis.map((l) => `<li data-maj="${echapper(l.id)}"><span>${echapper(l.nom)}<small>${echapper(l.version)} → ${echapper(l.disponible)}</small></span><span class="maj__etat">En attente</span></li>`).join("")}</ul>
+    ${alerte("Enregistrez votre travail", "Les installateurs peuvent demander les droits administrateur, fermer le programme ou redémarrer le PC.", "info")}
+    <label class="case-confirmation"><input type="checkbox" id="accepter-licences">J’accepte les conditions de licence de ces programmes</label>`,
+    `<button type="button" class="ui-btn ui-btn--outline" data-fermer>Annuler</button><button type="button" class="ui-btn" id="maj-lancer" disabled>Mettre à jour ${choisis.length} ${pluriel(choisis.length, "programme", "programmes")}</button>`,
+  );
+  d.dataset.ids = choisis.map((l) => l.id).join("\n");
+  d.showModal();
+  $<HTMLButtonElement>("#dlg-maj [data-fermer]").focus();
+}
+
+async function lancerFile() {
+  const d = $<HTMLDialogElement>("#dlg-maj");
+  const ids = (d.dataset.ids ?? "").split("\n").filter(Boolean);
+  const licence = $<HTMLInputElement>("#accepter-licences").checked;
+  $("#maj-pied").innerHTML = `<button type="button" class="ui-btn ui-btn--outline" id="maj-arreter">Arrêter après celle-ci</button>`;
+  $<HTMLInputElement>("#accepter-licences").disabled = true;
+  d.addEventListener("cancel", bloquerEchap);
+  let resume: ResumeMisesAJour | null = null;
+  try {
+    resume = await api.mettreAJourLogiciels(ids, licence, (e) => {
+      const li = document.querySelector(`#maj-corps [data-maj="${CSS.escape(e.id)}"] .maj__etat`);
+      if (li) li.textContent = e.message && e.etat !== "en-cours" ? `${ETATS[e.etat]} : ${e.message}` : ETATS[e.etat];
+      $("#maj-titre").textContent = `Mises à jour : ${e.fait} sur ${e.total}`;
+    });
+  } catch (e) {
+    $("#maj-corps").insertAdjacentHTML("beforeend", alerte("Mises à jour non lancées", echapper(String(e))));
+  }
+  d.removeEventListener("cancel", bloquerEchap);
+  if (resume) {
+    aReessayer = resume.ouverts;
+    const morceaux = [
+      `${resume.faites} ${pluriel(resume.faites, "faite", "faites")}`,
+      resume.redemarrage ? `${resume.redemarrage} à finir au redémarrage` : "",
+      resume.ouverts.length ? `${resume.ouverts.length} ${pluriel(resume.ouverts.length, "programme ouvert", "programmes ouverts")}` : "",
+      resume.echecs ? `${resume.echecs} ${pluriel(resume.echecs, "échec", "échecs")}` : "",
+      resume.non_lancees ? `${resume.non_lancees} non ${pluriel(resume.non_lancees, "lancée", "lancées")}` : "",
+    ].filter(Boolean);
+    $("#maj-titre").textContent = "Mises à jour terminées";
+    $("#maj-corps").insertAdjacentHTML(
+      "beforeend",
+      `<p role="status">${morceaux.join(", ")}.${resume.redemarre ? " Un installateur redémarre le PC : la file s’est arrêtée." : ""}</p>`,
+    );
+  }
+  $("#maj-pied").innerHTML = `${aReessayer.length ? `<button type="button" class="ui-btn ui-btn--outline" id="maj-reessayer">Réessayer ceux qui étaient ouverts</button>` : ""}<button type="button" class="ui-btn" data-fermer>Fermer</button>`;
+  void chercherLogiciels();
+}
+
+function bloquerEchap(e: Event) {
+  // Un installateur en cours n'est jamais interrompu : Échap ne ferme pas la file.
+  e.preventDefault();
+}
+
+// ---------- Pilotes ----------
+
+const COMPARAISON: Record<Pilote["comparaison"], string> = {
+  "plus-recent": "Plus récent que le vôtre",
+  "meme-date": "Même date que le vôtre",
+  "plus-ancien": "Plus ancien que le vôtre : inutile",
+  inconnue: "Pilote installé inconnu : pas de comparaison",
+};
+
+function jour(iso: string | null) {
+  return iso ? iso.split("-").reverse().join("/") : "date inconnue";
+}
+
+function lignePilote(p: Pilote): string {
+  const installe = p.installe
+    ? `Installé : ${echapper(p.installe.peripherique)}, ${p.installe.version ? `version ${echapper(p.installe.version)}, ` : ""}du ${jour(p.installe.date)}`
+    : "Installé : inconnu";
+  return `<li class="pilote">
+    <div class="pilote__corps"><span class="pilote__nom">${echapper(p.classe)}${p.fabricant ? ` · ${echapper(p.fabricant)}` : ""}</span>
+      <span class="pilote__meta">${echapper(p.titre)}</span>
+      <span class="pilote__meta">Proposé : du ${jour(p.date)}${p.version_titre ? `, version ${echapper(p.version_titre)} d’après le titre` : ""}${p.taille ? `, ${taille(p.taille)} à télécharger` : ""}</span>
+      <span class="pilote__meta">${installe}</span>
+      ${p.avertissement ? `<span class="pilote__avertissement">${I.alerte}${echapper(p.avertissement)}</span>` : ""}</div>
+    <span class="ui-badge ui-badge--${p.comparaison === "plus-recent" ? "success" : "secondary"}">${COMPARAISON[p.comparaison]}</span>
+  </li>`;
+}
+
+function rendrePilotes() {
+  const zone = $("#liste-pilotes");
+  if (!pilotes) {
+    zone.innerHTML = "";
+    return;
+  }
+  zone.innerHTML = `${
+    pilotes.pilotes.length
+      ? `<ul class="pilotes" aria-label="Pilotes proposés par Windows Update">${pilotes.pilotes.map(lignePilote).join("")}</ul>`
+      : ""
+  }${pilotes.note ? `<p class="ui-note">${echapper(pilotes.note)}</p>` : ""}`;
+}
+
+export function chercherPilotes(): Promise<void> {
+  if (recherchePilotes) return recherchePilotes;
+  const bouton = $<HTMLButtonElement>("[data-action='chercher-pilotes']");
+  const annuler = $("[data-action='annuler-pilotes']");
+  recherchePilotes = (async () => {
+    bouton.disabled = true;
+    annuler.hidden = false;
+    $("#statut-pilotes").innerHTML = `<div class="progression progression--indeterminee" aria-hidden="true"><i></i></div><p class="ui-note">Windows Update cherche les pilotes… (souvent 30&nbsp;s)</p>`;
+    auChangement();
+    try {
+      pilotes = await api.chercherPilotes();
+      $("#statut-pilotes").innerHTML = "";
+    } catch (e) {
+      $("#statut-pilotes").innerHTML = alerte("Recherche interrompue", echapper(String(e)));
+    } finally {
+      bouton.disabled = false;
+      annuler.hidden = true;
+      recherchePilotes = null;
+      rendrePilotes();
+      auChangement();
+    }
+  })();
+  return recherchePilotes;
+}
+
+/** « Chercher les mises à jour » du bilan : logiciels et pilotes ensemble. */
+export async function chercherTout() {
+  await Promise.all([chercherLogiciels(), chercherPilotes()]);
+}
+
+export function brancherMisesAJour(surChangement: () => void) {
+  auChangement = surChangement;
+  document.addEventListener("click", (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>("button");
+    if (!b) return;
+    if (b.dataset.action === "chercher-logiciels") void chercherLogiciels();
+    else if (b.dataset.action === "annuler-logiciels") void api.annulerLogiciels();
+    else if (b.dataset.action === "chercher-pilotes") void chercherPilotes();
+    else if (b.dataset.action === "annuler-pilotes") void api.annulerPilotes();
+    else if (b.dataset.action === "apercu-logiciels") ouvrirApercu([...coches]);
+    else if (b.dataset.ecarter) void ecarter(b.dataset.ecarter, true);
+    else if (b.dataset.reproposer) void ecarter(b.dataset.reproposer, false);
+    else if (b.id === "maj-lancer") void lancerFile();
+    else if (b.id === "maj-arreter") {
+      void api.arreterMisesAJour();
+      (b as HTMLButtonElement).disabled = true;
+      b.textContent = "Arrêt après celle-ci…";
+    } else if (b.id === "maj-reessayer") {
+      const ids = aReessayer;
+      $<HTMLDialogElement>("#dlg-maj").close();
+      for (const id of ids) coches.add(id);
+      ouvrirApercu(ids);
+    }
+  });
+  document.addEventListener("change", (e) => {
+    const c = e.target as HTMLInputElement;
+    if (c.dataset.logiciel) {
+      if (c.checked) coches.add(c.dataset.logiciel);
+      else coches.delete(c.dataset.logiciel);
+      rendreAction();
+    } else if (c.id === "accepter-sources") {
+      accepterSources = c.checked;
+      $<HTMLButtonElement>("#relancer-sources").disabled = !c.checked;
+    } else if (c.id === "accepter-licences") {
+      $<HTMLButtonElement>("#maj-lancer").disabled = !c.checked;
+    }
+  });
+}
+

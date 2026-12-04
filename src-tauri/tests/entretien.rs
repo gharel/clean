@@ -1,0 +1,495 @@
+//! Entretien du PC (specs 010 à 014) côté service, avec un faux Windows : rien n'est désinstallé,
+//! réglé, cherché ni mis à jour pour de vrai. On vérifie ce que la fenêtre peut et ne peut pas
+//! obtenir.
+
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+use std::collections::HashMap;
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+
+use clean_app::service::Service;
+use clean_app::systeme::Systeme;
+use clean_core::catalogue::{Catalogue, INTEGRE};
+use clean_core::chemins::{self, Interdits};
+use clean_core::corbeille::{Corbeille, EtatCorbeille, Garde, ResultatRecyclage};
+use clean_core::demarrage::{self, Entree, Etat, Niveau, Source};
+use clean_core::journal::Journal;
+use clean_core::logiciels::{self, Analyse, ErreurLogiciels, Issue, MiseAJour};
+use clean_core::pilotes;
+use clean_core::programmes::{Desinstallation, Lancement, Origine, Programme, Protection};
+use clean_core::sante;
+use clean_core::vitesse::{self, Verdict};
+
+static COMPTEUR: AtomicU64 = AtomicU64::new(0);
+
+/// Ce que le faux Windows a reçu.
+#[derive(Default)]
+struct Appels {
+    desinstallations: Mutex<Vec<String>>,
+    reglages: Mutex<Vec<(String, bool)>>,
+    mises_a_jour: Mutex<Vec<(String, bool)>>,
+    recherches_logiciels: AtomicUsize,
+    recherches_pilotes: AtomicUsize,
+    /// Mesures de la vitesse, avec ou sans les processus.
+    mesures_vitesse: Mutex<Vec<bool>>,
+}
+
+struct FauxWindows {
+    appels: Arc<Appels>,
+    programmes: Vec<Programme>,
+    /// Programmes encore installés (les autres sont « désinstallés »).
+    installes: Arc<Mutex<Vec<String>>>,
+    entrees: Arc<Mutex<Vec<Entree>>>,
+    analyse: Analyse,
+    /// Code d'échec rendu par winget pour un identifiant.
+    echecs: HashMap<String, u32>,
+    en_cours: Vec<PathBuf>,
+}
+
+impl Systeme for FauxWindows {
+    fn programmes(&self) -> (Vec<Programme>, Option<String>) {
+        (self.programmes.clone(), None)
+    }
+    fn desinstaller(&self, p: &Programme) -> Result<(Lancement, Option<u32>), String> {
+        self.appels.desinstallations.lock().unwrap().push(p.id.clone());
+        self.installes.lock().unwrap().retain(|i| i != &p.id);
+        Ok((Lancement::Assistant, Some(0)))
+    }
+    fn encore_installe(&self, p: &Programme) -> bool {
+        self.installes.lock().unwrap().contains(&p.id)
+    }
+    fn executables_en_cours(&self) -> Vec<PathBuf> {
+        self.en_cours.clone()
+    }
+    fn demarrage(&self, _annule: &AtomicBool) -> Result<(Vec<Entree>, Option<String>), String> {
+        Ok((self.entrees.lock().unwrap().clone(), None))
+    }
+    fn regler_demarrage(&self, source: Source, nom: &str, activer: bool) -> io::Result<Option<Vec<u8>>> {
+        self.appels.reglages.lock().unwrap().push((format!("{}:{nom}", source.nom()), activer));
+        for e in self.entrees.lock().unwrap().iter_mut().filter(|e| e.nom == nom) {
+            e.etat = if activer { Etat::Activee } else { Etat::Desactivee };
+        }
+        Ok(Some(vec![2, 0, 0, 0]))
+    }
+    fn chercher_logiciels(&self, _accepter: bool, _annule: &AtomicBool) -> Result<Analyse, ErreurLogiciels> {
+        self.appels.recherches_logiciels.fetch_add(1, Ordering::SeqCst);
+        Ok(self.analyse.clone())
+    }
+    fn mettre_a_jour(&self, m: &MiseAJour, accepter_licences: bool) -> Issue {
+        self.appels.mises_a_jour.lock().unwrap().push((m.id.clone(), accepter_licences));
+        match self.echecs.get(&m.id) {
+            // La même lecture des codes que le vrai winget.
+            Some(&code) => logiciels::issue(Some(code)),
+            None => Issue::Faite,
+        }
+    }
+    fn chercher_pilotes(&self, _annule: &AtomicBool) -> Result<pilotes::Recherche, pilotes::ErreurPilotes> {
+        self.appels.recherches_pilotes.fetch_add(1, Ordering::SeqCst);
+        Ok(pilotes::Recherche { pilotes: Vec::new(), gere: false, note: Some(pilotes::RIEN_DE_PLUS_RECENT.into()) })
+    }
+    fn sante(&self, _annule: &AtomicBool) -> Result<Vec<sante::EtatVolume>, String> {
+        let etat = sante::Etat::Avertissement;
+        Ok(vec![sante::EtatVolume {
+            volume: "C:".into(),
+            support: Some("SSD".into()),
+            etat,
+            phrase: etat.phrase().into(),
+        }])
+    }
+    fn vitesse(&self, processus: bool, _annule: &AtomicBool) -> Result<vitesse::Releve, String> {
+        self.appels.mesures_vitesse.lock().unwrap().push(processus);
+        const GO: u64 = 1024 * 1024 * 1024;
+        Ok(vitesse::Releve {
+            depuis_demarrage: Some(3600),
+            redemarrage_attendu: Some(true),
+            memoire_totale: Some(16 * GO),
+            memoire_libre: Some(GO),
+            programmes: processus.then(|| {
+                vec![vitesse::Programme { nom: "programme-a".into(), processus: 2, memoire: 4 * GO, processeur: 3.0 }]
+            }),
+            ..Default::default()
+        })
+    }
+}
+
+struct CorbeilleFactice;
+
+impl Corbeille for CorbeilleFactice {
+    fn etat(&self, volume: &str) -> io::Result<EtatCorbeille> {
+        Ok(EtatCorbeille {
+            volume: volume.into(),
+            max: u64::MAX / 2,
+            occupee: 0,
+            desactivee: false,
+            max_par_defaut: true,
+        })
+    }
+    fn recycler(&self, _chemins: &[PathBuf], _garde: Garde) -> io::Result<Vec<ResultatRecyclage>> {
+        panic!("BANC D’ESSAI : rien ne part à la corbeille dans ces tests");
+    }
+}
+
+struct Monde {
+    racine: PathBuf,
+    service: Service,
+    appels: Arc<Appels>,
+    installes: Arc<Mutex<Vec<String>>>,
+    entrees: Arc<Mutex<Vec<Entree>>>,
+}
+
+impl Drop for Monde {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.racine);
+    }
+}
+
+fn programme(id: &str, nom: &str, emplacement: Option<&Path>, desinstallation: Desinstallation) -> Programme {
+    Programme {
+        id: id.into(),
+        origine: Origine::Utilisateur,
+        cle: nom.into(),
+        nom: nom.into(),
+        editeur: Some("Éditeur Exemple".into()),
+        version: Some("1.0".into()),
+        date: None,
+        date_approximative: true,
+        emplacement: emplacement.map(Path::to_path_buf),
+        taille_declaree: None,
+        dossier_donnees: None,
+        desinstallation,
+        protection: None,
+        lanceur: None,
+    }
+}
+
+fn entree(source: Source, nom: &str, niveau: Niveau) -> Entree {
+    Entree {
+        id: format!("{}:{nom}", source.nom()),
+        source,
+        nom: nom.into(),
+        nom_affiche: nom.into(),
+        commande: format!(r#""C:\Exemple\{nom}.exe""#),
+        cible: Some(PathBuf::from(format!(r"C:\Exemple\{nom}.exe"))),
+        cible_existe: true,
+        script_inconnu: false,
+        editeur: None,
+        etat: Etat::Activee,
+        niveau,
+        conseil: String::new(),
+        systeme: false,
+        declencheurs: Vec::new(),
+        pour_tous: source.reglable_par_clean(),
+    }
+}
+
+fn maj(nom: &str, id: &str) -> MiseAJour {
+    MiseAJour {
+        nom: nom.into(),
+        nom_tronque: false,
+        id: id.into(),
+        version: "1.0".into(),
+        disponible: "2.0".into(),
+        source: "winget".into(),
+        explicite: false,
+    }
+}
+
+fn monde() -> Monde {
+    let n = COMPTEUR.fetch_add(1, Ordering::SeqCst);
+    let racine = std::env::temp_dir().join("clean-essai").join(format!("entretien-{}-{n}", std::process::id()));
+    let _ = fs::remove_dir_all(&racine);
+    let local = racine.join(r"Utilisateur\AppData\Local");
+    let roaming = racine.join(r"Utilisateur\AppData\Roaming");
+    for d in [local.join(r"Programs\Exemple"), roaming.join("Exemple"), local.join("Ouvert")] {
+        fs::create_dir_all(&d).unwrap();
+        fs::write(d.join("fichier.txt"), b"contenu").unwrap();
+    }
+    let racine = fs::canonicalize(&racine).unwrap();
+    let sans = |p: PathBuf| {
+        let t = p.display().to_string();
+        t.strip_prefix(r"\\?\").unwrap_or(&t).to_string()
+    };
+    let local = PathBuf::from(sans(racine.join(r"Utilisateur\AppData\Local")));
+    let env: HashMap<String, String> = HashMap::from([
+        ("USERPROFILE".to_string(), sans(racine.join("Utilisateur"))),
+        ("LOCALAPPDATA".to_string(), local.display().to_string()),
+        ("APPDATA".to_string(), sans(racine.join(r"Utilisateur\AppData\Roaming"))),
+        ("TEMP".to_string(), local.join("Temp").display().to_string()),
+    ]);
+    let lire = move |n: &str| env.get(n).cloned();
+    let interdits = Interdits::du_systeme();
+    let catalogue = Catalogue::charger(INTEGRE, &interdits, &lire).unwrap();
+    let mut service = Service::nouveau(
+        interdits,
+        catalogue,
+        Box::new(lire),
+        Box::new(CorbeilleFactice),
+        Journal { chemin: racine.join(r"donnees\journal.jsonl") },
+        racine.join(r"donnees\derniere-mesure.json"),
+        "C:\\".to_string(),
+    );
+    let commande = |exe: &str| Desinstallation::Commande { exe: PathBuf::from(exe), arguments: "/x".into() };
+    let mut protege = programme("hkcu:Protege", "Protégé", None, commande(r"C:\P\u.exe"));
+    protege.protection = Some(Protection::NecessaireAClean);
+    let programmes = vec![
+        programme("hkcu:Exemple", "Exemple", Some(&local.join(r"Programs\Exemple")), commande(r"C:\E\u.exe")),
+        programme("hkcu:Ouvert", "Logiciel ouvert", Some(&local.join("Ouvert")), commande(r"C:\O\u.exe")),
+        protege,
+        programme("hkcu:Rien", "Sans commande", None, Desinstallation::Parametres { raison: "aucune".into() }),
+    ];
+    let appels = Arc::new(Appels::default());
+    let entrees = Arc::new(Mutex::new(vec![
+        entree(Source::HkcuRun, "Moi", Niveau::Desactivable),
+        entree(Source::HklmRun, "Machine", Niveau::Desactivable),
+        entree(Source::Tache, "Tache", Niveau::AVousDeVoir),
+    ]));
+    let installes = Arc::new(Mutex::new(programmes.iter().map(|p| p.id.clone()).collect::<Vec<_>>()));
+    service.systeme = Box::new(FauxWindows {
+        appels: Arc::clone(&appels),
+        programmes,
+        installes: Arc::clone(&installes),
+        entrees: Arc::clone(&entrees),
+        analyse: Analyse {
+            mises_a_jour: vec![
+                maj("App Installer", "Microsoft.AppInstaller"),
+                maj("Éditeur de texte", "Exemple.Editeur"),
+                maj("Logiciel ouvert", "Exemple.Ouvert"),
+                maj("Exemple Desktop Runtime", "Exemple.Runtime"),
+                maj("Encore ouvert", "Exemple.Verrouille"),
+            ],
+            illisibles: 1,
+            versions_inconnues: Some(3),
+            illisible: false,
+        },
+        echecs: HashMap::from([
+            ("Exemple.Verrouille".to_string(), 0x8A15_0101),
+            ("Exemple.Runtime".to_string(), 0x8A15_010B),
+        ]),
+        en_cours: vec![local.join(r"Ouvert\ouvert.exe")],
+    });
+    Monde { racine, service, appels, installes, entrees }
+}
+
+#[test]
+fn ouvrir_les_ecrans_ne_cherche_rien_sur_le_reseau() {
+    let m = monde();
+    let _ = m.service.bilan();
+    let _ = m.service.programmes();
+    let _ = m.service.demarrage().unwrap();
+    let _ = m.service.sante_disques().unwrap();
+    assert_eq!(m.appels.recherches_logiciels.load(Ordering::SeqCst), 0);
+    assert_eq!(m.appels.recherches_pilotes.load(Ordering::SeqCst), 0);
+    assert_eq!(m.service.bilan().logiciels_cherches_le, None, "« Pas encore cherchées »");
+}
+
+#[test]
+fn sante_en_alerte_sans_note() {
+    let m = monde();
+    let s = m.service.sante_disques().unwrap();
+    assert!(s[0].alerte && s[0].phrase.contains("Sauvegardez"));
+}
+
+#[test]
+fn desinstaller_seulement_ce_que_la_liste_permet() {
+    let m = monde();
+    let liste = m.service.programmes();
+    assert_eq!(liste.programmes.len(), 4);
+    let protege = liste.programmes.iter().find(|p| p.id == "hkcu:Protege").unwrap();
+    assert!(protege.refus.is_some() && protege.geste.is_none());
+    assert!(m.service.desinstaller_programme("hkcu:Protege").is_err());
+    assert!(m.service.desinstaller_programme("hkcu:Rien").is_err());
+    assert!(m.service.desinstaller_programme("hkcu:Inconnu").is_err());
+    assert!(m.service.desinstaller_programme(r"C:\Windows\System32\cmd.exe").is_err());
+    assert!(m.appels.desinstallations.lock().unwrap().is_empty(), "aucun refus ne lance quoi que ce soit");
+    assert!(m.service.restes_programme("hkcu:Exemple").is_err(), "pas de restes tant qu'il est installé");
+
+    let d = m.service.desinstaller_programme("hkcu:Exemple").unwrap();
+    assert!(!d.encore_installe);
+    assert_eq!(d.message.as_deref(), Some("terminé"));
+    assert_eq!(*m.appels.desinstallations.lock().unwrap(), ["hkcu:Exemple"]);
+    assert!(!m.service.verifier_programme("hkcu:Exemple").unwrap());
+    let journal = m.service.journal();
+    assert_eq!(journal.iter().filter(|e| e.action == "desinstalle").count(), 1, "noté une seule fois");
+}
+
+#[test]
+fn restes_avec_apercu_et_refus() {
+    let m = monde();
+    let _ = m.service.programmes();
+    m.installes.lock().unwrap().retain(|i| i != "hkcu:Exemple");
+    let restes = m.service.restes_programme("hkcu:Exemple").unwrap();
+    let installation = restes.iter().find(|r| r.chemin.ends_with(r"Programs\Exemple")).unwrap();
+    assert!(installation.coche && installation.deplacable, "l'ancien dossier d'installation est coché d'office");
+    let reglages = restes.iter().find(|r| r.chemin.ends_with(r"Roaming\Exemple")).unwrap();
+    assert!(!reglages.coche, "un dossier trouvé par son nom n'est jamais coché d'office");
+    assert!(!restes.iter().any(|r| r.chemin.ends_with("Ouvert")), "jamais le dossier d'un autre programme");
+
+    let apercu = m.service.preparer_restes("hkcu:Exemple", std::slice::from_ref(&installation.cle)).unwrap();
+    assert_eq!(apercu.groupes.len(), 1);
+    assert!(apercu.groupes[0].refus.is_none());
+    assert!(apercu.taille > 0);
+    assert!(m.service.preparer_restes("hkcu:Exemple", &["cle-inventee".into()]).is_err());
+    assert!(
+        m.service.preparer_restes("hkcu:Ouvert", std::slice::from_ref(&installation.cle)).is_err(),
+        "clé d'un autre programme"
+    );
+    assert!(m.service.preparer_restes("hkcu:Exemple", &[]).is_err());
+}
+
+#[test]
+fn demarrage_regle_seulement_les_entrees_de_l_utilisateur() {
+    let m = monde();
+    let vue = m.service.demarrage().unwrap();
+    assert_eq!(vue.actives, 3);
+    let moi = vue.entrees.iter().find(|e| e.entree.id == "hkcu-run:Moi").unwrap();
+    assert!(moi.reglable && moi.ailleurs.is_none());
+    let machine = vue.entrees.iter().find(|e| e.entree.id == "hklm-run:Machine").unwrap();
+    assert!(!machine.reglable && machine.ailleurs.is_some());
+
+    assert!(m.service.regler_demarrage("hklm-run:Machine", false).is_err());
+    assert!(m.service.regler_demarrage("tache:Tache", false).is_err());
+    assert!(m.service.regler_demarrage("hkcu-run:Absent", false).is_err());
+    assert!(m.service.regler_demarrage("n-importe-quoi", false).is_err());
+    assert!(m.appels.reglages.lock().unwrap().is_empty());
+
+    assert_eq!(m.service.regler_demarrage("hkcu-run:Moi", false).unwrap(), Etat::Desactivee);
+    assert_eq!(*m.appels.reglages.lock().unwrap(), [("hkcu-run:Moi".to_string(), false)]);
+    let journal = m.service.journal();
+    assert_eq!(journal[0].action, "demarrage-desactive");
+    assert_eq!(journal[0].nom, "Moi");
+    let lignes = Journal { chemin: m.racine.join(r"donnees\journal.jsonl") }.lire().unwrap();
+    assert_eq!(lignes[0]["avant"], "02000000", "la valeur d'avant est gardée");
+}
+
+#[test]
+fn reactive_toute_seule() {
+    let m = monde();
+    m.service.regler_demarrage("hkcu-run:Moi", false).unwrap();
+    assert!(!m.service.demarrage().unwrap().entrees.iter().any(|e| e.reactive_seul));
+    // Le programme se remet lui-même au démarrage, sans passer par Clean.
+    m.entrees.lock().unwrap()[0].etat = Etat::Activee;
+    let vue = m.service.demarrage().unwrap();
+    assert!(vue.entrees.iter().find(|e| e.entree.id == "hkcu-run:Moi").unwrap().reactive_seul);
+    // Réactivée par Clean : plus « toute seule ».
+    m.service.regler_demarrage("hkcu-run:Moi", true).unwrap();
+    assert!(!m.service.demarrage().unwrap().entrees.iter().any(|e| e.reactive_seul));
+}
+
+#[test]
+fn mises_a_jour_au_clic_une_a_une() {
+    let m = monde();
+    assert!(
+        m.service.mettre_a_jour_logiciels(&["Exemple.Editeur".into()], true, &|_| {}).is_err(),
+        "pas avant une recherche"
+    );
+    let vue = m.service.chercher_logiciels(false).unwrap();
+    assert_eq!(m.appels.recherches_logiciels.load(Ordering::SeqCst), 1);
+    let ligne = |id: &str| vue.logiciels.iter().find(|l| l.mise_a_jour.id == id).unwrap();
+    assert!(ligne("Exemple.Editeur").coche);
+    assert!(ligne("Exemple.Ouvert").ouvert && !ligne("Exemple.Ouvert").coche, "un programme ouvert n'est pas coché");
+    assert!(ligne("Exemple.Runtime").a_cocher_soi_meme && !ligne("Exemple.Runtime").coche);
+    assert_eq!(vue.illisibles, 1);
+
+    assert!(
+        m.service.mettre_a_jour_logiciels(&["Exemple.Editeur".into()], false, &|_| {}).is_err(),
+        "licence obligatoire"
+    );
+    assert!(m.service.mettre_a_jour_logiciels(&["Exemple.Invente".into()], true, &|_| {}).is_err());
+    assert!(m.appels.mises_a_jour.lock().unwrap().is_empty());
+
+    let etapes = Mutex::new(Vec::new());
+    let ids = ["Microsoft.AppInstaller", "Exemple.Editeur", "Exemple.Verrouille"].map(String::from);
+    let resume = m
+        .service
+        .mettre_a_jour_logiciels(&ids, true, &|e| etapes.lock().unwrap().push((e.id.clone(), e.etat)))
+        .unwrap();
+    let faites: Vec<String> = m.appels.mises_a_jour.lock().unwrap().iter().map(|(i, _)| i.clone()).collect();
+    assert_eq!(faites, ["Exemple.Editeur", "Exemple.Verrouille", "Microsoft.AppInstaller"], "App Installer en dernier");
+    assert!(m.appels.mises_a_jour.lock().unwrap().iter().all(|(_, licence)| *licence));
+    assert_eq!(resume.faites, 2);
+    assert_eq!(resume.ouverts, ["Exemple.Verrouille"]);
+    assert_eq!(etapes.lock().unwrap().len(), 6, "en cours puis issue, pour chacune");
+    assert_eq!(m.service.journal().iter().filter(|e| e.action == "mis-a-jour").count(), 3);
+}
+
+/// Un installateur qui redémarre le PC (0x8A15010B) arrête la file : aucun autre n'est lancé.
+#[test]
+fn un_installateur_qui_redemarre_arrete_la_file() {
+    let m = monde();
+    m.service.chercher_logiciels(false).unwrap();
+    let ids = ["Exemple.Runtime", "Exemple.Editeur", "Microsoft.AppInstaller"].map(String::from);
+    let etapes = Mutex::new(Vec::new());
+    let resume = m
+        .service
+        .mettre_a_jour_logiciels(&ids, true, &|e| etapes.lock().unwrap().push((e.id.clone(), e.etat)))
+        .unwrap();
+    let lancees: Vec<String> = m.appels.mises_a_jour.lock().unwrap().iter().map(|(i, _)| i.clone()).collect();
+    assert_eq!(lancees, ["Exemple.Runtime"]);
+    assert!(resume.redemarre);
+    assert_eq!((resume.faites, resume.non_lancees), (0, 2));
+    let etapes = etapes.lock().unwrap();
+    assert!(etapes.contains(&("Exemple.Editeur".to_string(), "non-lancee")));
+    assert!(etapes.contains(&("Microsoft.AppInstaller".to_string(), "non-lancee")));
+}
+
+#[test]
+fn ne_plus_proposer_dans_les_reglages() {
+    let m = monde();
+    m.service.ne_plus_proposer("Exemple.Editeur", true).unwrap();
+    assert_eq!(m.service.reglages().ne_plus_proposer, ["Exemple.Editeur"]);
+    let vue = m.service.chercher_logiciels(false).unwrap();
+    assert!(vue.ecartes.iter().any(|l| l.mise_a_jour.id == "Exemple.Editeur" && !l.coche));
+    assert!(!vue.logiciels.iter().any(|l| l.mise_a_jour.id == "Exemple.Editeur"));
+    assert!(m.service.ne_plus_proposer("pas un id; calc", true).is_err());
+    m.service.ne_plus_proposer("Exemple.Editeur", false).unwrap();
+    assert!(m.service.reglages().ne_plus_proposer.is_empty());
+}
+
+#[test]
+fn le_faux_ne_touche_que_son_bac() {
+    let m = monde();
+    assert!(chemins::est_strictement_dans(&m.racine, &std::env::temp_dir()));
+    let _ = demarrage::PARAMETRES_DEMARRAGE;
+}
+
+/// Une seule recherche, une seule désinstallation à la fois ; le drapeau retombe tout seul.
+/// L'écran « Vitesse » mesure et ne règle rien : aucune désinstallation, aucun réglage, aucune
+/// mise à jour ; le démarrage vient de la liste de la 011 ; « Non lu » là où rien n'a été lu.
+#[test]
+fn la_vitesse_mesure_sans_rien_regler() {
+    let m = monde();
+    let v = m.service.vitesse(true).unwrap();
+    assert!(v.processus);
+    let id = |id: &str| v.constats.iter().find(|c| c.id == id).unwrap();
+    assert_eq!(id("redemarrage").verdict, Verdict::ARegler, "mise à jour en attente");
+    assert_eq!(id("memoire").verdict, Verdict::ARegler, "94 %, 1 Go disponible");
+    assert_eq!(id("memoire").programmes[0].nom, "programme-a");
+    assert_eq!(id("antivirus").verdict, Verdict::NonLu, "rien lu : jamais « En ordre »");
+    assert_eq!(v.a_regler, v.constats.iter().filter(|c| c.verdict == Verdict::ARegler).count());
+    let desactivables = m.service.demarrage().unwrap().desactivables;
+    assert_eq!(id("demarrage").verdict, if desactivables > 0 { Verdict::AVousDeVoir } else { Verdict::EnOrdre });
+    // Sans les processus (bilan) : pas de point Processeur.
+    let b = m.service.vitesse(false).unwrap();
+    assert!(b.constats.iter().all(|c| c.id != "processeur"));
+    assert_eq!(*m.appels.mesures_vitesse.lock().unwrap(), [true, false]);
+    assert!(m.appels.desinstallations.lock().unwrap().is_empty());
+    assert!(m.appels.reglages.lock().unwrap().is_empty());
+    assert!(m.appels.mises_a_jour.lock().unwrap().is_empty());
+    assert_eq!(m.appels.recherches_logiciels.load(Ordering::SeqCst), 0);
+    assert_eq!(m.appels.recherches_pilotes.load(Ordering::SeqCst), 0);
+}
+
+#[test]
+fn une_seule_operation_a_la_fois() {
+    use clean_app::systeme::EtatEntretien;
+    let etat = EtatEntretien::default();
+    let premiere = EtatEntretien::occuper(&etat.recherche_logiciels, "déjà").unwrap();
+    assert_eq!(EtatEntretien::occuper(&etat.recherche_logiciels, "déjà").err().as_deref(), Some("déjà"));
+    assert!(EtatEntretien::occuper(&etat.recherche_pilotes, "déjà").is_ok(), "drapeaux séparés");
+    drop(premiere);
+    assert!(EtatEntretien::occuper(&etat.recherche_logiciels, "déjà").is_ok());
+}

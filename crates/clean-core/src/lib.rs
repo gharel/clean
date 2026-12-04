@@ -9,18 +9,27 @@
 pub mod apercu;
 pub mod catalogue;
 pub mod chemins;
+pub mod commande;
 pub mod corbeille;
+pub mod demarrage;
 pub mod disque;
 pub mod doublons;
 pub mod eleve;
 pub mod format;
 pub mod journal;
+pub mod logiciels;
 pub mod mesure;
 pub mod mft;
+pub mod outils;
+pub mod pilotes;
+pub mod powershell;
+pub mod programmes;
 pub mod rappel;
 pub mod reglages;
+pub mod sante;
 mod sources;
 pub mod virtuels;
+pub mod vitesse;
 
 #[allow(unsafe_code)]
 mod win;

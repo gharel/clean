@@ -4,11 +4,17 @@
 #![forbid(unsafe_code)]
 
 pub mod service;
+pub mod systeme;
+pub mod vue_bilan;
+pub mod vue_demarrage;
 pub mod vue_disque;
 pub mod vue_doublons;
+pub mod vue_mises_a_jour;
+pub mod vue_programmes;
 pub mod vue_rappel;
 pub mod vue_reglages;
 pub mod vue_virtuels;
+pub mod vue_vitesse;
 
 use std::sync::Arc;
 
@@ -22,8 +28,12 @@ use clean_core::journal::Journal;
 use service::{
     ApercuVue, DemandeVidage, EntreeJournal, Espace, MesureSauvee, RapportVue, RegleVue, Service, dossier_donnees,
 };
+use vue_bilan::{BilanVue, SanteVue};
+use vue_demarrage::DemarrageVue;
 use vue_disque::{Cible, NiveauDisque, ResumeDisque, VolumeDisque};
 use vue_doublons::{DoublonsVue, GrosFichier};
+use vue_mises_a_jour::{LogicielsVue, ResumeMisesAJour};
+use vue_programmes::{DesinstallationVue, ProgrammesVue, ResteVue};
 use vue_reglages::{CorbeilleReglee, Liste, ReglagesVue};
 use vue_virtuels::{CompactageVue, DockerVue, RapportCompactage, RapportDocker};
 
@@ -269,6 +279,143 @@ async fn gros_fichiers(generation: u32, nombre: u32, etat: State<'_, Etat>) -> R
     a_part(&etat, move |s| s.gros_fichiers(generation, nombre)).await
 }
 
+// ---------------------------------------------------------------------------------------------
+// Entretien du PC (specs 010 à 014)
+// ---------------------------------------------------------------------------------------------
+
+#[tauri::command]
+async fn bilan(etat: State<'_, Etat>) -> Result<BilanVue, String> {
+    a_part(&etat, |s| Ok(s.bilan())).await
+}
+
+#[tauri::command]
+async fn sante_disques(etat: State<'_, Etat>) -> Result<Vec<SanteVue>, String> {
+    a_part(&etat, |s| s.sante_disques()).await
+}
+
+#[tauri::command]
+async fn programmes(etat: State<'_, Etat>) -> Result<ProgrammesVue, String> {
+    a_part(&etat, |s| Ok(s.programmes())).await
+}
+
+/// Mesure le dossier de chaque programme ; chaque taille arrive par l'événement `programme-taille`.
+#[tauri::command]
+async fn mesurer_programmes(app: AppHandle, etat: State<'_, Etat>) -> Result<(), String> {
+    a_part(&etat, move |s| {
+        s.mesurer_programmes(&|t| {
+            let _ = app.emit("programme-taille", t);
+        })
+    })
+    .await
+}
+
+/// Lance l'assistant de l'éditeur (visible) ; une adresse de lanceur de jeux est ouverte par le Shell.
+#[tauri::command]
+async fn desinstaller_programme(id: String, etat: State<'_, Etat>) -> Result<DesinstallationVue, String> {
+    let resultat = a_part(&etat, move |s| s.desinstaller_programme(&id)).await?;
+    if let clean_core::programmes::Lancement::Adresse { adresse } = &resultat.lancement {
+        std::process::Command::new("explorer.exe").arg(adresse).spawn().map_err(|e| e.to_string())?;
+    }
+    Ok(resultat)
+}
+
+#[tauri::command]
+async fn verifier_programme(id: String, etat: State<'_, Etat>) -> Result<bool, String> {
+    a_part(&etat, move |s| s.verifier_programme(&id)).await
+}
+
+#[tauri::command]
+async fn restes_programme(id: String, etat: State<'_, Etat>) -> Result<Vec<ResteVue>, String> {
+    a_part(&etat, move |s| s.restes_programme(&id)).await
+}
+
+#[tauri::command]
+async fn preparer_restes(id: String, cles: Vec<String>, etat: State<'_, Etat>) -> Result<ApercuVue, String> {
+    a_part(&etat, move |s| s.preparer_restes(&id, &cles)).await
+}
+
+#[tauri::command]
+async fn demarrage(etat: State<'_, Etat>) -> Result<DemarrageVue, String> {
+    a_part(&etat, |s| s.demarrage()).await
+}
+
+#[tauri::command]
+async fn regler_demarrage(
+    id: String,
+    activer: bool,
+    etat: State<'_, Etat>,
+) -> Result<clean_core::demarrage::Etat, String> {
+    a_part(&etat, move |s| s.regler_demarrage(&id, activer)).await
+}
+
+#[tauri::command]
+async fn chercher_logiciels(accepter_sources: bool, etat: State<'_, Etat>) -> Result<LogicielsVue, String> {
+    a_part(&etat, move |s| s.chercher_logiciels(accepter_sources)).await
+}
+
+#[tauri::command]
+async fn annuler_logiciels(etat: State<'_, Etat>) -> Result<(), String> {
+    etat.0.annuler_logiciels();
+    Ok(())
+}
+
+#[tauri::command]
+async fn ne_plus_proposer(id: String, oui: bool, etat: State<'_, Etat>) -> Result<(), String> {
+    a_part(&etat, move |s| s.ne_plus_proposer(&id, oui)).await
+}
+
+/// Met à jour une à une ; chaque étape arrive par l'événement `mise-a-jour-etape`.
+#[tauri::command]
+async fn mettre_a_jour_logiciels(
+    ids: Vec<String>,
+    accepter_licences: bool,
+    app: AppHandle,
+    etat: State<'_, Etat>,
+) -> Result<ResumeMisesAJour, String> {
+    a_part(&etat, move |s| {
+        s.mettre_a_jour_logiciels(&ids, accepter_licences, &|e| {
+            let _ = app.emit("mise-a-jour-etape", e);
+        })
+    })
+    .await
+}
+
+#[tauri::command]
+async fn arreter_mises_a_jour(etat: State<'_, Etat>) -> Result<(), String> {
+    etat.0.arreter_mises_a_jour();
+    Ok(())
+}
+
+#[tauri::command]
+async fn chercher_pilotes(etat: State<'_, Etat>) -> Result<clean_core::pilotes::Recherche, String> {
+    a_part(&etat, |s| s.chercher_pilotes()).await
+}
+
+#[tauri::command]
+async fn annuler_pilotes(etat: State<'_, Etat>) -> Result<(), String> {
+    etat.0.annuler_pilotes();
+    Ok(())
+}
+
+/// L'écran « Vitesse » : mesure en lecture seule (spec 015).
+#[tauri::command]
+async fn mesurer_vitesse(processus: bool, etat: State<'_, Etat>) -> Result<vue_vitesse::VitesseVue, String> {
+    a_part(&etat, move |s| s.vitesse(processus)).await
+}
+
+#[tauri::command]
+async fn annuler_vitesse(etat: State<'_, Etat>) -> Result<(), String> {
+    etat.0.annuler_vitesse();
+    Ok(())
+}
+
+/// Ouvre un outil de Windows de la liste fermée du cœur : la fenêtre ne donne qu'un nom.
+#[tauri::command]
+async fn ouvrir_outil(outil: String) -> Result<(), String> {
+    let l = clean_core::outils::lancement(&outil).ok_or("Outil inconnu.")?;
+    std::process::Command::new(&l.programme).args(&l.arguments).spawn().map(|_| ()).map_err(|e| e.to_string())
+}
+
 fn service() -> Result<Service, String> {
     let interdits = Interdits::du_systeme();
     let catalogue = Catalogue::integre(&interdits).map_err(|e| e.to_string())?;
@@ -329,7 +476,27 @@ pub fn lancer() {
             chercher_doublons,
             annuler_doublons,
             preparer_doublons,
-            gros_fichiers
+            gros_fichiers,
+            bilan,
+            sante_disques,
+            programmes,
+            mesurer_programmes,
+            desinstaller_programme,
+            verifier_programme,
+            restes_programme,
+            preparer_restes,
+            demarrage,
+            regler_demarrage,
+            chercher_logiciels,
+            annuler_logiciels,
+            ne_plus_proposer,
+            mettre_a_jour_logiciels,
+            arreter_mises_a_jour,
+            chercher_pilotes,
+            annuler_pilotes,
+            mesurer_vitesse,
+            annuler_vitesse,
+            ouvrir_outil
         ])
         .run(tauri::generate_context!());
     if let Err(e) = resultat {

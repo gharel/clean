@@ -1,4 +1,4 @@
-// Écran « Ce qui se vide » : mesure au fil de l'eau, cases, aperçu exact, mise à la corbeille.
+// Écran « Nettoyage » : mesure au fil de l'eau, cases, aperçu exact, mise à la corbeille.
 import { api } from "./api";
 import {
   $,
@@ -207,7 +207,7 @@ function emplacementHTML(r: RegleVue, groupe: EmplacementMesure[]): string {
   const virtuel = v
     ? `<button type="button" class="ui-btn ui-btn--outline ui-btn--sm" data-compacter="${echapper(v.id)}" aria-label="Compacter ${echapper(nom)}">Compacter…</button>${
         v.id === "docker"
-          ? `<button type="button" class="ui-btn ui-btn--outline ui-btn--sm" data-docker aria-label="Retirer ce que Docker n’utilise plus">Retirer ce qui ne sert plus…</button>`
+          ? `<button type="button" class="ui-btn ui-btn--outline ui-btn--sm" data-docker aria-label="Retirer les données Docker inutilisées">Retirer les données inutilisées…</button>`
           : ""
       }`
     : "";
@@ -320,7 +320,7 @@ export function rendreVider() {
   rendreAction();
 }
 
-/** Depuis « Tout le disque » : montre la ligne d'une règle, dépliée, et y place le focus. */
+/** Depuis « Espace disque » : montre la ligne d'une règle, dépliée, et y place le focus. */
 export function montrerRegle(id: string) {
   etat.famille = "tout";
   etat.niveau = null;
@@ -381,7 +381,7 @@ function rendreApercu(a: ApercuVue) {
       const corps = g.refus
         ? `<p class="ui-note">Refusé\u00a0: ${echapper(g.refus)}</p>`
         : elements.length + laisses.length
-          ? `<ul class="dialogue__liste" tabindex="0" aria-label="${echapper(g.nom)} : ce qui part">${[...elements, ...laisses].join("")}</ul>`
+          ? `<ul class="dialogue__liste" tabindex="0" aria-label="${echapper(g.nom)} : fichiers sélectionnés">${[...elements, ...laisses].join("")}</ul>`
           : `<p class="ui-note">Rien à mettre à la corbeille ici.</p>`;
       return `<section class="groupe-apercu"><h3><span>${echapper(g.nom)}</span><span class="chiffre">${taille(g.taille)}</span></h3>
         <p class="ui-note mono">${echapper(g.emplacement)}</p>${corps}</section>`;
@@ -414,7 +414,7 @@ export async function ouvrirApercu(s: Source = source) {
   source = s;
   apercu = null;
   $("#apercu-titre").textContent = "Préparation de l’aperçu…";
-  $("#apercu-groupes").innerHTML = `<p class="ui-note">Clean mesure exactement ce qui partirait. Rien ne bouge.</p>`;
+  $("#apercu-groupes").innerHTML = `<p class="ui-note">Clean mesure exactement les fichiers sélectionnés. Rien ne bouge.</p>`;
   $("#apercu-alertes").innerHTML = "";
   $("#apercu-progression").hidden = true;
   const valider = $<HTMLButtonElement>("#apercu-valider");

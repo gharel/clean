@@ -129,7 +129,7 @@ pub fn message(volume: &str, pourcentage: u32, mesure: Option<(u64, u64)>, decal
             format::taille(recuperable),
             format::date(date, decalage)
         ),
-        _ => format!("{volume} est plein à {pourcentage}\u{a0}%. Ouvrez Clean pour voir ce qui peut se vider."),
+        _ => format!("{volume} est plein à {pourcentage}\u{a0}%. Ouvrez Clean pour préparer le nettoyage."),
     }
 }
 
@@ -180,10 +180,7 @@ mod tests {
             message("C:\\", 93, Some((41 * go, date)), 0),
             "C: est plein à 93\u{a0}% : 41,0\u{a0}Go peuvent se vider (mesure du 4\u{a0}décembre\u{a0}2026)."
         );
-        assert_eq!(
-            message("C:", 95, None, 0),
-            "C: est plein à 95\u{a0}%. Ouvrez Clean pour voir ce qui peut se vider."
-        );
+        assert_eq!(message("C:", 95, None, 0), "C: est plein à 95\u{a0}%. Ouvrez Clean pour préparer le nettoyage.");
         assert_eq!(message("C:", 95, Some((0, date)), 0), message("C:", 95, None, 0));
     }
 }

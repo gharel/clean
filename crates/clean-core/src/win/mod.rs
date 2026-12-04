@@ -33,7 +33,10 @@ use windows_core::implement;
 
 pub(crate) mod eleve;
 pub(crate) mod empreinte;
+pub(crate) mod fichier;
 pub(crate) mod notification;
+pub(crate) mod paquets;
+pub(crate) mod registre;
 pub(crate) mod vhd;
 pub(crate) mod volume;
 

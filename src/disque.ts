@@ -1,4 +1,4 @@
-// Écran « Tout le disque » (spec 005) : parcours sans droits, carte de l'espace en canvas,
+// Écran « Espace disque » (spec 005) : parcours sans droits, carte de l'espace en canvas,
 // classement « Les plus gros » en liste virtualisée. Aucune suppression depuis cet écran.
 import { api } from "./api";
 import { $, $$, FAMILLES } from "./etat";
@@ -77,7 +77,7 @@ async function scanner(rapide = false) {
     // Les plus gros fichiers et les doublons (doublons.ts) repartent de ce nouvel arbre.
     document.dispatchEvent(new CustomEvent("arbre-disque", { detail: resume }));
     if (!resume.complet) {
-      statut(alerte("Analyse arrêtée", "La carte montre ce qui avait été lu avant l’arrêt.", "info"));
+      statut(alerte("Analyse arrêtée", "La carte montre la partie lue avant l’arrêt.", "info"));
     }
   } catch (e) {
     d.enCours = false;
@@ -154,7 +154,7 @@ export function rendreDisque() {
   $("#vue-disque").hidden = d.enCours || !d.niveau;
   $("#note-disque").textContent = r
     ? `${volumeCourt(r.racine)} : ${taille(r.taille)} sur le disque, ${nombre(r.fichiers)} ${pluriel(r.fichiers, "fichier", "fichiers")}, lus en ${duree(r.duree_ms)}${r.rapide ? ` par le scan rapide, à ${heure(r.date)}` : ""}${r.illisibles ? `\u00a0; ${nombre(r.illisibles)} ${pluriel(r.illisibles, "dossier illisible", "dossiers illisibles")} sans droits` : ""}${r.rejetes ? `\u00a0; ${nombre(r.rejetes)} ${pluriel(r.rejetes, "enregistrement illisible ignoré", "enregistrements illisibles ignorés")}` : ""}.`
-    : "Ce qui occupe le disque, dossier par dossier. Rien n’est modifié.";
+    : "Occupation du disque, dossier par dossier. Rien n’est modifié.";
   if (!d.niveau || d.enCours) return;
   rendreFil();
   dessinerCarte();
@@ -336,7 +336,7 @@ function rangHTML(e: ElementDisque, i: number, total: number): string {
     <span class="rang__part" aria-hidden="true"><i style="${couleur}width:${p}%"></i></span>
     <span class="rang__taille"><span class="chiffre">${taille(e.taille)}</span><span class="rang__pourcent">${pourcent(p)}</span></span>
     <span class="rang__actions">
-      ${e.regle ? `<button type="button" class="ui-btn ui-btn--ghost ui-btn--icon" data-voir-regle="${echapper(e.regle)}" aria-label="Voir ${echapper(e.nom)} dans Ce qui se vide" title="Voir dans Ce qui se vide">${ICONES.vider}</button>` : ""}
+      ${e.regle ? `<button type="button" class="ui-btn ui-btn--ghost ui-btn--icon" data-voir-regle="${echapper(e.regle)}" aria-label="Voir ${echapper(e.nom)} dans Nettoyage" title="Voir dans Nettoyage">${ICONES.vider}</button>` : ""}
       <button type="button" class="ui-btn ui-btn--ghost ui-btn--icon" data-explorer="${e.noeud}" aria-label="Montrer ${echapper(e.nom)} dans l’Explorateur" title="Montrer dans l’Explorateur">${ICONES.explorateur}</button>
     </span>
   </div>`;

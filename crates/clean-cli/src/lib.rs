@@ -18,6 +18,7 @@ use clean_core::doublons::{self, Empreintes};
 use clean_core::format::{self, nombre, taille};
 use clean_core::journal::Journal;
 use clean_core::mesure::{Mesure, mesurer_emplacement_rapide};
+use clean_core::{demarrage, logiciels, pilotes, programmes, vitesse};
 
 /// Tout ce dont la commande a besoin, injectable pour les tests.
 pub struct Contexte<'a> {
@@ -32,20 +33,22 @@ pub const OK: i32 = 0;
 pub const USAGE: i32 = 1;
 pub const REFUS: i32 = 2;
 pub const ALERTE: i32 = 3;
+/// L'outil de Windows dont dépend la commande manque (winget).
+pub const OUTIL_ABSENT: i32 = 4;
 
 /// Numéro du format des sorties `--json` de `gros` et `doublons` : il change seulement si un champ
 /// change de sens ou disparaît.
 pub const FORMAT_JSON: u32 = 1;
 
-const AIDE: &str = "Clean : ce qui remplit le disque, et ce qui se vide.
+const AIDE: &str = "Clean : analyse et nettoyage du disque, entretien du PC.
 
 Utilisation :
   clean caches [--json]          Mesure les emplacements connus du catalogue (lecture seule)
-  clean vider <cible>            Aperçu : la liste exacte de ce qui partirait (rien ne bouge)
+  clean vider <cible>            Aperçu : la liste exacte des fichiers retirés (rien ne bouge)
   clean vider <cible>/<clé>      Un seul emplacement de la cible (clé donnée par caches --json)
   clean vider <cible> --oui      Met à la corbeille ce que l’aperçu liste
   clean disque C: [--json] [--profondeur N] [--rapide]
-                                 Tout le disque (ou un dossier) : les plus gros, niveau par niveau ;
+                                 Espace disque (ou un dossier) : les plus gros, niveau par niveau ;
                                  --rapide lit la table des fichiers de NTFS (terminal administrateur)
   clean gros C: [--nombre N] [--json]
                                  Les N plus gros fichiers du disque ou d’un dossier (100 par défaut,
@@ -53,6 +56,14 @@ Utilisation :
   clean doublons C: [--seuil Mo] [--json]
                                  Les fichiers en double de plus de 100 Mo (ou du seuil donné), comparés
                                  par leur empreinte SHA-256 complète ; lecture seule, rien n’est retiré
+  clean programmes [--json]      Les programmes installés (registre et applis du Store), lecture seule
+  clean demarrage [--json]       Programmes lancés à l’ouverture de session, avec un conseil, lecture seule
+  clean logiciels [--json]       Les mises à jour proposées par winget, qui interroge les serveurs de
+                                 Microsoft et des éditeurs (Clean n’envoie rien) ; lecture seule
+  clean pilotes [--json]         Les pilotes que Windows Update propose, lecture seule (l’installation
+                                 se fait dans Windows Update)
+  clean vitesse [--json]         Les points mesurés qui ralentissent ce PC (mémoire, processeur, disque,
+                                 redémarrage, alimentation…), lecture seule : rien n’est réglé
   clean aide | --version
 
 Codes de sortie :
@@ -60,8 +71,10 @@ Codes de sortie :
   1  commande mal écrite (rien n’a été fait)
   2  refusé : cible interdite ou introuvable, programme ouvert, droits manquants
   3  alerte : Windows a supprimé un fichier sans passer par la corbeille
+  4  outil de Windows absent ou trop ancien (winget)
 
-Les sorties --json de gros et doublons portent un numéro de format (\"format\": 1).
+Les sorties --json de gros, doublons, programmes, demarrage, logiciels, pilotes et vitesse portent un numéro
+de format (\"format\": 1).
 Rien n’est supprimé : tout passe par la corbeille de Windows.";
 
 /// Lance une commande ; rend le code de sortie.
@@ -75,6 +88,16 @@ pub fn lancer(args: &[String], ctx: &Contexte<'_>, sortie: &mut dyn Write) -> i3
         ["disque", reste @ ..] => disque_cmd(reste, sortie),
         ["gros", reste @ ..] => gros_cmd(reste, ctx, sortie),
         ["doublons", reste @ ..] => doublons_cmd(reste, ctx, sortie),
+        ["programmes"] => programmes_cmd(false, sortie),
+        ["programmes", "--json"] => programmes_cmd(true, sortie),
+        ["demarrage"] => demarrage_cmd(false, sortie),
+        ["demarrage", "--json"] => demarrage_cmd(true, sortie),
+        ["vitesse"] => vitesse_cmd(false, sortie),
+        ["vitesse", "--json"] => vitesse_cmd(true, sortie),
+        ["pilotes"] => pilotes_cmd(false, sortie),
+        ["pilotes", "--json"] => pilotes_cmd(true, sortie),
+        ["logiciels"] => logiciels_cmd(false, sortie),
+        ["logiciels", "--json"] => logiciels_cmd(true, sortie),
         ["--version"] => writeln!(sortie, "clean {}", env!("CARGO_PKG_VERSION")).map(|_| OK),
         [] | ["aide"] | ["--help"] | ["-h"] => writeln!(sortie, "{AIDE}").map(|_| OK),
         _ => writeln!(sortie, "Commande inconnue.\n\n{AIDE}").map(|_| USAGE),
@@ -731,7 +754,7 @@ fn doublons_cmd(args: &[&str], ctx: &Contexte<'_>, sortie: &mut dyn Write) -> st
     if !r.groupes.is_empty() {
         writeln!(
             sortie,
-            "\nPour retirer une copie : l’écran « Tout le disque » de Clean, avec un aperçu et la corbeille."
+            "\nPour retirer une copie : l’écran « Espace disque » de Clean, avec un aperçu et la corbeille."
         )?;
     }
     Ok(OK)
@@ -745,4 +768,280 @@ fn affichable(chemin: &std::path::Path) -> String {
 fn premiere_majuscule(texte: &str) -> String {
     let mut lettres = texte.chars();
     lettres.next().map(|p| p.to_uppercase().chain(lettres).collect()).unwrap_or_default()
+}
+
+#[derive(serde::Serialize)]
+struct ProgrammesJson<'a> {
+    format: u32,
+    programmes: &'a [programmes::Programme],
+    /// Les applis du Store n'ont pas pu être lues (la liste du registre reste valable).
+    erreur_store: Option<String>,
+}
+
+fn programmes_cmd(json: bool, sortie: &mut dyn Write) -> std::io::Result<i32> {
+    let (liste, erreur_store) = programmes::lire();
+    if json {
+        let j = ProgrammesJson { format: FORMAT_JSON, programmes: &liste, erreur_store };
+        serde_json::to_writer_pretty(&mut *sortie, &j)?;
+        writeln!(sortie)?;
+        return Ok(OK);
+    }
+    writeln!(sortie, "{} programme(s) installé(s).\n", nombre(liste.len() as u64))?;
+    for p in &liste {
+        let version = p.version.as_deref().map(|v| format!(" {v}")).unwrap_or_default();
+        let editeur = p.editeur.as_deref().map(|e| format!(", {e}")).unwrap_or_default();
+        let portee = match p.origine {
+            programmes::Origine::Store => "Store",
+            o if o.pour_tous() => "tous les utilisateurs",
+            _ => "pour vous",
+        };
+        let note = match p.protection {
+            Some(programmes::Protection::NecessaireAClean) => "  [nécessaire à Clean]",
+            Some(programmes::Protection::BloqueeParLEditeur) => "  [bloqué par l’éditeur]",
+            Some(programmes::Protection::PartieDeWindows) => "  [fait partie de Windows]",
+            Some(programmes::Protection::Partage) => "  [partagé par d’autres programmes]",
+            None => "",
+        };
+        writeln!(sortie, "  {}{version}  ({portee}{editeur}){note}", p.nom)?;
+    }
+    if let Some(e) = erreur_store {
+        writeln!(sortie, "\nApplis du Store non lues : {e}.")?;
+    }
+    Ok(OK)
+}
+
+#[derive(serde::Serialize)]
+struct DemarrageJson<'a> {
+    format: u32,
+    entrees: &'a [demarrage::Entree],
+    /// Les tâches planifiées n'ont pas pu être lues (le reste de la liste reste valable).
+    erreur_taches: Option<String>,
+}
+
+fn demarrage_cmd(json: bool, sortie: &mut dyn Write) -> std::io::Result<i32> {
+    let annule = std::sync::atomic::AtomicBool::new(false);
+    let (entrees, erreur_taches) = match demarrage::lire(&annule) {
+        Ok(r) => r,
+        Err(e) => {
+            writeln!(sortie, "Refusé : {e}.")?;
+            return Ok(REFUS);
+        }
+    };
+    if json {
+        let j = DemarrageJson { format: FORMAT_JSON, entrees: &entrees, erreur_taches };
+        serde_json::to_writer_pretty(&mut *sortie, &j)?;
+        writeln!(sortie)?;
+        return Ok(OK);
+    }
+    let actives = entrees.iter().filter(|e| e.etat == demarrage::Etat::Activee).count();
+    writeln!(sortie, "{} entrée(s) au démarrage, dont {actives} active(s).\n", entrees.len())?;
+    for e in &entrees {
+        let etat = match e.etat {
+            demarrage::Etat::Activee => "activée",
+            demarrage::Etat::Desactivee => "désactivée",
+            demarrage::Etat::Inconnu => "état inconnu",
+        };
+        let niveau = match e.niveau {
+            demarrage::Niveau::Desactivable => "désactivable",
+            demarrage::Niveau::AGarder => "à laisser actif",
+            demarrage::Niveau::AVousDeVoir => "à vous de voir",
+        };
+        writeln!(sortie, "  {}  ({}, {etat}, {niveau})", e.nom_affiche, e.source.libelle())?;
+        if !e.conseil.is_empty() {
+            writeln!(sortie, "      {}", e.conseil)?;
+        }
+    }
+    if let Some(e) = erreur_taches {
+        writeln!(sortie, "\nTâches planifiées non lues : {e}.")?;
+    }
+    writeln!(sortie, "\nPour régler une entrée : l’application Clean (les vôtres) ou le Gestionnaire des tâches.")?;
+    Ok(OK)
+}
+
+#[derive(serde::Serialize)]
+struct VitesseJson<'a> {
+    format: u32,
+    a_regler: usize,
+    constats: &'a [vitesse::Constat],
+}
+
+/// Les points de l'écran « Vitesse » (spec 015), en lecture seule. Le démarrage et la mesure des
+/// processus se lisent en parallèle.
+fn vitesse_cmd(json: bool, sortie: &mut dyn Write) -> std::io::Result<i32> {
+    if !json {
+        writeln!(sortie, "Mesure de la mémoire, du processeur et des disques (quelques secondes)…")?;
+        sortie.flush()?;
+    }
+    let annule = std::sync::atomic::AtomicBool::new(false);
+    let (releve, desactivables) = std::thread::scope(|s| {
+        let d = s.spawn(|| {
+            demarrage::lire(&annule).ok().map(|(entrees, _)| {
+                entrees
+                    .iter()
+                    .filter(|e| e.etat == demarrage::Etat::Activee && e.niveau == demarrage::Niveau::Desactivable)
+                    .count()
+            })
+        });
+        (vitesse::lire(true, &annule), d.join().ok().flatten())
+    });
+    let releve = match releve {
+        Ok(r) => r,
+        Err(e) => {
+            writeln!(sortie, "Refusé : {e}.")?;
+            return Ok(REFUS);
+        }
+    };
+    let volume = std::env::var("SystemDrive").unwrap_or_else(|_| "C:".into());
+    let place = clean_core::corbeille::espace_volume(&format!("{volume}\\")).ok().map(|(l, t)| (volume.clone(), l, t));
+    let externes = vitesse::Externes {
+        place,
+        desactivables,
+        maintenant: std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0),
+        decalage: clean_core::rappel::decalage_local(),
+    };
+    let constats = vitesse::constats(&releve, &externes);
+    let a_regler = constats.iter().filter(|c| c.verdict == vitesse::Verdict::ARegler).count();
+    if json {
+        serde_json::to_writer_pretty(
+            &mut *sortie,
+            &VitesseJson { format: FORMAT_JSON, a_regler, constats: &constats },
+        )?;
+        writeln!(sortie)?;
+        return Ok(OK);
+    }
+    writeln!(sortie, "{a_regler} point(s) à régler. Clean ne change aucun réglage : il dit quoi régler, et où.\n")?;
+    for c in &constats {
+        let verdict = match c.verdict {
+            vitesse::Verdict::ARegler => "À régler",
+            vitesse::Verdict::AVousDeVoir => "À vous de voir",
+            vitesse::Verdict::NonLu => "Non lu",
+            vitesse::Verdict::EnOrdre => "En ordre",
+        };
+        writeln!(sortie, "  {}  [{verdict}]", c.nom)?;
+        writeln!(sortie, "      {}", c.valeur)?;
+        if !c.phrase.is_empty() {
+            writeln!(sortie, "      {}", c.phrase)?;
+        }
+        for p in &c.programmes {
+            let detail = if c.id == "processeur" {
+                format!("{:.0} %", p.processeur)
+            } else {
+                clean_core::format::taille(p.memoire)
+            };
+            writeln!(sortie, "        {}  {detail}  ({} processus)", p.nom, p.processus)?;
+        }
+    }
+    Ok(OK)
+}
+
+#[derive(serde::Serialize)]
+struct PilotesJson<'a> {
+    format: u32,
+    #[serde(flatten)]
+    analyse: &'a pilotes::Recherche,
+}
+
+fn pilotes_cmd(json: bool, sortie: &mut dyn Write) -> std::io::Result<i32> {
+    if !json {
+        writeln!(sortie, "Windows Update cherche les pilotes (il interroge les serveurs de Microsoft)…")?;
+        sortie.flush()?;
+    }
+    let annule = std::sync::atomic::AtomicBool::new(false);
+    let recherche = match pilotes::chercher(&annule) {
+        Ok(r) => r,
+        Err(e) => {
+            writeln!(sortie, "Refusé : {e}.")?;
+            return Ok(REFUS);
+        }
+    };
+    if json {
+        serde_json::to_writer_pretty(&mut *sortie, &PilotesJson { format: FORMAT_JSON, analyse: &recherche })?;
+        writeln!(sortie)?;
+        return Ok(OK);
+    }
+    writeln!(sortie, "{} pilote(s) proposé(s) par Windows Update.\n", recherche.pilotes.len())?;
+    for p in &recherche.pilotes {
+        let installe =
+            p.installe_le.as_deref().map(|d| format!("installé du {d}")).unwrap_or("installé : inconnu".into());
+        let propose = p.date.as_deref().map(|d| format!("proposé du {d}")).unwrap_or_default();
+        let verdict = match p.comparaison {
+            pilotes::Comparaison::PlusRecent => "  [plus récent]",
+            pilotes::Comparaison::MemeDate => "  [même date]",
+            pilotes::Comparaison::PlusAncien | pilotes::Comparaison::Inconnue => "",
+        };
+        writeln!(sortie, "  {} : {}  ({installe} → {propose}){verdict}", p.classe, p.titre)?;
+        if let Some(a) = &p.avertissement {
+            writeln!(sortie, "      {a}")?;
+        }
+    }
+    if let Some(n) = &recherche.note {
+        writeln!(sortie, "\n{n}")?;
+    }
+    writeln!(
+        sortie,
+        "\nL’installation se fait dans Windows Update (Paramètres > Windows Update > Options avancées > Mises à jour facultatives)."
+    )?;
+    Ok(OK)
+}
+
+#[derive(serde::Serialize)]
+struct LogicielsJson<'a> {
+    format: u32,
+    #[serde(flatten)]
+    analyse: &'a logiciels::Analyse,
+}
+
+fn logiciels_cmd(json: bool, sortie: &mut dyn Write) -> std::io::Result<i32> {
+    use logiciels::ErreurLogiciels as E;
+    if !json {
+        writeln!(sortie, "winget cherche les mises à jour (il interroge les serveurs de Microsoft et des éditeurs)…")?;
+        sortie.flush()?;
+    }
+    let annule = std::sync::atomic::AtomicBool::new(false);
+    let analyse = match logiciels::chercher(false, &annule) {
+        Ok(a) => a,
+        Err(e @ (E::WingetAbsent | E::WingetTropAncien(_))) => {
+            writeln!(
+                sortie,
+                "{} Installez App Installer depuis le Microsoft Store.",
+                premiere_majuscule(&e.to_string())
+            )?;
+            return Ok(OUTIL_ABSENT);
+        }
+        Err(E::ConditionsSources) => {
+            writeln!(
+                sortie,
+                "Les sources de winget demandent d’accepter leurs conditions : lancez « winget list » une fois dans un terminal."
+            )?;
+            return Ok(REFUS);
+        }
+        Err(e) => {
+            writeln!(sortie, "Refusé : {e}.")?;
+            return Ok(REFUS);
+        }
+    };
+    if json {
+        serde_json::to_writer_pretty(&mut *sortie, &LogicielsJson { format: FORMAT_JSON, analyse: &analyse })?;
+        writeln!(sortie)?;
+        return Ok(OK);
+    }
+    if analyse.illisible {
+        writeln!(sortie, "Résultat illisible : Clean n'a pas su lire le tableau de winget ; rien n'est proposé.")?;
+        return Ok(REFUS);
+    }
+    writeln!(sortie, "{} mise(s) à jour proposée(s).\n", nombre(analyse.mises_a_jour.len() as u64))?;
+    for m in &analyse.mises_a_jour {
+        let tronque = if m.nom_tronque { "…" } else { "" };
+        writeln!(sortie, "  {}{tronque}  {} → {}  ({}, {})", m.nom, m.version, m.disponible, m.id, m.source)?;
+    }
+    if analyse.illisibles > 0 {
+        writeln!(sortie, "\n{} ligne(s) du tableau de winget illisible(s), écartée(s).", analyse.illisibles)?;
+    }
+    if let Some(n) = analyse.versions_inconnues {
+        writeln!(sortie, "{n} programme(s) dont winget ne connaît pas la version installée (non proposés).")?;
+    }
+    Ok(OK)
 }

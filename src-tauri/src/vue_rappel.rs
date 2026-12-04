@@ -32,12 +32,20 @@ impl Planificateur for PlanificateurWindows {
 /// Ce qui peut se vider d'après une mesure enregistrée : les emplacements proposés des règles qui
 /// passent par la corbeille (ni information, ni disque virtuel).
 pub fn recuperable(mesure: &MesureSauvee, catalogue: &Catalogue) -> u64 {
+    somme(mesure, catalogue, |n| n != Niveau::Information)
+}
+
+/// La part de [`recuperable`] qui se recrée seule (niveau « se recrée ») : le chiffre de la barre
+/// latérale, pour que le bilan et « Nettoyage » se recoupent.
+pub fn se_recree(mesure: &MesureSauvee, catalogue: &Catalogue) -> u64 {
+    somme(mesure, catalogue, |n| n == Niveau::SeRecree)
+}
+
+fn somme(mesure: &MesureSauvee, catalogue: &Catalogue, garder: impl Fn(Niveau) -> bool) -> u64 {
     mesure
         .lignes
         .iter()
-        .filter(|l| {
-            catalogue.regle(&l.id).is_some_and(|r| r.niveau != Niveau::Information && r.methode != Methode::Compacter)
-        })
+        .filter(|l| catalogue.regle(&l.id).is_some_and(|r| garder(r.niveau) && r.methode != Methode::Compacter))
         .flat_map(|l| l.emplacements.iter())
         .filter(|e| !e.information && e.virtuel.is_none())
         .map(|e| e.taille)

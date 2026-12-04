@@ -6,12 +6,16 @@ import type {
   Api,
   AvanceeDisque,
   Avancement,
+  DesinstallationVue,
   DoublonsVue,
+  EtapeMiseAJour,
   LigneMesure,
   MesureSauvee,
   RapportCompactage,
   RapportVue,
   ResumeDisque,
+  ResumeMisesAJour,
+  TailleProgramme,
 } from "./types";
 
 async function avecEvenement<T, E>(nom: string, rappel: (e: E) => void, action: () => Promise<T>): Promise<T> {
@@ -63,4 +67,28 @@ export const api: Api = {
   preparerDoublons: (copies) => invoke("preparer_doublons", { copies }),
   grosFichiers: (generation, nombre) => invoke("gros_fichiers", { generation, nombre }),
   reglerRappel: (actif) => invoke("regler_rappel", { actif }),
+  bilan: () => invoke("bilan"),
+  santeDisques: () => invoke("sante_disques"),
+  programmes: () => invoke("programmes"),
+  mesurerProgrammes: (surTaille) =>
+    avecEvenement<void, TailleProgramme>("programme-taille", surTaille, () => invoke("mesurer_programmes")),
+  desinstallerProgramme: (id) => invoke<DesinstallationVue>("desinstaller_programme", { id }),
+  verifierProgramme: (id) => invoke("verifier_programme", { id }),
+  restesProgramme: (id) => invoke("restes_programme", { id }),
+  preparerRestes: (id, cles) => invoke("preparer_restes", { id, cles }),
+  demarrage: () => invoke("demarrage"),
+  reglerDemarrage: (id, activer) => invoke("regler_demarrage", { id, activer }),
+  chercherLogiciels: (accepterSources) => invoke("chercher_logiciels", { accepterSources }),
+  annulerLogiciels: () => invoke("annuler_logiciels"),
+  nePlusProposer: (id, oui) => invoke("ne_plus_proposer", { id, oui }),
+  mettreAJourLogiciels: (ids, accepterLicences, surEtape) =>
+    avecEvenement<ResumeMisesAJour, EtapeMiseAJour>("mise-a-jour-etape", surEtape, () =>
+      invoke("mettre_a_jour_logiciels", { ids, accepterLicences }),
+    ),
+  arreterMisesAJour: () => invoke("arreter_mises_a_jour"),
+  chercherPilotes: () => invoke("chercher_pilotes"),
+  annulerPilotes: () => invoke("annuler_pilotes"),
+  mesurerVitesse: (processus) => invoke("mesurer_vitesse", { processus }),
+  annulerVitesse: () => invoke("annuler_vitesse"),
+  ouvrirOutil: (outil) => invoke("ouvrir_outil", { outil }),
 };

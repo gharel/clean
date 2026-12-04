@@ -42,6 +42,7 @@ function heure(secondes: number) {
 }
 
 function resultat(e: EntreeJournal): string {
+  if (e.detail) return `<small class="ui-note">${echapper(e.detail)}</small>`;
   if (e.action === "compacte") return `${taille(e.libere)}<br><small class="ui-note">compacté, aucune donnée retirée</small>`;
   if (e.action === "definitif") return `${taille(e.libere)}<br><small class="ui-note">retiré par Docker, définitif</small>`;
   return taille(e.deplace);
@@ -57,13 +58,13 @@ export function rendreJournal() {
       : "Rien n’a encore été mis à la corbeille.") +
     (compacte ? ` ${taille(compacte)} rendus à Windows en compactant des disques virtuels.` : "");
   $("#historique").innerHTML = entrees.length
-    ? `<div class="defile-tableau"><table class="tableau"><thead><tr><th scope="col">Quand</th><th scope="col">Emplacement</th><th scope="col">À la corbeille ou rendu</th></tr></thead><tbody>${entrees
+    ? `<div class="defile-tableau"><table class="tableau"><thead><tr><th scope="col">Quand</th><th scope="col">Quoi</th><th scope="col">Résultat</th></tr></thead><tbody>${entrees
         .map(
           (e) =>
             `<tr><td>${heure(e.horodatage)}</td><td>${echapper(e.nom)}${e.saute ? `<br><small class="ui-note">${taille(e.saute)} laissés\u00a0: fichiers en cours d’utilisation</small>` : ""}</td><td class="chiffre">${resultat(e)}</td></tr>`,
         )
         .join("")}</tbody></table></div>`
-    : `<div class="vide">${I.info}<span>Aucun nettoyage pour l’instant. Cochez des emplacements dans «\u00a0Ce qui se vide\u00a0».</span></div>`;
+    : `<div class="vide">${I.info}<span>Aucun nettoyage pour l’instant. Cochez des emplacements dans «\u00a0Nettoyage\u00a0».</span></div>`;
 }
 
 async function ouvrirVidage() {
@@ -75,7 +76,7 @@ async function ouvrirVidage() {
     const demande = await api.demanderVidage();
     jeton = demande.jeton;
     $("#vider-titre").textContent = `Vider la corbeille de ${demande.volume.replace(/\\$/, "")} ?`;
-    $("#vider-texte").textContent = `${taille(demande.taille)} seront supprimés définitivement, y compris ce que d’autres programmes y ont mis. C’est le seul geste de Clean qu’on ne peut pas annuler.`;
+    $("#vider-texte").textContent = `${taille(demande.taille)} seront supprimés définitivement, y compris les fichiers que d’autres programmes y ont mis. C’est le seul geste de Clean qu’on ne peut pas annuler.`;
     valider.disabled = demande.taille === 0;
   } catch (e) {
     $("#vider-texte").textContent = `État de la corbeille illisible\u00a0: ${String(e)}`;

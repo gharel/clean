@@ -51,7 +51,7 @@ function preparerDialogue(titre: string, texte: string, bouton: string) {
 // ---------------------------------------------------------------------------------------------
 
 export async function ouvrirCompactage(disque: string) {
-  preparerDialogue("Préparation de l’aperçu…", "Clean regarde ce qui tourne. Rien ne s’arrête.", "Compacter");
+  preparerDialogue("Préparation de l’aperçu…", "Clean regarde les programmes ouverts. Rien ne s’arrête.", "Compacter");
   try {
     const vue = await api.preparerCompactage(disque);
     ouvert = { genre: "compacter", vue };
@@ -81,7 +81,7 @@ function rendreCompactage(a: CompactageVue) {
       <div><dt>Utilisé à l’intérieur</dt><dd>${utilise}</dd></div>
       <div><dt>Récupérable (estimation)</dt><dd>${estimation}</dd></div>
     </dl>
-    ${liste("Ce qui sera arrêté", a.arrets)}
+    ${liste("Programmes arrêtés pendant le compactage", a.arrets)}
     ${a.programmes.length ? liste("Programmes Linux en cours, arrêtés avec WSL", a.programmes) : ""}
     <section class="virtuel-section"><h3>Durée probable</h3><p>${echapper(a.duree)}</p></section>`;
   $("#virtuel-alertes").innerHTML = [
@@ -141,11 +141,11 @@ async function compacter(vue: CompactageVue) {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Docker : retirer ce qui ne sert plus (définitif)
+// Docker : retirer les données inutilisées (définitif)
 // ---------------------------------------------------------------------------------------------
 
 export async function ouvrirDocker() {
-  preparerDialogue("Préparation de l’aperçu…", "Clean demande à Docker ce qu’il n’utilise plus. Rien ne part.", "Retirer");
+  preparerDialogue("Préparation de l’aperçu…", "Clean demande à Docker ses données inutilisées. Rien ne part.", "Retirer");
   try {
     const vue = await api.preparerDocker();
     ouvert = { genre: "docker", vue };
@@ -157,7 +157,7 @@ export async function ouvrirDocker() {
 }
 
 function rendreDocker(a: DockerVue) {
-  $("#virtuel-titre").textContent = "Retirer ce que Docker n’utilise plus ?";
+  $("#virtuel-titre").textContent = "Retirer les données Docker inutilisées\u00a0?";
   const lignes = a.lignes
     .map(
       (l) =>
@@ -165,7 +165,7 @@ function rendreDocker(a: DockerVue) {
     )
     .join("");
   $("#virtuel-corps").innerHTML = `
-    <p><span class="ui-badge ui-badge--destructive">Définitif</span> Sans corbeille : ce qui part ne se récupère pas. Docker retélécharge une image au besoin.</p>
+    <p><span class="ui-badge ui-badge--destructive">Définitif</span> Sans corbeille&nbsp;: rien ne se récupère. Docker retélécharge une image au besoin.</p>
     ${
       lignes
         ? `<div class="defile-tableau"><table class="tableau"><thead><tr><th scope="col">D’après docker system df</th><th scope="col">Au plus</th></tr></thead><tbody>${lignes}</tbody></table></div>`
@@ -193,7 +193,7 @@ async function nettoyer(vue: DockerVue) {
   annuler.disabled = true;
   const zone = $("#virtuel-progression");
   zone.hidden = false;
-  $(".ui-note", zone).textContent = "Docker retire ce qui ne sert plus…";
+  $(".ui-note", zone).textContent = "Docker retire les données inutilisées…";
   try {
     const r = await api.nettoyerDocker(vue.id);
     $("#virtuel-titre").textContent = `${taille(r.recupere)} retirés par Docker`;

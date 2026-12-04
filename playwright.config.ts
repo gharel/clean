@@ -3,6 +3,7 @@ import { defineConfig } from "@playwright/test";
 // La fenêtre tourne dans Chromium avec le faux cœur (mode « essai ») : aucun accès au disque.
 export default defineConfig({
   testDir: "tests-ui",
+  globalSetup: "./tests-ui/prechauffage.ts",
   fullyParallel: true,
   reporter: [["list"]],
   use: { baseURL: "http://localhost:1421", locale: "fr-FR" },

@@ -6,7 +6,7 @@
 // interdit en dossier de projets), rapide-ouverture (le scan rapide se lance à l'ouverture),
 // docker-ouvert (Docker Desktop tourne : compactage bloqué, retrait possible), creux-refuse (WSL
 // refuse le mode creux : compactage classique), rappel-refuse (la tâche du rappel est refusée),
-// doublons-vide (aucun doublon).
+// doublons-vide (aucun doublon). Ceux de l'entretien du PC : voir api-simulee-entretien.ts.
 import type {
   Api,
   ApercuVue,
@@ -22,6 +22,7 @@ import type {
   ReglagesVue,
 } from "./types";
 import { disqueSimule, doublonsSimules } from "./api-simulee-disque";
+import { entretienSimule } from "./api-simulee-entretien";
 
 const GO = 1024 ** 3;
 const MO = 1024 ** 2;
@@ -38,7 +39,8 @@ const reglages: ReglagesVue = {
   scan_rapide_ouverture: scenario === "rapide-ouverture",
   rappel: false,
   corbeille: null,
-  version: "0.2.0",
+  version: "0.4.0",
+  ne_plus_proposer: [],
 };
 /** Ce que rend le faux sélecteur de dossiers, à tour de rôle. */
 const FAUX_DOSSIERS = {
@@ -79,7 +81,7 @@ const REGLES: RegleVue[] = [
   r("temp", "Fichiers temporaires", "systeme", "se-recree", "Les fichiers en cours d’utilisation sont laissés en place ; le reste n’est plus utile."),
   r("uv", "Cache uv", "dev", "se-recree", "Le prochain uv sync retéléchargera les paquets."),
   r("wsl", "WSL : disques virtuels", "dev", "a-verifier", "Ils grossissent sans jamais rétrécir seuls : supprimer des fichiers dans Linux ne rend rien à Windows. Compacter rend l’espace libre sans retirer aucune donnée, mais arrête WSL le temps de l’opération.", null, true),
-  r("docker", "Docker Desktop : disque virtuel", "dev", "a-verifier", "Il grossit sans jamais rétrécir seul. Compacter rend l’espace libre sans rien retirer (Docker Desktop doit être quitté) ; retirer ce qui ne sert plus (images sans nom, conteneurs arrêtés, cache de construction) est définitif, et les volumes n’en font jamais partie.", null, true),
+  r("docker", "Docker Desktop : disque virtuel", "dev", "a-verifier", "Il grossit sans jamais rétrécir seul. Compacter rend l’espace libre sans rien retirer (Docker Desktop doit être quitté) ; retirer les données inutilisées (images sans nom, conteneurs arrêtés, cache de construction) est définitif, et les volumes n’en font jamais partie.", null, true),
 ];
 
 const DOCKER_OUVERT = scenario === "docker-ouvert";
@@ -268,7 +270,37 @@ function choisir(choix: string[]): [RegleVue, EmplacementMesure[]][] {
   return retenus;
 }
 
+const entretien = entretienSimule({
+  scenario,
+  noter,
+  journal,
+  reglages,
+  corbeille,
+  nouvelApercu: (choix) => {
+    const id = prochain++;
+    apercus.set(id, choix);
+    return id;
+  },
+  derniereMesure: () => {
+    if (!derniere) return null;
+    // Comme vue_rappel::recuperable et se_recree côté Rust.
+    const somme = (garder: (niveau: string) => boolean) =>
+      derniere!.lignes
+        .filter((l) => REGLES.some((x) => x.id === l.id && garder(x.niveau) && !x.compacter))
+        .flatMap((l) => l.emplacements)
+        .filter((e) => !e.information && !e.virtuel)
+        .reduce((s, e) => s + e.taille, 0);
+    return {
+      horodatage: derniere.horodatage,
+      recuperable: somme((n) => n !== "information"),
+      se_recree: somme((n) => n === "se-recree"),
+    };
+  },
+});
+const { restes: restesSimules, ...entretienApi } = entretien;
+
 export const api: Api = {
+  ...entretienApi,
   async catalogue() {
     noter("catalogue");
     return REGLES;
@@ -338,10 +370,19 @@ export const api: Api = {
     noter("executer", { id });
     const choix = apercus.get(id);
     apercus.delete(id);
-    if (!choix) throw "Cet aperçu n’existe pas ou a déjà servi. Revoyez ce qui part.";
+    if (!choix) throw "Cet aperçu n’existe pas ou a déjà servi. Revoyez l’aperçu.";
     if (scenario === "refus") throw "Rien n’a été déplacé : fermez d’abord node.exe.";
     const rapport: RapportVue = { deplace: 0, deplaces: 0, saute: 0, sautes: [], definitifs: [], erreurs: [] };
     for (const [i, [regleId, cles]] of choix.entries()) {
+      if (regleId.startsWith("restes:")) {
+        surAvancement({ fait: i, total: choix.length, nom: "Fichiers laissés" });
+        await attendre(120);
+        const deplace = restesSimules(regleId.slice("restes:".length), cles);
+        rapport.deplace += deplace;
+        rapport.deplaces += cles.length;
+        corbeille.occupee += deplace;
+        continue;
+      }
       if (regleId === "doublons") {
         surAvancement({ fait: i, total: choix.length, nom: "Doublons" });
         await attendre(120);
@@ -503,7 +544,7 @@ export const api: Api = {
         "Aucune donnée n’est retirée : seul l’espace libre du disque est rendu à Windows.",
         "Sur un PC portable, branchez-le sur secteur avant de commencer.",
         creux
-          ? "Clean active le mode creux de la distribution (il reste actif ensuite), puis lance fstrim dedans, ce qui la démarre un instant. Si WSL refuse le mode creux, Clean passe au compactage classique : Windows demandera alors l’autorisation."
+          ? "Clean active le mode creux de la distribution (il reste actif ensuite), puis lance fstrim dedans (elle démarre un instant). Si WSL refuse le mode creux, Clean passe au compactage classique : Windows demandera alors l’autorisation."
           : "Windows demandera l’autorisation : seule une petite aide de Clean compacte le disque, puis s’arrête.",
       ],
     };
@@ -611,7 +652,7 @@ export const api: Api = {
       lignes,
       recuperable: lignes.reduce((s, l) => s + l.recuperable, 0),
       commandes: ["docker system prune --force", "docker builder prune --force"],
-      blocages: DOCKER_OUVERT ? [] : ["Docker ne répond pas : lancez Docker Desktop pour voir et retirer ce qui ne sert plus."],
+      blocages: DOCKER_OUVERT ? [] : ["Docker ne répond pas : lancez Docker Desktop pour voir et retirer ses données inutilisées."],
     };
   },
   async nettoyerDocker(id) {

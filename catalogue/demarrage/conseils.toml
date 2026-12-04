@@ -1,0 +1,284 @@
+# Conseils pour les programmes lancés à l'ouverture de session (spec 011).
+#
+# Chaque règle reconnaît une entrée de démarrage par le nom de son exécutable (`exe`, sans
+# majuscules) et, si besoin, par un morceau de sa commande (`contient`), puis donne un niveau :
+#   - "desactivable" : le programme s'ouvre quand on en a besoin, le couper ne fait rien perdre ;
+#   - "a-garder"     : le couper retire un service attendu (synchronisation, sécurité, matériel).
+# Une entrée inconnue est « À vous de voir ». Le conseil tient en une phrase, au vouvoiement.
+
+# --- Jeux ---------------------------------------------------------------------------------------
+
+[[regle]]
+nom = "Steam"
+exe = ["steam.exe"]
+niveau = "desactivable"
+conseil = "Steam s'ouvre de lui-même quand vous lancez un jeu."
+
+[[regle]]
+nom = "Epic Games Launcher"
+exe = ["epicgameslauncher.exe"]
+niveau = "desactivable"
+conseil = "Le lanceur s'ouvre quand vous lancez un jeu Epic."
+
+[[regle]]
+nom = "EA app"
+exe = ["eadesktop.exe", "ealauncher.exe", "origin.exe"]
+niveau = "desactivable"
+conseil = "L'application EA s'ouvre quand vous lancez un de ses jeux."
+
+[[regle]]
+nom = "Ubisoft Connect"
+exe = ["upc.exe", "ubisoftconnect.exe", "uplay.exe"]
+niveau = "desactivable"
+conseil = "Ubisoft Connect s'ouvre quand vous lancez un de ses jeux."
+
+[[regle]]
+nom = "GOG Galaxy"
+exe = ["galaxyclient.exe"]
+niveau = "desactivable"
+conseil = "GOG Galaxy s'ouvre quand vous en avez besoin."
+
+[[regle]]
+nom = "Battle.net"
+exe = ["battle.net.exe", "battle.net launcher.exe"]
+niveau = "desactivable"
+conseil = "Battle.net s'ouvre quand vous lancez un de ses jeux."
+
+# --- Messageries et réunions ---------------------------------------------------------------------
+
+[[regle]]
+nom = "Discord"
+exe = ["discord.exe", "update.exe"]
+contient = "discord"
+niveau = "desactivable"
+conseil = "Vous ne recevrez ses messages qu'une fois Discord ouvert."
+
+[[regle]]
+nom = "Slack"
+exe = ["slack.exe"]
+niveau = "desactivable"
+conseil = "Vous ne recevrez ses messages qu'une fois Slack ouvert."
+
+[[regle]]
+nom = "Microsoft Teams"
+exe = ["ms-teams.exe", "teams.exe"]
+niveau = "desactivable"
+conseil = "Teams s'ouvre en quelques secondes quand vous en avez besoin ; vous ne recevrez ses appels qu'une fois ouvert."
+
+[[regle]]
+nom = "Zoom"
+exe = ["zoom.exe"]
+niveau = "desactivable"
+conseil = "Zoom s'ouvre quand vous rejoignez une réunion."
+
+[[regle]]
+nom = "Skype"
+exe = ["skype.exe"]
+niveau = "desactivable"
+conseil = "Vous ne recevrez ses appels qu'une fois Skype ouvert."
+
+[[regle]]
+nom = "Telegram"
+exe = ["telegram.exe"]
+niveau = "desactivable"
+conseil = "Vous ne recevrez ses messages qu'une fois Telegram ouvert."
+
+[[regle]]
+nom = "WhatsApp"
+exe = ["whatsapp.exe"]
+niveau = "desactivable"
+conseil = "Vous ne recevrez ses messages qu'une fois WhatsApp ouvert."
+
+[[regle]]
+nom = "Signal"
+exe = ["signal.exe"]
+niveau = "desactivable"
+conseil = "Vous ne recevrez ses messages qu'une fois Signal ouvert."
+
+# --- Musique, vidéo, navigateurs ------------------------------------------------------------------
+
+[[regle]]
+nom = "Spotify"
+exe = ["spotify.exe"]
+niveau = "desactivable"
+conseil = "Spotify s'ouvre quand vous voulez écouter de la musique."
+
+[[regle]]
+nom = "iTunes"
+exe = ["ituneshelper.exe"]
+niveau = "desactivable"
+conseil = "Cette aide sert seulement à ouvrir iTunes quand un iPhone est branché."
+
+[[regle]]
+nom = "Microsoft Edge (préchargement)"
+exe = ["msedge.exe"]
+contient = "--no-startup-window"
+niveau = "desactivable"
+conseil = "Edge se prépare à l'avance ; sans cela, sa première ouverture prend une seconde de plus."
+
+[[regle]]
+nom = "Opera"
+exe = ["opera.exe", "opera_autoupdate.exe", "browser_assistant.exe"]
+niveau = "desactivable"
+conseil = "Opera s'ouvre quand vous en avez besoin."
+
+# --- Outils de développement et d'IA --------------------------------------------------------------
+
+[[regle]]
+nom = "Docker Desktop"
+exe = ["docker desktop.exe"]
+niveau = "desactivable"
+conseil = "Lancez Docker Desktop quand vous en avez besoin : il occupe beaucoup de mémoire, et WSL n'en dépend pas."
+
+[[regle]]
+nom = "Ollama"
+exe = ["ollama app.exe", "ollama.exe"]
+niveau = "desactivable"
+conseil = "Ollama garde des modèles en mémoire ; lancez-le quand vous en avez besoin."
+
+[[regle]]
+nom = "Torrent"
+exe = ["utorrent.exe", "bittorrent.exe", "qbittorrent.exe"]
+niveau = "desactivable"
+conseil = "Le client partage vos fichiers dès l'ouverture de session ; lancez-le quand vous en avez besoin."
+
+[[regle]]
+nom = "Adobe Creative Cloud"
+exe = ["creative cloud.exe", "adobe desktop service.exe", "ccxprocess.exe"]
+niveau = "desactivable"
+conseil = "Creative Cloud s'ouvre avec les applications Adobe ; seule la synchronisation de vos polices attend son ouverture."
+
+[[regle]]
+nom = "Adobe Acrobat (synchronisation)"
+exe = ["adobecollabsync.exe"]
+niveau = "desactivable"
+conseil = "Sert seulement aux documents partagés dans le nuage d'Adobe."
+
+# --- À laisser actifs : synchronisation ------------------------------------------------------------------
+
+[[regle]]
+nom = "OneDrive"
+exe = ["onedrive.exe"]
+niveau = "a-garder"
+conseil = "OneDrive envoie vos fichiers dans le nuage : coupé, vos modifications attendent son ouverture."
+
+[[regle]]
+nom = "Google Drive"
+exe = ["googledrivefs.exe"]
+niveau = "a-garder"
+conseil = "Google Drive envoie vos fichiers dans le nuage : coupé, vos modifications attendent son ouverture."
+
+[[regle]]
+nom = "Dropbox"
+exe = ["dropbox.exe"]
+niveau = "a-garder"
+conseil = "Dropbox envoie vos fichiers dans le nuage : coupé, vos modifications attendent son ouverture."
+
+[[regle]]
+nom = "iCloud"
+exe = ["iclouddrive.exe", "icloudservices.exe", "icloudckks.exe"]
+niveau = "a-garder"
+conseil = "iCloud envoie vos fichiers et photos dans le nuage."
+
+# --- À laisser actifs : sécurité -------------------------------------------------------------------------
+
+[[regle]]
+nom = "Antivirus"
+exe = ["avastui.exe", "avgui.exe", "bdagent.exe", "seccenter.exe", "avpui.exe", "avp.exe", "egui.exe", "mbamtray.exe", "nortonui.exe", "mcuicnt.exe", "sophosui.exe"]
+niveau = "a-garder"
+conseil = "Votre protection contre les virus : à laisser active."
+
+[[regle]]
+nom = "Gestionnaire de mots de passe"
+exe = ["1password.exe", "bitwarden.exe", "keepassxc.exe", "keepass.exe", "dashlane.exe", "nordpass.exe", "proton pass.exe"]
+niveau = "a-garder"
+conseil = "Il remplit vos mots de passe dès que vous en avez besoin."
+
+[[regle]]
+nom = "Mises à jour de sécurité"
+exe = ["googleupdate.exe", "microsoftedgeupdate.exe", "updater.exe", "armsvc.exe", "jusched.exe", "adobearm.exe"]
+niveau = "a-garder"
+conseil = "Il installe les correctifs de sécurité de ses programmes : à laisser actif."
+
+# --- À laisser actifs : matériel -------------------------------------------------------------------------
+
+[[regle]]
+nom = "Son (Realtek)"
+exe = ["rtkaudueservice64.exe", "rtkauduservice64.exe", "ravcpl64.exe", "ravbg64.exe"]
+niveau = "a-garder"
+conseil = "Gère les prises casque et micro de la carte son."
+
+[[regle]]
+nom = "Pavé tactile"
+exe = ["syntpenh.exe", "etdctrl.exe", "elanfpservice.exe"]
+niveau = "a-garder"
+conseil = "Gère les gestes du pavé tactile."
+
+[[regle]]
+nom = "Tablette graphique"
+exe = ["wacom_tablet.exe", "wacomhost.exe", "pentablet.exe"]
+niveau = "a-garder"
+conseil = "Applique les réglages de votre tablette graphique."
+
+[[regle]]
+nom = "Souris et clavier de jeu"
+exe = ["lghub.exe", "lghub_agent.exe", "razer synapse 3.exe", "razercentralservice.exe", "icue.exe", "steelseriesgg.exe"]
+niveau = "a-garder"
+conseil = "Applique les réglages de votre souris ou de votre clavier (touches, éclairage)."
+
+[[regle]]
+nom = "Stockage Intel"
+exe = ["iastoricon.exe", "iastordatamgrsvc.exe"]
+niveau = "a-garder"
+conseil = "Surveille les disques gérés par le contrôleur Intel."
+
+# --- À vous de voir, avec un conseil ------------------------------------------------------------
+
+[[regle]]
+nom = "PowerToys"
+exe = ["powertoys.exe"]
+niveau = "a-garder"
+conseil = "Ses raccourcis ne marchent que s'il est lancé : à laisser actif si vous vous en servez."
+
+[[regle]]
+nom = "Captures d'écran"
+exe = ["sharex.exe", "greenshot.exe", "lightshot.exe"]
+niveau = "a-garder"
+conseil = "La touche Impr. ne passe par lui que s'il est lancé : à laisser actif si vous vous en servez."
+
+[[regle]]
+nom = "Everything"
+exe = ["everything.exe"]
+niveau = "a-garder"
+conseil = "Garde son index à jour pour des recherches instantanées."
+
+[[regle]]
+nom = "VPN"
+exe = ["nordvpn.exe", "protonvpn.exe", "expressvpn.exe", "surfshark.exe", "mullvad vpn.exe"]
+niveau = "a-garder"
+conseil = "À laisser actif si votre VPN doit être actif dès l'ouverture de session."
+
+[[regle]]
+nom = "Navigateur en arrière-plan"
+exe = ["chrome.exe", "brave.exe", "vivaldi.exe"]
+contient = "--no-startup-window"
+niveau = "desactivable"
+conseil = "Le navigateur reste ouvert en arrière-plan ; sans cela, sa première ouverture prend une seconde de plus."
+
+[[regle]]
+nom = "Notion"
+exe = ["notion.exe", "notion calendar.exe"]
+niveau = "desactivable"
+conseil = "Notion s'ouvre quand vous en avez besoin."
+
+[[regle]]
+nom = "Webex"
+exe = ["ciscocollabhost.exe", "webexmta.exe", "ptoneclk.exe", "ciscowebexstart.exe"]
+niveau = "desactivable"
+conseil = "Webex s'ouvre quand vous rejoignez une réunion."
+
+[[regle]]
+nom = "Logitech Options"
+exe = ["logioptionsplus_agent.exe", "logioptionsplus.exe", "logioptionsmgr.exe"]
+niveau = "a-garder"
+conseil = "Applique les réglages de votre souris ou de votre clavier Logitech."

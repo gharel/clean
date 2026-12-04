@@ -24,12 +24,13 @@ use windows::Win32::System::Pipes::{
     PIPE_REJECT_REMOTE_CLIENTS, PIPE_TYPE_BYTE, PIPE_WAIT,
 };
 use windows::Win32::System::Threading::{
-    CreateEventW, GetCurrentProcess, GetProcessId, OpenProcessToken, WaitForMultipleObjects, WaitForSingleObject,
+    CreateEventW, GetCurrentProcess, GetExitCodeProcess, GetProcessId, OpenProcessToken, WaitForMultipleObjects,
+    WaitForSingleObject,
 };
 use windows::Win32::UI::Shell::{
     SEE_MASK_FLAG_NO_UI, SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW, ShellExecuteExW,
 };
-use windows::Win32::UI::WindowsAndMessaging::SW_HIDE;
+use windows::Win32::UI::WindowsAndMessaging::{SW_HIDE, SW_SHOWNORMAL};
 use windows::core::{PCWSTR, PWSTR};
 
 use super::{Com, Poignee, erreur_io, large};
@@ -49,6 +50,40 @@ impl Processus {
         // SÛRETÉ : poignée de processus valide, gardée par `self`.
         unsafe { WaitForSingleObject(self.poignee.0, delai_ms) == WAIT_OBJECT_0 }
     }
+
+    /// Code de sortie d'un processus terminé.
+    pub(crate) fn code_sortie(&self) -> Option<u32> {
+        let mut code = 0u32;
+        // SÛRETÉ : poignée de processus valide, gardée par `self` ; `code` vit pendant l'appel.
+        unsafe { GetExitCodeProcess(self.poignee.0, &raw mut code) }.ok()?;
+        Some(code)
+    }
+}
+
+/// Lance l'assistant d'un éditeur, **visible**, sans verbe : si son manifeste demande des droits,
+/// c'est Windows qui ouvre l'invite UAC. Clean ne demande jamais l'élévation lui-même ici.
+pub(crate) fn lancer_visible(exe: &Path, parametres: &str) -> io::Result<Processus> {
+    let _com = Com::initialiser();
+    let fichier = large(exe.as_os_str());
+    let arguments = large(OsStr::new(parametres));
+    let mut info = SHELLEXECUTEINFOW {
+        cbSize: std::mem::size_of::<SHELLEXECUTEINFOW>() as u32,
+        fMask: SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI,
+        lpFile: PCWSTR(fichier.as_ptr()),
+        lpParameters: PCWSTR(arguments.as_ptr()),
+        nShow: SW_SHOWNORMAL.0,
+        ..Default::default()
+    };
+    // SÛRETÉ : `info` et les chaînes UTF-16 terminées par zéro qu'il désigne vivent pendant
+    // l'appel, qui ne rend la main qu'une fois le processus lancé (`SEE_MASK_NOASYNC`).
+    unsafe { ShellExecuteExW(&raw mut info) }.map_err(erreur_io)?;
+    if info.hProcess.is_invalid() {
+        return Err(io::Error::other("assistant introuvable"));
+    }
+    let poignee = Poignee(info.hProcess);
+    // SÛRETÉ : poignée de processus valide, rendue par ShellExecuteExW et gardée par `poignee`.
+    let pid = unsafe { GetProcessId(poignee.0) };
+    Ok(Processus { poignee, pid })
 }
 
 /// Lance `exe` avec `parametres`, par l'invite UAC si `eleve` (verbe `runas`). Rend une erreur

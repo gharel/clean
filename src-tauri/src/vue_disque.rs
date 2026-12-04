@@ -1,4 +1,4 @@
-//! « Tout le disque » (spec 005) côté application : un parcours à la fois, l'arbre gardé en
+//! « Espace disque » (spec 005) côté application : un parcours à la fois, l'arbre gardé en
 //! mémoire, et la fenêtre ne reçoit que le niveau affiché, avec un niveau d'avance pour la carte.
 //! Comme ailleurs, la fenêtre ne donne jamais de chemin : un volume (« C: »), puis des numéros de
 //! nœuds valables pour une génération d'arbre.

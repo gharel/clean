@@ -37,6 +37,13 @@ pub fn jour(secondes: u64) -> String {
     format!("{a:04}-{m:02}-{j:02}")
 }
 
+/// Jour d'un FILETIME (centaines de nanosecondes depuis 1601), `None` pour zéro ou avant 1970.
+pub fn jour_filetime(filetime: u64) -> Option<String> {
+    const DE_1601_A_1970: u64 = 11_644_473_600;
+    let secondes = (filetime / 10_000_000).checked_sub(DE_1601_A_1970)?;
+    (secondes > 0).then(|| jour(secondes))
+}
+
 /// Date en toutes lettres : « 4 décembre 2026 ». `decalage` : minutes à ajouter à l'UTC (heure locale).
 pub fn date(secondes: u64, decalage: i64) -> String {
     const MOIS: [&str; 12] = [

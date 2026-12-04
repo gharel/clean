@@ -1,4 +1,4 @@
-// « Tout le disque » (spec 009) : les plus gros fichiers (liste virtualisée, lecture seule) et les
+// « Espace disque » (spec 009) : les plus gros fichiers (liste virtualisée, lecture seule) et les
 // doublons de plus de 100 Mo (recherche annulable, copies cochées, aperçu de la 002).
 import { api } from "./api";
 import { $, FAMILLES } from "./etat";
@@ -62,7 +62,7 @@ function grosHTML(f: GrosFichier, i: number, total: number): string {
     <span class="rang__principal" tabindex="0">${ICONES.fichier}<span class="rang__texte"><span class="rang__nom">${echapper(f.nom)}</span><span class="rang__meta" title="${echapper(f.dossier)}">${meta}</span></span></span>
     <span class="rang__taille"><span class="chiffre">${taille(f.taille)}</span>${famille ? `<span class="rang__pourcent rang__famille"><i class="pastille" style="--c:var(--f-${famille.id})" aria-hidden="true"></i>${famille.court}</span>` : ""}</span>
     <span class="rang__actions">
-      ${f.regle ? `<button type="button" class="ui-btn ui-btn--ghost ui-btn--icon" data-voir-regle="${echapper(f.regle)}" aria-label="Voir ${echapper(f.nom)} dans Ce qui se vide" title="Voir dans Ce qui se vide">${ICONES.vider}</button>` : ""}
+      ${f.regle ? `<button type="button" class="ui-btn ui-btn--ghost ui-btn--icon" data-voir-regle="${echapper(f.regle)}" aria-label="Voir ${echapper(f.nom)} dans Nettoyage" title="Voir dans Nettoyage">${ICONES.vider}</button>` : ""}
       <button type="button" class="ui-btn ui-btn--ghost ui-btn--icon" data-explorer="${f.noeud}" aria-label="Montrer ${echapper(f.nom)} dans l’Explorateur" title="Montrer dans l’Explorateur">${ICONES.explorateur}</button>
     </span>
   </div>`;
@@ -73,7 +73,7 @@ function rendreGros() {
   $("#section-gros").hidden = !x.resume;
   $("#titre-gros").textContent = total ? `Les ${nombre(total)} plus gros fichiers` : "Les plus gros fichiers";
   $("#note-gros").textContent = total
-    ? `${taille(x.gros.reduce((s, f) => s + f.taille, 0))} à eux seuls. Aucune suppression ici\u00a0: un fichier couvert par le catalogue renvoie à sa ligne dans «\u00a0Ce qui se vide\u00a0».`
+    ? `${taille(x.gros.reduce((s, f) => s + f.taille, 0))} à eux seuls. Aucune suppression ici\u00a0: un fichier couvert par le catalogue renvoie à sa ligne dans «\u00a0Nettoyage\u00a0».`
     : "Aucun fichier dans cette analyse.";
   const liste = $("#liste-gros");
   const espace = $("#gros-espace");
@@ -150,7 +150,7 @@ function copieHTML(c: CopieVue, g: GroupeDoublons, gi: number): string {
   const badges = [
     c.se_retelecharge ? `<span class="ui-badge ui-badge--success">Se retélécharge</span>` : "",
     c.regle && !c.protegee
-      ? `<button type="button" class="ui-btn ui-btn--link ui-btn--sm" data-voir-regle="${echapper(c.regle)}">Voir dans Ce qui se vide</button>`
+      ? `<button type="button" class="ui-btn ui-btn--link ui-btn--sm" data-voir-regle="${echapper(c.regle)}">Voir dans Nettoyage</button>`
       : "",
   ]
     .filter(Boolean)
