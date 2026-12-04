@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Clean&nbsp;: nettoyeur de disque pour Windows&nbsp;11</title>
-<meta name="description" content="Clean mesure ce qui remplit le disque d’un PC Windows (modèles d’IA, caches, builds), montre ce qui part, puis met tout à la corbeille. Gratuit, licence MIT.">
+<meta name="description" content="Clean mesure ce qui remplit le disque d’un PC Windows (modèles d’IA, caches, builds), montre ce qui part, puis met tout à la corbeille. Il entretient aussi le PC : programmes, démarrage, mises à jour. Gratuit, licence MIT.">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Clean&nbsp;: nettoyeur de disque pour Windows&nbsp;11">
-<meta property="og:description" content="69 emplacements connus, un aperçu avant chaque action, tout à la corbeille de Windows.">
+<meta property="og:description" content="69 emplacements connus, un aperçu avant chaque action, tout à la corbeille de Windows. Et l’entretien du PC : programmes, démarrage, mises à jour.">
 <meta property="og:image" content="https://gharel.github.io/clean/share.jpg">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
@@ -67,6 +67,23 @@
   .ecran--jamais { margin-top: 0; aspect-ratio: 1704 / 1152; }
   @media (max-width: 1023px) { .ecran--jamais { margin-top: var(--s-6); } }
   @media (max-width: 639px) { .jamais li { grid-template-columns: minmax(0, 1fr); gap: var(--s-3); } }
+  /* L'entretien du PC : le Bilan en large, puis trois écrans côte à côte. */
+  .ecran--bilan { aspect-ratio: 2000 / 1240; }
+  .entretien { margin-top: var(--s-7); row-gap: var(--s-6); }
+  .entretien h3 { margin: 0; }
+  .entretien p { margin: var(--s-2) 0 0; }
+  .entretien .ecran { margin-top: var(--s-4); aspect-ratio: 4 / 3; }
+  /* Le contenu de l'écran sans la barre latérale (24 % de la capture), un peu plus grand. */
+  .entretien .ecran > img { width: 132%; max-width: none; height: auto; margin-left: -32%; }
+  #entretien { --h: 2; }
+  @media (max-width: 1023px) { #entretien { --h: 1; } .entretien .ecran { display: none; } }
+  @media (max-width: 639px) { #jamais { --hm: 2; } }
+  @media (max-width: 639px) { .refus { row-gap: var(--s-6); } .refus li { padding-right: 0; } }
+  /* Ce que Clean ne fait pas : six refus sur deux colonnes, chacun son pictogramme et sa raison. */
+  .refus { margin: var(--s-7) 0 0; row-gap: var(--s-7); list-style: none; padding: 0; }
+  .refus .rows__name { font-size: var(--t-card, 1.25rem); }
+  .refus li { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: var(--s-4); align-items: start; padding-right: var(--s-6); }
+  .refus p { margin: var(--s-1) 0 0; }
   /* Le nom en très grand : Geist dépasse sa ligne de 0,22 em en haut, la ligne lui laisse la place. */
   .close__word { line-height: 1.3; }
 </style>
@@ -78,6 +95,8 @@
      palette: les couleurs de l'appli (olive #5b6c02 et neutres shadcn) par start.mjs brand, police Geist,
      celle de shadcn, à la place de la palette tirée : l'utilisateur demande une page « avec shadcn ».
      moments: pinned-chapters dans #apercu (les trois étapes, de la coche à la corbeille).
+     4 décembre 2026 (version 0.4) : #entretien (bilan, programmes, démarrage, mises à jour) et #refus
+     (ce que Clean ne fait pas) ; captures prises sur le faux cœur anonymisé de l'appli.
      Pas d'effet ni de scène : les vrais écrans de Clean portent la page. -->
 <header class="nav">
   <div class="wrap nav__bar">
@@ -100,10 +119,16 @@
               <a href="#plus">WSL et Docker<span>L’espace libre rendu à Windows</span></a>
               <a href="#plus">Le rappel<span>Une alerte au-delà de 90&nbsp;%</span></a>
             </div>
-            <a class="menu-card span-3 start-10" href="#plus">
-              <div class="panel"><img class="frame__img" src="img/doublons-light.webp" alt="La liste des fichiers en double dans Clean, une copie cochée" loading="lazy"></div>
-              <span class="t-card">Nouveau&nbsp;: les doublons</span>
-              <span class="t-small muted">La dernière copie reste toujours.</span>
+            <div class="menu-col span-3">
+              <p class="t-label">Entretenir</p>
+              <a href="#entretien">Le bilan<span>L’état du PC en une page</span></a>
+              <a href="#entretien">Programmes<span>L’assistant, puis les restes</span></a>
+              <a href="#entretien">Démarrage et mises à jour<span>Par les outils de Windows</span></a>
+            </div>
+            <a class="menu-card span-3 start-10" href="#entretien">
+              <div class="panel"><img class="frame__img" src="img/bilan.webp" alt="Le Bilan de Clean : les disques, ce qui peut partir, les mises à jour et le démarrage" loading="lazy"></div>
+              <span class="t-card">Nouveau&nbsp;: l’entretien du PC</span>
+              <span class="t-small muted">Programmes, démarrage, mises à jour.</span>
             </a>
           </div>
         </div>
@@ -127,14 +152,14 @@
     <div class="wrap"><div class="hero-text grid hero__grid">
       <div class="hero__text span-5">
         <h1 id="hero-h">Nettoyeur de disque pour Windows&nbsp;11</h1>
-        <p class="hero__lead">Clean mesure en quelques secondes 69 emplacements qui gonflent (modèles d’IA, caches, builds), montre la liste exacte de ce qui part, puis met tout à la corbeille de Windows.</p>
+        <p class="hero__lead">Clean mesure 69 emplacements qui gonflent (modèles d’IA, caches, builds), montre ce qui part, puis met tout à la corbeille de Windows. Il entretient aussi le PC&nbsp;: programmes, démarrage, mises à jour.</p>
         <div class="btn-row">
           <a class="btn btn--primary" href="https://github.com/gharel/clean/releases/latest">Télécharger Clean<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a>
           <a class="btn btn--secondary" href="https://github.com/gharel/clean">Voir le code source</a>
         </div>
         <dl class="hero-facts">
           <div><dt>Prix</dt><dd>Gratuit, licence MIT</dd></div>
-          <div><dt>Réseau</dt><dd>Aucune connexion</dd></div>
+          <div><dt>Télémétrie</dt><dd>Aucune, rien n’est envoyé</dd></div>
           <div><dt>Système</dt><dd>Windows 11 x64</dd></div>
         </dl>
       </div>
@@ -277,6 +302,35 @@
     </div>
   </section>
 
+  <section class="section" id="entretien" aria-labelledby="entretien-h">
+    <div class="wrap">
+      <div class="grid grid--top">
+        <h2 id="entretien-h" class="span-5">Entretenir le PC avec les outils de Windows</h2>
+        <p class="span-6 start-7">Le bilan dit l’état du PC d’après des mesures, sans note inventée. Pour agir, Clean passe par le geste officiel&nbsp;: l’assistant de l’éditeur, l’interrupteur du Gestionnaire des tâches, winget et Windows Update.</p>
+      </div>
+      <div class="ecran ecran--bilan">
+        <img src="img/bilan.webp" alt="Le Bilan de Clean : les disques et leur état, 216,3 Go qui peuvent partir, les mises à jour et le démarrage" width="2000" height="1344" loading="lazy" data-source="client" data-subject="le Bilan de Clean">
+      </div>
+      <div class="grid entretien">
+        <article class="span-4">
+          <h3>Désinstaller, puis retirer les restes</h3>
+          <p>L’assistant de l’éditeur désinstalle. Clean montre ensuite ce qui reste dans votre profil, et tout passe par la corbeille.</p>
+          <div class="ecran"><img src="img/programmes.webp" alt="L’écran Programmes de Clean : les programmes installés triés par taille, avec Désinstaller" width="2000" height="1344" loading="lazy" data-source="client" data-subject="l’écran Programmes de Clean"></div>
+        </article>
+        <article class="span-4">
+          <h3>Alléger le démarrage</h3>
+          <p>Chaque programme lancé avec Windows reçoit un conseil. L’interrupteur fait ce que fait le Gestionnaire des tâches, et se défait.</p>
+          <div class="ecran"><img src="img/demarrage.webp" alt="L’écran Démarrage de Clean : les entrées désactivables, chacune avec son conseil et son interrupteur" width="2000" height="1344" loading="lazy" data-source="client" data-subject="l’écran Démarrage de Clean"></div>
+        </article>
+        <article class="span-4">
+          <h3>Mettre à jour logiciels et pilotes</h3>
+          <p>winget met à jour une à une, après un aperçu. Les pilotes de Windows Update sont comparés aux vôtres et s’installent dans Windows Update.</p>
+          <div class="ecran"><img src="img/maj.webp" alt="L’écran Mises à jour de Clean : les logiciels que winget sait mettre à jour, un programme ouvert décoché" width="2000" height="1344" loading="lazy" data-source="client" data-subject="l’écran Mises à jour de Clean"></div>
+        </article>
+      </div>
+    </div>
+  </section>
+
   <section class="section" id="jamais" aria-labelledby="jamais-h">
     <div class="wrap grid grid--top">
       <div class="span-6">
@@ -298,8 +352,8 @@
           <div><span class="rows__name">Le système et vos documents</span><p>Windows, Program Files et vos dossiers personnels sont interdits.</p></div>
         </li>
         <li>
-          <span class="ic-stack"><span class="ic-tile ic-tile--40 ic-tile--glyph"><svg class="ic ic-svg ic-24" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h.01M8.5 16.429a5 5 0 0 1 7 0M5 12.859a10 10 0 0 1 5.17-2.69m8.83 2.69a10 10 0 0 0-2.007-1.523M2 8.82a15 15 0 0 1 4.177-2.643M22 8.82a15 15 0 0 0-11.288-3.764M2 2l20 20"/></svg></span></span>
-          <div><span class="rows__name">Le réseau</span><p>Aucune connexion, aucune télémétrie. Le journal reste sur le PC.</p></div>
+          <span class="ic-stack"><span class="ic-tile ic-tile--40 ic-tile--glyph"><svg class="ic ic-svg ic-24" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49"/><path d="M14.084 14.158a3 3 0 0 1-4.242-4.242"/><path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143"/><path d="m2 2 20 20"/></svg></span></span>
+          <div><span class="rows__name">Vos données</span><p>Clean n’envoie rien. winget et Windows Update se connectent seulement quand vous cliquez&nbsp;; le journal reste sur le PC.</p></div>
         </li>
         <li>
           <span class="ic-stack"><span class="ic-tile ic-tile--40 ic-tile--glyph"><svg class="ic ic-svg ic-24" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></span></span>
@@ -313,6 +367,23 @@
     </div>
   </section>
 
+  <section class="section" id="refus" aria-labelledby="refus-h">
+    <div class="wrap">
+      <div class="grid grid--top">
+        <h2 id="refus-h" class="span-5">Ce que Clean ne fait pas, et pourquoi</h2>
+        <p class="span-6 start-7">D’autres outils d’entretien le proposent. Clean s’en abstient, et l’écrit aussi dans ses Réglages.</p>
+      </div>
+      <ul class="grid refus">
+        <li class="span-6"><span class="ic-tile ic-tile--40 ic-tile--glyph"><svg class="ic ic-svg ic-24" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5"/><path d="M3 12a9 3 0 0 0 18 0"/></svg></span><div><span class="rows__name">Nettoyer le registre</span><p>Cela ne rend pas le PC plus rapide et peut le casser.</p></div></li>
+        <li class="span-6"><span class="ic-tile ic-tile--40 ic-tile--glyph"><svg class="ic ic-svg ic-24" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></svg></span><div><span class="rows__name">«&nbsp;Optimiser&nbsp;» la mémoire</span><p>Windows gère déjà la mémoire&nbsp;; ces outils promettent un gain qu’ils ne mesurent pas.</p></div></li>
+        <li class="span-6"><span class="ic-tile ic-tile--40 ic-tile--glyph"><svg class="ic ic-svg ic-24" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></svg></span><div><span class="rows__name">Vider le stockage en ligne</span><p>Un fichier pas encore envoyé serait perdu. Pour OneDrive, Windows sait libérer de l’espace.</p></div></li>
+        <li class="span-6"><span class="ic-tile ic-tile--40 ic-tile--glyph"><svg class="ic ic-svg ic-24" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="16" height="16" x="4" y="4" rx="2"/><rect width="6" height="6" x="9" y="9" rx="1"/><path d="M15 2v2M15 20v2M2 15h2M2 9h2M20 15h2M20 9h2M9 2v2M9 20v2"/></svg></span><div><span class="rows__name">Installer des pilotes</span><p>Seulement ceux de Windows Update, qui connaît votre matériel&nbsp;; ils s’installent dans Windows Update.</p></div></li>
+        <li class="span-6"><span class="ic-tile ic-tile--40 ic-tile--glyph"><svg class="ic ic-svg ic-24" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg></span><div><span class="rows__name">Effacer l’historique</span><p>Ce sont vos données, et vous seriez déconnecté de vos sites. Votre navigateur le fait mieux.</p></div></li>
+        <li class="span-6"><span class="ic-tile ic-tile--40 ic-tile--glyph"><svg class="ic ic-svg ic-24" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/><path d="M6 16h.01M10 16h.01"/></svg></span><div><span class="rows__name">Défragmenter</span><p>Inutile sur un SSD&nbsp;; Windows optimise déjà les disques durs.</p></div></li>
+      </ul>
+    </div>
+  </section>
+
   <section class="section" id="questions" aria-labelledby="questions-h">
     <div class="wrap grid grid--top">
       <div class="section-head span-5 stack-4">
@@ -322,9 +393,9 @@
       </div>
       <div class="faq span-6 start-7">
         <div class="faq__item"><h3>Windows dit «&nbsp;Windows a protégé votre ordinateur&nbsp;»&nbsp;?</h3><p>Clean n’est pas encore signé. Cliquez sur Informations complémentaires, puis sur Exécuter quand même. L’empreinte de chaque fichier figure dans les notes de version.</p></div>
-        <div class="faq__item"><h3>Clean demande-t-il des droits administrateur&nbsp;?</h3><p>Non pour installer et vider. Windows demande l’autorisation seulement pour le scan rapide du disque et pour le compactage classique d’un disque virtuel.</p></div>
+        <div class="faq__item"><h3>Clean demande-t-il des droits administrateur&nbsp;?</h3><p>Non pour installer et vider. Windows la demande pour le scan rapide, le compactage classique d’un disque virtuel, et quand un assistant de désinstallation ou une mise à jour en a besoin.</p></div>
         <div class="faq__item"><h3>Comment récupérer un fichier retiré par Clean&nbsp;?</h3><p>Ouvrez la corbeille de Windows et restaurez-le. Le journal de Clean dit ce qui est parti, et quand.</p></div>
-        <div class="faq__item"><h3>Clean envoie-t-il des données&nbsp;?</h3><p>Non&nbsp;: aucune connexion réseau, aucune télémétrie. Le journal reste dans %LOCALAPPDATA%\Clean.</p></div>
+        <div class="faq__item"><h3>Clean envoie-t-il des données&nbsp;?</h3><p>Non, aucune télémétrie. Pour chercher des mises à jour, il demande à Windows (winget, Windows Update), qui se connecte à Internet, seulement quand vous cliquez.</p></div>
         <div class="faq__item"><h3>Combien coûte Clean&nbsp;?</h3><p>Rien. Le code est public sur GitHub, sous licence MIT.</p></div>
       </div>
     </div>
@@ -335,7 +406,7 @@
   <div class="wrap">
     <div class="closing__cta close--word">
       <div class="section-head--split">
-        <div><h2 id="close-h">Télécharger Clean pour Windows&nbsp;11</h2><p class="t-lead">L’installateur ou la version portable, gratuits, sans compte ni connexion.</p></div>
+        <div><h2 id="close-h">Télécharger Clean pour Windows&nbsp;11</h2><p class="t-lead">L’installateur ou la version portable, gratuits, sans compte ni télémétrie.</p></div>
         <a class="btn btn--primary" href="https://github.com/gharel/clean/releases/latest">Télécharger Clean<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a>
       </div>
       <p class="close__word" aria-hidden="true">Clean</p>
@@ -343,10 +414,10 @@
     <div class="closing__links">
       <div class="grid">
         <div class="span-4 stack-4">
-          <p class="footer__lede">Un nettoyeur de disque libre pour Windows.</p>
+          <p class="footer__lede">Un nettoyeur de disque libre pour Windows, qui entretient aussi le PC.</p>
         </div>
-        <div class="span-2 footer__col"><h3>Fonctions</h3><ul><li><a href="#outils">Ce qui se vide</a></li><li><a href="#disque">Tout le disque</a></li><li><a href="#plus">Doublons et WSL</a></li></ul></div>
-        <div class="span-2 footer__col"><h3>Sécurité</h3><ul><li><a href="#apercu">L’aperçu</a></li><li><a href="#jamais">Les limites</a></li></ul></div>
+        <div class="span-2 footer__col"><h3>Fonctions</h3><ul><li><a href="#outils">Ce qui se vide</a></li><li><a href="#disque">Tout le disque</a></li><li><a href="#plus">Doublons et WSL</a></li><li><a href="#entretien">Entretien du PC</a></li></ul></div>
+        <div class="span-2 footer__col"><h3>Sécurité</h3><ul><li><a href="#apercu">L’aperçu</a></li><li><a href="#jamais">Les limites</a></li><li><a href="#refus">Ce que Clean ne fait pas</a></li></ul></div>
         <div class="span-2 footer__col"><h3>Questions</h3><ul><li><a href="#questions">Installation</a></li><li><a href="#questions">Corbeille</a></li></ul></div>
         <div class="span-2 footer__col"><h3>Projet</h3><ul><li><a href="https://github.com/gharel/clean">Code source</a></li><li><a href="https://github.com/gharel/clean/releases">Versions</a></li></ul></div>
       </div>
