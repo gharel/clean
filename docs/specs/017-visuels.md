@@ -57,7 +57,7 @@ Retenu de l'audit indépendant : barre du disque dans le Bilan, barres de compar
 
 ## Notes de livraison
 
-Codée le 4 décembre 2026, après la version 0.4.0 (son brouillon a été construit sans ces visuels).
+Codée le 4 décembre 2026, après la version 0.4.0 (son brouillon a été construit sans ces visuels) ; livrée dans la version 0.4.1.
 
 - **Socle** : `src/graphiques.ts` (jauge, barre, légende, barre segmentée, colonnes, frise, schéma de flux, passage de version), styles `g-*` dans `app.css` (clair et sombre, `prefers-reduced-motion`, couleurs forcées), icônes Lucide ajoutées à `icones.ts`. Le cœur ajoute `jauge` (`part`, `seuil`) aux points de vitesse (`vitesse.rs`), avec ses tests.
 - **Écrans** : comme les critères, avec ces écarts :

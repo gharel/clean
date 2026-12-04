@@ -39,7 +39,7 @@ const reglages: ReglagesVue = {
   scan_rapide_ouverture: scenario === "rapide-ouverture",
   rappel: false,
   corbeille: null,
-  version: "0.4.0",
+  version: "0.4.1",
   ne_plus_proposer: [],
 };
 /** Ce que rend le faux sélecteur de dossiers, à tour de rôle. */
