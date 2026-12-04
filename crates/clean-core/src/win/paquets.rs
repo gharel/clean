@@ -88,6 +88,26 @@ pub(crate) fn retirer(nom_complet: &str) -> io::Result<()> {
     Ok(())
 }
 
+/// Le logo d'une appli du paquet, tel que Windows le choisit pour la taille demandée (échelle,
+/// variante sans plaque), en octets bruts ; `None` au-delà de `plafond` octets ou sans appli.
+/// Lecture seule, pour l'utilisateur courant (spec 018, ADR 0008).
+pub(crate) fn logo(nom_complet: &str, taille: f32, plafond: u32) -> Option<Vec<u8>> {
+    use windows::Foundation::Size;
+    use windows::Storage::Streams::DataReader;
+    let gestionnaire = PackageManager::new().ok()?;
+    let paquet =
+        gestionnaire.FindPackageByUserSecurityIdPackageFullName(&HSTRING::new(), &HSTRING::from(nom_complet)).ok()?;
+    let entree = paquet.GetAppListEntries().ok()?.GetAt(0).ok()?;
+    let reference = entree.DisplayInfo().ok()?.GetLogo(Size { Width: taille, Height: taille }).ok()?;
+    let flux = reference.OpenReadAsync().ok()?.join().ok()?;
+    let n = u32::try_from(flux.Size().ok()?).ok().filter(|&n| n > 0 && n <= plafond)?;
+    let lecteur = DataReader::CreateDataReader(&flux).ok()?;
+    let lus = lecteur.LoadAsync(n).ok()?.join().ok()?;
+    let mut octets = vec![0u8; lus as usize];
+    lecteur.ReadBytes(&mut octets).ok()?;
+    Some(octets)
+}
+
 /// Le dossier de données d'un paquet : `%LOCALAPPDATA%\Packages\<famille>`.
 pub(crate) fn dossier_donnees(famille: &str) -> Option<PathBuf> {
     std::env::var_os("LOCALAPPDATA").map(|l| PathBuf::from(l).join("Packages").join(famille))

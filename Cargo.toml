@@ -18,6 +18,8 @@ thiserror = "2"
 toml = "1"
 proptest = "1"
 windows = "0.62"
+# Icônes des programmes en PNG (spec 018, ADR 0008) : la version déjà compilée pour Tauri.
+png = "0.17"
 windows-core = "0.62"
 
 [workspace.lints.rust]

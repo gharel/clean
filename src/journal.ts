@@ -42,7 +42,11 @@ export function rendreCorbeille() {
   $("#capacite-corbeille").textContent = c
     ? `${part >= 0.9 ? "Presque pleine. " : ""}Sur ${taille(c.max)} au plus${c.max_par_defaut ? " (valeur par défaut de Windows)" : ""}. La place ne se libère qu’au vidage.${c.desactivee ? " Attention\u00a0: cette corbeille est désactivée." : ""}`
     : "État de la corbeille illisible.";
-  $("#titre-corbeille").textContent = c ? `Corbeille de ${c.volume.replace(/\\$/, "")}` : "Corbeille";
+  // Le texte seul : la tuile d'icône du titre reste (spec 018).
+  const titre = $("#titre-corbeille");
+  const texte = c ? `Corbeille de ${c.volume.replace(/\\$/, "")}` : "Corbeille";
+  if (titre.lastChild?.nodeType === Node.TEXT_NODE) titre.lastChild.textContent = texte;
+  else titre.append(texte);
 }
 
 function heure(secondes: number) {
@@ -79,7 +83,7 @@ export function rendreJournal() {
             `<tr><td>${heure(e.horodatage)}</td><td>${echapper(e.nom)}${e.saute ? `<br><small class="ui-note">${taille(e.saute)} laissés\u00a0: fichiers en cours d’utilisation</small>` : ""}</td><td class="chiffre">${resultat(e)}</td></tr>`,
         )
         .join("")}</tbody></table></div>`
-    : `<div class="vide">${I.info}<span>Aucun nettoyage pour l’instant. Cochez des emplacements dans «\u00a0Nettoyage\u00a0».</span></div>`;
+    : `<div class="vide">${I.historique}<span>Aucun nettoyage pour l’instant. Cochez des emplacements dans «\u00a0Nettoyage\u00a0».</span></div>`;
 }
 
 async function ouvrirVidage() {

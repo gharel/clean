@@ -413,6 +413,7 @@ dependencies = [
 name = "clean-core"
 version = "0.4.1"
 dependencies = [
+ "png 0.17.16",
  "proptest",
  "rayon",
  "serde",

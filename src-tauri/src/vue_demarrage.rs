@@ -49,6 +49,9 @@ impl Service {
     /// Ce qui se lance à l'ouverture de session (lecture seule).
     pub fn demarrage(&self) -> Result<DemarrageVue, String> {
         let (entrees, erreur_taches) = self.systeme.demarrage(&AtomicBool::new(false))?;
+        if let Ok(mut garde) = self.entretien.demarrage.lock() {
+            garde.clone_from(&entrees);
+        }
         let desactivees = self.desactivees_par_clean();
         let actives = entrees.iter().filter(|e| e.etat == Etat::Activee).count();
         let desactivables =

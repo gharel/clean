@@ -566,6 +566,8 @@ export interface VitesseVue {
 }
 
 export interface Api {
+  /** Icônes des programmes en `data:` URL, par clés opaques (spec 018) ; `null` si aucune. */
+  icones(cles: string[]): Promise<(string | null)[]>;
   catalogue(): Promise<RegleVue[]>;
   derniereMesure(): Promise<MesureSauvee | null>;
   mesurer(surLigne: (l: LigneMesure) => void): Promise<MesureSauvee>;

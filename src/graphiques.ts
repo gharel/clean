@@ -4,6 +4,7 @@
 // nom ou une légende à côté. Aucun visuel ne calcule une note : il ne montre que ce qu'on lui donne.
 import { echapper } from "./format";
 import { I } from "./icones";
+import { ecart } from "./reperes";
 
 /** Une part bornée entre 0 et 1 (0 pour une valeur absurde). */
 export const borne = (x: number) => (Number.isFinite(x) ? Math.min(1, Math.max(0, x)) : 0);
@@ -156,5 +157,7 @@ export function flux(noeuds: Noeud[], nom: string): string {
 export function version(avant: string, apres: string, etiquettes?: { avant: string; apres: string }, mono = true): string {
   const e = (t?: string) => (t ? `<span class="g-version__etiquette">${echapper(t)}</span>` : "");
   const m = mono ? "mono " : "";
-  return `<span class="g-version">${e(etiquettes?.avant)}<span${mono ? ' class="mono"' : ""}>${echapper(avant)}</span>${I.fleche}<span class="sr-only"> vers </span>${e(etiquettes?.apres)}<span class="${m}g-version__nouvelle">${echapper(apres)}</span></span>`;
+  const { commun, change } = mono ? ecart(avant, apres) : { commun: apres, change: "" };
+  const nouvelle = `${echapper(commun)}${change ? `<mark class="g-version__change">${echapper(change)}</mark>` : ""}`;
+  return `<span class="g-version">${e(etiquettes?.avant)}<span${mono ? ' class="mono"' : ""}>${echapper(avant)}</span>${I.fleche}<span class="sr-only"> vers </span>${e(etiquettes?.apres)}<span class="${m}g-version__nouvelle">${nouvelle}</span></span>`;
 }

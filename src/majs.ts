@@ -6,6 +6,8 @@ import { $ } from "./etat";
 import { date, echapper, pluriel, taille } from "./format";
 import { flux, version } from "./graphiques";
 import { I } from "./icones";
+import { chargerIcones, iconeConnue } from "./icones-programmes";
+import { badge, chiffres, iconeClasse, vignette, vignetteIcone } from "./reperes";
 import type { EtapeMiseAJour, LogicielVue, LogicielsVue, Pilote, RecherchePilotes, ResumeMisesAJour } from "./types";
 
 let logiciels: LogicielsVue | null = null;
@@ -35,12 +37,21 @@ export const resumeMisesAJour = () => ({
 
 // ---------- Logiciels ----------
 
+function vignetteLogiciel(l: LogicielVue): string {
+  const cle = `logiciel:${l.id}`;
+  return vignette({ nom: l.nom, cle, icone: iconeConnue(cle) });
+}
+
+/** Les vignettes des logiciels à mettre à jour (carte du Bilan). */
+export const vignettesLogiciels = (): string[] =>
+  logiciels && !logiciels.conditions && !logiciels.winget_absent ? logiciels.logiciels.map(vignetteLogiciel) : [];
+
 function ligneLogiciel(l: LogicielVue, ecarte: boolean): string {
   const nom = `${echapper(l.nom)}${l.nom_tronque ? "…" : ""}`;
   const notes = [
-    l.ouvert ? `<span class="ui-badge ui-badge--warning">Ouvert : fermez-le avant, Clean ne le ferme pas</span>` : "",
-    l.a_cocher_soi_meme ? `<span class="ui-badge ui-badge--secondary">Pilote, VPN ou runtime : à cocher vous-même</span>` : "",
-    l.explicite ? `<span class="ui-badge ui-badge--secondary">Épinglé ou sur demande dans winget : à cocher vous-même</span>` : "",
+    l.ouvert ? badge("ui-badge--warning", I.fenetre, "Ouvert : fermez-le avant, Clean ne le ferme pas") : "",
+    l.a_cocher_soi_meme ? badge("ui-badge--secondary", I.clic, "Pilote, VPN ou runtime : à cocher vous-même") : "",
+    l.explicite ? badge("ui-badge--secondary", I.clic, "Épinglé ou sur demande dans winget : à cocher vous-même") : "",
   ].join("");
   const caseHtml = ecarte
     ? ""
@@ -49,7 +60,7 @@ function ligneLogiciel(l: LogicielVue, ecarte: boolean): string {
     ? `<button type="button" class="ui-btn ui-btn--link ui-btn--sm" data-reproposer="${echapper(l.id)}">Proposer de nouveau</button>`
     : `<button type="button" class="ui-btn ui-btn--ghost ui-btn--sm" data-ecarter="${echapper(l.id)}" aria-label="Ne plus proposer ${echapper(l.nom)}">Ne plus proposer</button>`;
   return `<li class="logiciel" data-id="${echapper(l.id)}">${caseHtml}
-    <div class="logiciel__corps"><span class="logiciel__nom">${nom}</span>${notes}
+    <div class="logiciel__corps avec-vignette">${vignetteLogiciel(l)}<span class="logiciel__nom">${nom}</span>${notes}
       <span class="logiciel__version">${version(l.version, l.disponible)}</span>
       <span class="logiciel__meta">${echapper(l.source || "winget")} · <span class="mono">${echapper(l.id)}</span></span></div>
     <div class="logiciel__action">${bouton}</div>
@@ -89,13 +100,14 @@ function rendreLogiciels() {
       ? `<ul class="logiciels" aria-label="Mises à jour proposées">${v.logiciels.map((l) => ligneLogiciel(l, false)).join("")}</ul>`
       : v.illisible
         ? alerte("Résultat illisible", "winget a répondu, mais Clean n’a pas su lire son tableau&nbsp;: rien n’est proposé. Relancez la recherche, ou mettez à jour App Installer depuis le Microsoft Store.")
-        : `<div class="vide">${I.coche}<span>Aucune mise à jour proposée par winget.</span></div>`
+        : `<div class="vide vide--bien">${I.toutBon}<span>Tout est à jour pour winget.</span></div>`
   }<p class="ui-note">${notes.join(" ")}</p>${
     v.ecartes.length
       ? `<details class="ecartes"><summary>Jamais proposées (${v.ecartes.length})</summary><ul class="logiciels">${v.ecartes.map((l) => ligneLogiciel(l, true)).join("")}</ul></details>`
       : ""
   }`;
   rendreAction();
+  chargerIcones(zone);
 }
 
 function rendreAction() {
@@ -234,6 +246,13 @@ const COMPARAISON: Record<Pilote["comparaison"], string> = {
 };
 
 /** « 12 mars 2025 » depuis « 2025-03-12 » (midi : jamais la veille selon le fuseau). */
+const ICONES_COMPARAISON: Record<string, string> = {
+  "plus-recent": I.haut,
+  "meme-date": I.egal,
+  "plus-ancien": I.bas,
+  inconnue: I.question,
+};
+
 function jour(iso: string | null) {
   const t = iso ? Date.parse(`${iso}T12:00:00`) : Number.NaN;
   return Number.isNaN(t) ? "date inconnue" : date(t / 1000);
@@ -257,12 +276,12 @@ function lignePilote(p: Pilote): string {
     p.taille ? `${taille(p.taille)} à télécharger` : "",
   ].filter(Boolean);
   return `<li class="pilote">
-    <div class="pilote__corps"><span class="pilote__nom">${echapper(p.classe)}${p.fabricant ? ` · ${echapper(p.fabricant)}` : ""}</span>
+    <div class="pilote__corps avec-vignette">${vignetteIcone(iconeClasse(p.classe))}<span class="pilote__nom">${echapper(p.classe)}${p.fabricant ? ` · ${echapper(p.fabricant)}` : ""}</span>
       <span class="pilote__meta">${echapper(p.titre)}</span>
       <span class="pilote__dates">${dates(p)}</span>
       <span class="pilote__meta">${[appareil, ...details].join(" · ")}</span>
       ${p.avertissement ? `<span class="pilote__avertissement">${I.alerte}${echapper(p.avertissement)}</span>` : ""}</div>
-    <span class="ui-badge ui-badge--${p.comparaison === "plus-recent" ? "success" : "secondary"}">${COMPARAISON[p.comparaison]}</span>
+    ${badge(`ui-badge--${p.comparaison === "plus-recent" ? "success" : "secondary"}`, ICONES_COMPARAISON[p.comparaison], COMPARAISON[p.comparaison])}
   </li>`;
 }
 
@@ -272,7 +291,17 @@ function rendrePilotes() {
     zone.innerHTML = "";
     return;
   }
-  zone.innerHTML = `${
+  const compte = (c: string) => pilotes?.pilotes.filter((p) => p.comparaison === c).length ?? 0;
+  const tete = chiffres(
+    [
+      { icone: I.haut, n: compte("plus-recent"), texte: pluriel(compte("plus-recent"), "plus récent que le vôtre", "plus récents que les vôtres") },
+      { icone: I.egal, n: compte("meme-date"), texte: pluriel(compte("meme-date"), "de même date", "de même date") },
+      { icone: I.bas, n: compte("plus-ancien"), texte: pluriel(compte("plus-ancien"), "plus ancien", "plus anciens") },
+      { icone: I.question, n: compte("inconnue"), texte: "sans comparaison" },
+    ],
+    "Pilotes proposés, comparés aux vôtres",
+  );
+  zone.innerHTML = `${tete}${
     pilotes.pilotes.length
       ? `<ul class="pilotes" aria-label="Pilotes proposés par Windows Update">${pilotes.pilotes.map(lignePilote).join("")}</ul>`
       : ""

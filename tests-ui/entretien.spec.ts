@@ -605,6 +605,85 @@ test.describe("Visuels (spec 017)", () => {
   }
 });
 
+test.describe("Icônes et repères (spec 018)", () => {
+  const clesDemandees = async (page: Page) =>
+    (await appels(page)).filter((a) => a.commande === "icones").flatMap((a) => (a.args as { cles: string[] }).cles);
+
+  test("Programmes : une vignette par ligne, l'icône arrive pour certaines, l'initiale reste sinon", async ({ page }) => {
+    await page.goto("/#programmes");
+    await expect(page.locator(".programme__corps > .vignette")).toHaveCount(16);
+    await expect(page.locator(".programme__taille .chiffre").first()).not.toBeEmpty();
+    await expect(page.locator(".programme__corps > .vignette img").first()).toBeVisible();
+    // Demandées à l'approche de l'écran : les dernières lignes attendent le défilement.
+    expect(await page.locator(".programme__corps > .vignette[data-lue]").count()).toBeLessThan(16);
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await expect(page.locator(".programme__corps > .vignette[data-lue]")).toHaveCount(16);
+    // Une initiale pour celles sans icône, jamais lue à voix haute.
+    const sans = page.locator(".programme__corps > .vignette:not(.vignette--image)");
+    expect(await sans.count()).toBeGreaterThan(0);
+    await expect(sans.first()).toHaveText(/^[\p{Lu}\p{N}]$/u);
+    await expect(page.locator(".vignette:not([aria-hidden=true])")).toHaveCount(0);
+    await expect(page.locator(".vignette img:not([alt=''])")).toHaveCount(0);
+    // La fenêtre n'envoie que des clés opaques, par lots de 64 au plus, sans chemin.
+    const cles = await clesDemandees(page);
+    expect(cles.length).toBe(16);
+    for (const c of cles) expect(c).toMatch(/^programme:/);
+    expect(cles.join(" ")).not.toMatch(/[A-Za-z]:\\/);
+  });
+
+  test("Démarrage, Mises à jour et Bilan : vignettes, pilotes en icônes de classe, pile du bilan", async ({ page }) => {
+    await page.goto("/#demarrage");
+    await expect(page.locator(".entree__corps > .vignette")).toHaveCount(9);
+    await page.goto("/#maj");
+    await page.locator('[data-action="chercher-logiciels"]').click();
+    await page.locator('[data-action="chercher-pilotes"]').click();
+    await expect(page.locator("#liste-logiciels .logiciel .vignette")).toHaveCount(6);
+    await expect(page.locator("#liste-pilotes .pilote .vignette--icone svg")).toHaveCount(4);
+    const cles = await clesDemandees(page);
+    expect(cles.some((c) => c.startsWith("demarrage:"))).toBe(true);
+    expect(cles.some((c) => c.startsWith("logiciel:"))).toBe(true);
+    for (const c of cles) expect(c).toMatch(/^(programme|logiciel|demarrage):/);
+
+    await page.goto("/");
+    await page.getByRole("button", { name: "Chercher les mises à jour" }).click();
+    const pile = page.locator("#bilan-maj .pile");
+    await expect(pile).toHaveAttribute("aria-label", "6 logiciels à mettre à jour", { timeout: 10_000 });
+    await expect(pile.locator(".vignette")).toHaveCount(6);
+  });
+
+  test("le cœur ne répond pas : les initiales restent, rien ne casse", async ({ page }) => {
+    const erreurs = erreursConsole(page);
+    await page.goto("/?scenario=icones-muettes#programmes");
+    await expect(page.locator(".programme__corps > .vignette")).toHaveCount(16);
+    await page.waitForTimeout(300);
+    await expect(page.locator(".vignette img")).toHaveCount(0);
+    await expect(page.locator(".programme__corps > .vignette").first()).toHaveText(/^[\p{Lu}\p{N}]$/u);
+    expect(erreurs).toEqual([]);
+  });
+
+  test("passage de version : la partie qui change surlignée, le texte lu inchangé", async ({ page }) => {
+    await page.goto("/#maj");
+    await page.locator('[data-action="chercher-logiciels"]').click();
+    const zip = page.locator('[data-id="7zip.7zip"] .g-version');
+    await expect(zip).toHaveText("24.07 vers 24.08");
+    await expect(zip.locator("mark.g-version__change")).toHaveText("08");
+    await expect(page.locator('[data-id="Mozilla.Firefox"] mark.g-version__change')).toHaveText("133.0.3");
+  });
+
+  test("pilotes : la rangée de chiffres, les badges avec leur icône, les titres avec leur tuile", async ({ page }) => {
+    await page.goto("/#maj");
+    await expect(page.locator("#titre-logiciels .tuile-icone svg")).toHaveCount(1);
+    await expect(page.locator("#titre-pilotes .tuile-icone svg")).toHaveCount(1);
+    await page.locator('[data-action="chercher-pilotes"]').click();
+    const chiffres = page.locator("#liste-pilotes .chiffres");
+    await expect(chiffres.locator(".chiffres__un")).toHaveCount(3);
+    await expect(chiffres).toContainText("2 plus récents que les vôtres");
+    await expect(page.locator("#liste-pilotes .pilote .ui-badge svg")).toHaveCount(4);
+    await page.goto("/#journal");
+    await expect(page.locator("#titre-corbeille .tuile-icone svg, #titre-historique .tuile-icone svg")).toHaveCount(2);
+  });
+});
+
 test.describe("Vocabulaire (spec 016)", () => {
   const ANCIENS = [
     "Ce qui se vide",

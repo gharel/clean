@@ -111,6 +111,22 @@ pub struct Programme {
     pub protection: Option<Protection>,
     /// Lanceur de jeux qui gère ce programme, s'il y en a un.
     pub lanceur: Option<String>,
+    /// La valeur `DisplayIcon` de sa clé, telle quelle (spec 018) : jamais envoyée à la fenêtre.
+    #[serde(skip)]
+    pub display_icon: Option<String>,
+}
+
+impl Programme {
+    /// Où lire son icône : le logo du paquet pour une appli du Store, sinon `DisplayIcon`.
+    pub fn source_icone(&self) -> Option<crate::icones::Source> {
+        match &self.desinstallation {
+            Desinstallation::Store { paquet } => Some(crate::icones::Source::Paquet(paquet.clone())),
+            _ => self
+                .display_icon
+                .as_deref()
+                .and_then(|v| crate::icones::depuis_display_icon(v, &crate::win::registre::developper)),
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -186,6 +202,7 @@ pub(crate) fn depuis_cle(
         desinstallation,
         protection,
         lanceur,
+        display_icon: cle.texte("DisplayIcon"),
     })
 }
 
@@ -222,6 +239,7 @@ fn depuis_paquet(p: crate::win::paquets::Paquet) -> Programme {
         desinstallation: Desinstallation::Store { paquet: p.nom_complet },
         protection,
         lanceur: None,
+        display_icon: None,
     }
 }
 
@@ -988,6 +1006,7 @@ mod tests {
             desinstallation: Desinstallation::Parametres { raison: String::new() },
             protection: None,
             lanceur: None,
+            display_icon: None,
         }
     }
 

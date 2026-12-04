@@ -6,7 +6,9 @@ import { $, NIVEAUX } from "./etat";
 import { date, depuis, echapper, nombre, pluriel, taille } from "./format";
 import { jauge, segments } from "./graphiques";
 import { I } from "./icones";
-import { chercherTout, resumeMisesAJour } from "./majs";
+import { chargerIcones } from "./icones-programmes";
+import { chercherTout, resumeMisesAJour, vignettesLogiciels } from "./majs";
+import { pile } from "./reperes";
 import type { BilanVue, DemarrageVue, SanteVue, VitesseVue } from "./types";
 import { pastilles, vitessePourBilan } from "./vitesse";
 
@@ -99,8 +101,11 @@ export function rendreMisesAJourBilan() {
     n === null
       ? ""
       : `<p class="bilan-chiffre"><span class="bilan-chiffre__n">${nombre(n)}</span> <span>${pluriel(n, un, plusieurs)}</span></p>`;
+  const v = vignettesLogiciels();
   zone.innerHTML = `<div class="bilan-chiffres">${chiffre(r.logiciels, "logiciel à mettre à jour", "logiciels à mettre à jour")}${chiffre(r.pilotes, "pilote proposé par Windows Update", "pilotes proposés par Windows Update")}</div>
+    ${pile(v, `${v.length} ${pluriel(v.length, "logiciel à mettre à jour", "logiciels à mettre à jour")}`)}
     <p class="ui-note">${r.date ? `Cherchées le ${date(r.date)} · ` : ""}<a href="#maj" class="lien">Voir les mises à jour</a></p>`;
+  chargerIcones(zone);
 }
 
 export function rendreDemarrageBilan(v: DemarrageVue) {

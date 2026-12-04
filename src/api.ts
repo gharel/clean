@@ -28,6 +28,7 @@ async function avecEvenement<T, E>(nom: string, rappel: (e: E) => void, action: 
 }
 
 export const api: Api = {
+  icones: (cles) => invoke("icones", { cles }),
   catalogue: () => invoke("catalogue"),
   derniereMesure: () => invoke("derniere_mesure"),
   mesurer: (surLigne) =>

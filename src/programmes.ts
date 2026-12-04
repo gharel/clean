@@ -6,6 +6,8 @@ import { $ } from "./etat";
 import { echapper, nombre, pluriel, taille } from "./format";
 import { barre, frise } from "./graphiques";
 import { I } from "./icones";
+import { chargerIcones, iconeConnue } from "./icones-programmes";
+import { badge, vignette } from "./reperes";
 import type { ProgrammeVue, ResteVue } from "./types";
 import { ouvrirApercu } from "./vider";
 
@@ -26,11 +28,11 @@ const PORTEE: Record<ProgrammeVue["portee"], string> = {
   store: "appli du Store",
 };
 
-const PROTECTION: Record<string, string> = {
-  "necessaire-a-clean": "Nécessaire à Clean",
-  "bloquee-par-l-editeur": "Bloqué par l’éditeur",
-  "partie-de-windows": "Fait partie de Windows",
-  partage: "Partagé par d’autres programmes",
+const PROTECTION: Record<string, { texte: string; icone: string }> = {
+  "necessaire-a-clean": { texte: "Nécessaire à Clean", icone: I.cadenas },
+  "bloquee-par-l-editeur": { texte: "Bloqué par l’éditeur", icone: I.interdit },
+  "partie-de-windows": { texte: "Fait partie de Windows", icone: I.couches },
+  partage: { texte: "Partagé par d’autres programmes", icone: I.lien },
 };
 
 function statut(html: string) {
@@ -57,7 +59,10 @@ function ligne(p: ProgrammeVue): string {
     .map((m) => echapper(String(m)))
     .join(" · ");
   const t = tailleDe(p);
-  const protection = p.protection ? `<span class="ui-badge ui-badge--secondary">${PROTECTION[p.protection]}</span>` : "";
+  const protection = p.protection
+    ? badge("ui-badge--secondary", PROTECTION[p.protection].icone, PROTECTION[p.protection].texte)
+    : "";
+  const cle = `programme:${p.id}`;
   const parametres =
     p.protection === null || p.protection === "necessaire-a-clean"
       ? `<button type="button" class="ui-btn ui-btn--link ui-btn--sm" data-outil="applis">Ouvrir les Paramètres</button>`
@@ -66,7 +71,7 @@ function ligne(p: ProgrammeVue): string {
     ? `<span class="ui-note programme__refus">${echapper(p.refus.charAt(0).toUpperCase() + p.refus.slice(1))}</span>${parametres}`
     : `<button type="button" class="ui-btn ui-btn--outline ui-btn--sm" data-desinstaller="${echapper(p.id)}" aria-label="Désinstaller ${echapper(p.nom)}">Désinstaller…</button>`;
   return `<li class="programme" data-id="${echapper(p.id)}">
-    <div class="programme__corps"><span class="programme__nom">${echapper(p.nom)}</span>${protection}<span class="programme__meta">${meta}</span></div>
+    <div class="programme__corps avec-vignette">${vignette({ nom: p.nom, cle, icone: iconeConnue(cle), editeur: p.editeur })}<span class="programme__nom">${echapper(p.nom)}</span>${protection}<span class="programme__meta">${meta}</span></div>
     <div class="programme__taille"><span class="chiffre">${t.texte}</span>${t.valeur && plusGros ? barre(t.valeur / plusGros) : ""}</div>
     <div class="programme__action">${action}</div>
   </li>`;
@@ -90,8 +95,9 @@ function rendre() {
   $("#liste-programmes").innerHTML = visibles.length
     ? visibles.map(ligne).join("")
     : charge
-      ? `<li class="vide">${I.info}<span>Aucun programme ne correspond.</span></li>`
+      ? `<li class="vide">${I.rechercheVide}<span>Aucun programme ne correspond.</span></li>`
       : "";
+  chargerIcones($("#liste-programmes"));
   if (erreurStore) statut(alerte("Applis du Store non lues", echapper(erreurStore), "info"));
 }
 

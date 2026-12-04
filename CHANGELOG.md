@@ -2,6 +2,12 @@
 
 Ce qui change pour vous, version par version. Les versions sont publiées sur la page [Releases](https://github.com/gharel/clean/releases) du dépôt.
 
+## À venir
+
+- **Icônes des programmes** : Programmes, Démarrage et Mises à jour montrent l'icône de chaque programme, lue dans Windows sur ce PC (rien n'est téléchargé, aucun code tiers n'est lancé) ; à défaut, son initiale. Les pilotes ont l'icône de leur classe (affichage, son, réseau…), et la carte « Mises à jour » du Bilan aligne les icônes des logiciels à mettre à jour.
+- **Versions en retard** : la partie de la version qui change est surlignée (« 24.07 → 24.**08** ») ; les pilotes comparés sont comptés en tête de liste (plus récents, de même date, plus anciens).
+- **Repères** : chaque badge d'état porte une icône à côté de ses mots, les titres de cartes une tuile d'icône, et les listes vides une icône (« Tout est à jour pour winget. »).
+
 ## 0.4.1 (4 décembre 2026)
 
 - **Moins de texte, plus de visuels** : le Bilan montre le disque C: en une barre (se recrée seul, à vérifier, autres fichiers, libre), les mises à jour en deux chiffres et les points de vitesse en pastilles ; sur l'écran Vitesse, chaque pastille mène à son point ; Vitesse dessine la mémoire, le disque et le fichier d'échange en jauges avec le seuil de Clean, et les programmes en barres ; Nettoyage et Programmes comparent les tailles par des barres fines ; Démarrage s'ouvre sur une barre des programmes lancés, par groupe, à côté des entrées déjà désactivées, et replie les commandes ; Mises à jour montre en schéma qui se connecte à Internet, et chaque passage de version (la flèche d'un pilote seulement vers un pilote plus récent) ; le Journal montre la place retirée par jour sur 30 jours ; l'aperçu et la désinstallation suivent une frise d'étapes. Ni note ni score : chaque visuel ne montre qu'une mesure, et dit ses chiffres aux lecteurs d'écran.

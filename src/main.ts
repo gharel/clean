@@ -12,6 +12,7 @@ import {
 import { brancherDemarrage, chargerDemarrage } from "./demarrage";
 import { brancherVitesse, chargerVitesse, dateVitesse } from "./vitesse";
 import { $, $$, etat } from "./etat";
+import { I } from "./icones";
 import { brancherMisesAJour } from "./majs";
 import { brancherProgrammes, chargerProgrammes } from "./programmes";
 import type { Outil } from "./types";
@@ -120,6 +121,8 @@ async function demarrer() {
   });
   brancherDoublons();
   brancherProgrammes(rendreProgrammesBilan);
+  // Les tuiles d'icônes des titres (spec 018), remplies depuis le jeu d'icônes.
+  for (const t of $$<HTMLElement>("[data-tuile]")) t.innerHTML = I[t.dataset.tuile as keyof typeof I] ?? "";
   brancherDemarrage(rendreDemarrageBilan);
   brancherVitesse(rendreVitesseBilan);
   brancherMisesAJour(rendreMisesAJourBilan);
