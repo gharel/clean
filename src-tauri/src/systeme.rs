@@ -7,7 +7,7 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, SystemTime};
 
-use clean_core::{demarrage, logiciels, pilotes, programmes, sante, vitesse};
+use clean_core::{demarrage, icones, logiciels, pilotes, programmes, sante, vitesse};
 
 /// Ce que Clean demande à Windows.
 pub trait Systeme: Send + Sync {
@@ -33,6 +33,8 @@ pub trait Systeme: Send + Sync {
     /// La mesure de l'écran « Vitesse » (spec 015), en lecture seule ; `processus` : avec la
     /// mesure de 3 s du processeur et de la mémoire de chaque programme.
     fn vitesse(&self, processus: bool, annule: &AtomicBool) -> Result<vitesse::Releve, String>;
+    /// L'icône d'un programme en PNG (spec 018, ADR 0008), après le filtre des chemins.
+    fn icone(&self, source: &icones::Source) -> Option<Vec<u8>>;
 }
 
 /// Le vrai Windows.
@@ -99,6 +101,10 @@ impl Systeme for SystemeWindows {
     fn vitesse(&self, processus: bool, annule: &AtomicBool) -> Result<vitesse::Releve, String> {
         vitesse::lire(processus, annule)
     }
+
+    fn icone(&self, source: &icones::Source) -> Option<Vec<u8>> {
+        icones::lire(source)
+    }
 }
 
 /// L'état de l'entretien gardé par le service entre deux commandes.
@@ -126,7 +132,14 @@ pub struct EtatEntretien {
     /// La mesure de l'écran « Vitesse » : une à la fois, annulable.
     pub mesure_vitesse: AtomicBool,
     pub annule_vitesse: AtomicBool,
+    /// La dernière liste du démarrage : la fenêtre ne demande ses icônes que par identifiant.
+    pub demarrage: Mutex<Vec<demarrage::Entree>>,
+    /// Icônes déjà lues pendant la session, par source et date de modification du fichier.
+    pub icones: Mutex<CacheIcones>,
 }
+
+/// Les icônes lues, par (source, date de modification du fichier) : `None` quand il n'y en a pas.
+pub type CacheIcones = std::collections::HashMap<(icones::Source, Option<u64>), Option<String>>;
 
 /// Tant qu'il vit, le drapeau reste levé ; il retombe tout seul, même après une erreur.
 pub struct Occupe<'a>(&'a AtomicBool);

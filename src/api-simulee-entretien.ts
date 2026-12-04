@@ -446,7 +446,24 @@ type Entretien = Pick<
   | "mesurerVitesse"
   | "annulerVitesse"
   | "ouvrirOutil"
+  | "icones"
 >;
+
+/** Icônes synthétiques (formes simples), jamais le logo d'un vrai logiciel ; une sur trois manque. */
+const FORMES = [
+  (c: string) => `<rect x="8" y="8" width="48" height="48" rx="12" fill="${c}"/>`,
+  (c: string) => `<circle cx="32" cy="32" r="26" fill="${c}"/>`,
+  (c: string) => `<path d="M32 4 60 32 32 60 4 32z" fill="${c}"/>`,
+];
+const TEINTES = ["#3b82f6", "#f97316", "#14b8a6", "#eab308"];
+
+function iconeSimulee(cle: string): string | null {
+  let h = 7;
+  for (const c of cle) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  if (h % 3 === 0) return null;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">${FORMES[h % 3](TEINTES[(h >>> 3) % 4])}</svg>`;
+  return `data:image/svg+xml,${encodeURIComponent(svg)}`;
+}
 
 
 const vueProgramme = ({ mesure: _m, restes: _r, ...p }: Faux): ProgrammeVue => p;
@@ -481,6 +498,17 @@ export function entretienSimule(c: Contexte): Entretien & { restes: (programmeId
           ? { volume: "D:", support: "Disque dur", etat: "avertissement", phrase: "Windows signale un problème sur ce disque. Sauvegardez vos fichiers dès maintenant.", alerte: true }
           : { volume: "D:", support: "Disque dur", etat: "sain", phrase: "Windows ne signale aucun problème. Cela ne remplace pas une sauvegarde.", alerte: false },
       ];
+    },
+    async icones(cles) {
+      noter("icones", { cles });
+      // `?scenario=icones-muettes` : le cœur ne répond jamais ; les icônes de catégorie restent.
+      if (scenario === "icones-muettes") return new Promise<(string | null)[]>(() => {});
+      await attendre(80);
+      // Par défaut, aucune icône (comme un programme sans icône lisible) : les captures publiques
+      // ne montrent que des icônes de catégorie. `?scenario=icones` : des formes synthétiques.
+      return cles.map((c, i) =>
+        scenario === "icones" && i < 64 && /^(programme|logiciel|demarrage):/.test(c) ? iconeSimulee(c) : null,
+      );
     },
     async programmes() {
       noter("programmes");

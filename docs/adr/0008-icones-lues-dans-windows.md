@@ -1,6 +1,6 @@
 # ADR 0008 : icônes des programmes lues dans Windows
 
-- Statut : **remplacé** le 4 décembre 2026 par les icônes de catégorie (spec 019) : accepté et codé le même jour, puis retiré à la demande de l'utilisateur, qui trouvait la liste disparate. Le code reste dans l'historique (commit a28a49b).
+- Statut : **accepté** le 4 décembre 2026 (spec 018), **amendé** le même jour : retiré un temps au profit des icônes de catégorie (spec 019), puis rétabli à la demande de l'utilisateur (« si tu peux lire les vrais icônes Windows des logiciels, je préfère »). L'icône de catégorie remplace l'initiale quand Windows ne donne pas d'icône.
 - Contexte : ADR 0006 (Clean n'envoie rien), ADR 0007 (la fenêtre n'envoie que des identifiants)
 
 ## Contexte
@@ -22,6 +22,6 @@ Les appels non sûrs restent dans `clean-core/src/win/` (`icone.rs`, et `paquets
 
 ## Conséquences
 
-- Les listes gagnent un visage sans connexion ni code tiers ; une icône manquante donne une vignette à l'initiale.
+- Les listes gagnent un visage sans connexion ni code tiers ; une icône manquante, illisible ou pas encore arrivée laisse l'icône de la catégorie du programme (spec 019), jamais une initiale.
 - Un PNG de 64 px pèse quelques kilo-octets : 200 programmes tiennent en quelques centaines de kilo-octets, demandés à l'approche de l'écran, par lots de 64, après la liste.
 - La crate `png` devient une dépendance directe de `clean-core` ; les fonctionnalités `Win32_Graphics_Gdi`, `ApplicationModel_Core` et `Storage_Streams` de la crate `windows` sont ajoutées.

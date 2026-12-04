@@ -6,7 +6,8 @@ import { $ } from "./etat";
 import { date, echapper, pluriel, taille } from "./format";
 import { flux, version } from "./graphiques";
 import { I } from "./icones";
-import { badge, chiffres, iconeClasse, vignetteCategorie, vignetteIcone } from "./reperes";
+import { chargerIcones, iconeConnue } from "./icones-programmes";
+import { badge, chiffres, iconeClasse, vignette, vignetteIcone } from "./reperes";
 import type { EtapeMiseAJour, LogicielVue, LogicielsVue, Pilote, RecherchePilotes, ResumeMisesAJour } from "./types";
 
 let logiciels: LogicielsVue | null = null;
@@ -36,7 +37,10 @@ export const resumeMisesAJour = () => ({
 
 // ---------- Logiciels ----------
 
-const vignetteLogiciel = (l: LogicielVue): string => vignetteCategorie(l.categorie);
+function vignetteLogiciel(l: LogicielVue): string {
+  const cle = `logiciel:${l.id}`;
+  return vignette({ categorie: l.categorie, cle, icone: iconeConnue(cle) });
+}
 
 /** Les vignettes des logiciels à mettre à jour (carte du Bilan). */
 export const vignettesLogiciels = (): string[] =>
@@ -103,6 +107,7 @@ function rendreLogiciels() {
       : ""
   }`;
   rendreAction();
+  chargerIcones(zone);
 }
 
 function rendreAction() {

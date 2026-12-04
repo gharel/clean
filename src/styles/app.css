@@ -632,13 +632,18 @@ button.point:focus-visible, .constat:focus-visible { outline: 2px solid var(--ri
 .avec-vignette > .vignette { position: absolute; top: 0; left: 0; }
 
 .vignette { display: grid; place-items: center; flex: none; width: 32px; height: 32px; overflow: hidden; border-radius: 8px; background: var(--muted); color: var(--muted-foreground); font-size: 14px; font-weight: 600; line-height: 1; box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--foreground) 8%, transparent); user-select: none; }
+/* Icône lue dans Windows : tuile claire dans les deux thèmes, une icône sombre reste lisible en mode sombre. */
+.vignette--image { background: oklch(0.985 0 0); }
+.vignette img { width: 24px; height: 24px; object-fit: contain; animation: vignette-arrivee 0.18s ease-out; }
 .vignette--icone { background: color-mix(in oklab, var(--primary) 12%, var(--card)); color: color-mix(in oklch, var(--primary) 75%, var(--foreground)); box-shadow: none; }
 .vignette--icone .ico { width: 18px; height: 18px; }
 .vignette--reste { font-size: var(--text-xs); }
+@keyframes vignette-arrivee { from { opacity: 0; transform: scale(0.9); } }
 
 .pile { display: flex; align-items: center; padding-left: 2px; }
 .pile .vignette { width: 30px; height: 30px; box-shadow: 0 0 0 2px var(--card); }
 .pile .vignette + .vignette { margin-left: -6px; }
+.pile .vignette img { width: 22px; height: 22px; }
 
 /* Tuile d'icône devant un titre de carte (comme les familles du Nettoyage). */
 .ui-card__title:has(> .tuile-icone) { display: flex; align-items: center; gap: 10px; }
@@ -660,4 +665,5 @@ button.point:focus-visible, .constat:focus-visible { outline: 2px solid var(--ri
 .vide > .ico { box-sizing: border-box; width: 44px; height: 44px; padding: 12px; border-radius: 50%; background: var(--muted); color: var(--muted-foreground); }
 .vide--bien > .ico { background: color-mix(in oklab, var(--success) 14%, var(--card)); color: var(--success); }
 
+@media (prefers-reduced-motion: reduce) { .vignette img { animation: none; } }
 @media (forced-colors: active) { .vignette, .tuile-icone, .g-version__change { forced-color-adjust: auto; border: 1px solid CanvasText; } }

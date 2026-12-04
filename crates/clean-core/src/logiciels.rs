@@ -52,6 +52,26 @@ pub struct MiseAJour {
     pub explicite: bool,
 }
 
+/// Le programme installé qu'une mise à jour de winget concerne : même nom (même début quand winget
+/// l'a tronqué), et même version quand plusieurs portent ce nom (x86 et x64).
+pub fn programme_installe<'a>(
+    programmes: &'a [crate::programmes::Programme],
+    m: &MiseAJour,
+) -> Option<&'a crate::programmes::Programme> {
+    let nom = m.nom.trim().to_lowercase();
+    if nom.is_empty() {
+        return None;
+    }
+    let candidats: Vec<&crate::programmes::Programme> = programmes
+        .iter()
+        .filter(|p| {
+            let n = p.nom.trim().to_lowercase();
+            if m.nom_tronque { n.starts_with(&nom) } else { n == nom }
+        })
+        .collect();
+    candidats.iter().find(|p| p.version.as_deref() == Some(m.version.as_str())).or(candidats.first()).copied()
+}
+
 /// Le résultat d'une recherche.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 pub struct Analyse {
@@ -519,6 +539,49 @@ pub fn mettre_a_jour(m: &MiseAJour, accepter_licences: bool) -> Issue {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Spec 018 : l'icône d'un logiciel de winget vient du programme installé de même nom.
+    #[test]
+    fn programme_installe_par_nom_puis_version() {
+        use crate::programmes::{Desinstallation, Origine, Programme};
+        let p = |id: &str, nom: &str, version: &str| Programme {
+            id: id.into(),
+            origine: Origine::Machine,
+            cle: id.into(),
+            nom: nom.into(),
+            editeur: None,
+            version: Some(version.into()),
+            date: None,
+            date_approximative: false,
+            emplacement: None,
+            taille_declaree: None,
+            dossier_donnees: None,
+            desinstallation: Desinstallation::Parametres { raison: String::new() },
+            protection: None,
+            lanceur: None,
+            display_icon: None,
+        };
+        let programmes = [
+            p("a", "Exemple Runtime (x86)", "2.0"),
+            p("b", "Exemple Runtime (x64)", "2.1"),
+            p("c", "Éditeur de texte", "8.6"),
+        ];
+        let m = |nom: &str, tronque: bool, version: &str| MiseAJour {
+            nom: nom.into(),
+            nom_tronque: tronque,
+            id: "Exemple.X".into(),
+            version: version.into(),
+            disponible: "9".into(),
+            source: "winget".into(),
+            explicite: false,
+        };
+        let id = |m: &MiseAJour| programme_installe(&programmes, m).map(|p| p.id.as_str());
+        assert_eq!(id(&m("éditeur de texte", false, "8.6")), Some("c"));
+        assert_eq!(id(&m("Exemple Runtime", true, "2.1")), Some("b"), "tronqué : départagé par la version");
+        assert_eq!(id(&m("Exemple Runtime", true, "1.0")), Some("a"), "sans version égale : le premier");
+        assert_eq!(id(&m("Exemple Runtime", false, "2.1")), None, "non tronqué : le nom entier");
+        assert_eq!(id(&m("  ", true, "1")), None);
+    }
 
     #[test]
     fn cases_et_file() {

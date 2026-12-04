@@ -1,6 +1,6 @@
 # 018 : icônes et repères visuels
 
-- Statut : codée le 4 décembre 2026 ; **les icônes lues dans Windows sont remplacées par des icônes de catégorie (spec 019)**, le reste demeure. À votre demande (« ajoute des icônes et autres éléments graphiques pour les comparaisons de logiciels et les versions pas à jour : le but est d'avoir un logiciel graphique et joli »)
+- Statut : codée le 4 décembre 2026 ; les icônes lues dans Windows, retirées un temps par la spec 019, sont **rétablies** : l'icône de catégorie (spec 019) remplace l'initiale quand Windows n'en donne pas. À votre demande (« ajoute des icônes et autres éléments graphiques pour les comparaisons de logiciels et les versions pas à jour : le but est d'avoir un logiciel graphique et joli »)
 - Étape : 4 (docs/PLAN.md § 6), après la 0.4.1
 - Contexte : spec 017 (visuels), ADR 0006 (Clean n'envoie rien), ADR 0007 (la fenêtre n'envoie que des identifiants), ADR 0008 (icônes lues dans Windows)
 
@@ -23,7 +23,7 @@ Cette spec ajoute des **icônes réelles lues dans Windows**, un **repère sur l
 
 ### Vignettes (interface)
 
-- [x] Une vignette carrée de 32 px devant chaque programme (Programmes), chaque logiciel (Mises à jour) et chaque entrée de démarrage : l'icône réelle sur une tuile claire (lisible dans les deux thèmes) quand le cœur l'a, sinon l'initiale du nom sur un fond neutre, la même teinte pour tous. L'initiale saute le nom de l'éditeur en tête (« Microsoft Visual C++ » : « V »), sauf si le mot suivant ne commence pas par une lettre. Vignette décorative (`aria-hidden`) : le nom est écrit à côté.
+- [x] Une vignette carrée de 32 px devant chaque programme (Programmes), chaque logiciel (Mises à jour) et chaque entrée de démarrage : l'icône réelle sur une tuile claire (lisible dans les deux thèmes) quand le cœur l'a, sinon l'icône de la catégorie du programme (spec 019, à la place de l'initiale d'abord prévue). Vignette décorative (`aria-hidden`) : le nom est écrit à côté.
 - [x] Chaque pilote a une vignette à l'icône de sa classe (affichage, son, réseau, Bluetooth, micrologiciel, caméra, imprimante, stockage, clavier, souris, batterie, USB, extension ; sinon une puce), de même forme.
 - [x] Bilan, carte « Mises à jour » : après une recherche, une rangée des vignettes des logiciels à mettre à jour (six au plus, puis « +N »), nommée pour les lecteurs d'écran (« 6 logiciels à mettre à jour »).
 
@@ -46,10 +46,10 @@ Cette spec ajoute des **icônes réelles lues dans Windows**, un **repère sur l
 | Du code tiers lancé pour une icône | `SHDefExtractIconW` seulement (ni `SHGetFileInfo`, ni `IExtractIcon`), réponse `S_OK` exigée ; relu dans `clean-core/src/win/icone.rs` |
 | Une fuite d'objets GDI | Test Windows en lecture seule : cent extractions de l'icône du Bloc-notes, compte d'objets GDI inchangé |
 | La fenêtre fait lire un chemin de son choix | La commande ne prend que des clés ; test du service : une clé qui contient un chemin, ou inconnue, ne rend rien ; lots plafonnés à 64 |
-| Une liste ralentie par les icônes | Playwright (`?scenario=icones-muettes`) : la liste s'affiche avec ses initiales quand le cœur ne répond jamais |
+| Une liste ralentie par les icônes | Playwright (`?scenario=icones-muettes`) : la liste s'affiche avec ses icônes de catégorie quand le cœur ne répond jamais |
 | Un écart de version inventé | Vitest sur l'écart : identiques, zéros en tête, longueurs différentes, versions non comparables |
 | La couleur seule porteuse d'information | Vignettes décoratives à côté du nom ; badges avec mot et icône ; axe-core sans violation |
-| Le logo d'une marque dans le dépôt public | Le faux cœur ne rend que des icônes synthétiques (formes géométriques), jamais un logo |
+| Le logo d'une marque dans le dépôt public | Le faux cœur ne rend aucune icône par défaut (les captures montrent les icônes de catégorie) ; `?scenario=icones` rend des formes géométriques, jamais un logo |
 | Un débordement | Playwright à 320, 390, 820 et 1440 px, clair et sombre |
 
 ## Vérification

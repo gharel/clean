@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { version } from "./graphiques";
 import { I } from "./icones";
-import { badge, CATEGORIES, chiffres, ecart, iconeClasse, pile, vignetteCategorie } from "./reperes";
+import { badge, CATEGORIES, chiffres, ecart, iconeClasse, pile, vignette, vignetteCategorie } from "./reperes";
 import type { Categorie } from "./types";
 
 describe("vignettes de catégorie (spec 019)", () => {
@@ -25,6 +25,30 @@ describe("vignettes de catégorie (spec 019)", () => {
     expect(h).toContain(I.video);
     expect(h).not.toContain("<img");
     expect(vignetteCategorie("inconnue" as Categorie)).toContain(I.grille);
+  });
+
+  it("l'icône lue dans Windows quand le cœur l'a, sinon celle de la catégorie (specs 018 et 019)", () => {
+    const url = "data:image/png;base64,iVBORw0KGgo=";
+    const image = vignette({ categorie: "video", cle: "programme:hklm:VLC", icone: url });
+    expect(image).toContain('class="vignette vignette--image"');
+    expect(image).toContain(`<img src="${url}" alt="">`);
+    expect(image).toContain('data-icone="programme:hklm:VLC" data-lue');
+    expect(image).not.toContain(I.video);
+    // Pas encore demandée : l'icône de catégorie, la clé à demander, pas encore lue.
+    const attente = vignette({ categorie: "video", cle: "programme:hklm:VLC" });
+    expect(attente).toContain(I.video);
+    expect(attente).toContain('data-icone="programme:hklm:VLC"');
+    expect(attente).not.toContain("data-lue");
+    // Le cœur n'en a pas : la catégorie, marquée lue pour ne pas la redemander.
+    const sans = vignette({ categorie: "photo", cle: "programme:x", icone: null });
+    expect(sans).toContain(I.photo);
+    expect(sans).toContain("data-lue");
+    expect(sans).not.toContain("<img");
+    // Une clé ou une URL ne sort jamais de son attribut.
+    const piege = vignette({ categorie: "autre", cle: 'a"><b>', icone: 'x" onerror="y' });
+    expect(piege).not.toContain('"><b>');
+    expect(piege).not.toContain('" onerror=');
+    expect(vignetteCategorie("video")).not.toContain("data-icone");
   });
 
   it("une pile montre six vignettes au plus, puis le reste", () => {

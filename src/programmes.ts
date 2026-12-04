@@ -6,7 +6,8 @@ import { $ } from "./etat";
 import { echapper, nombre, pluriel, taille } from "./format";
 import { barre, frise } from "./graphiques";
 import { I } from "./icones";
-import { badge, CATEGORIES, vignetteCategorie } from "./reperes";
+import { chargerIcones, iconeConnue } from "./icones-programmes";
+import { badge, CATEGORIES, vignette } from "./reperes";
 import type { ProgrammeVue, ResteVue } from "./types";
 import { ouvrirApercu } from "./vider";
 
@@ -69,7 +70,7 @@ function ligne(p: ProgrammeVue): string {
     ? `<span class="ui-note programme__refus">${echapper(p.refus.charAt(0).toUpperCase() + p.refus.slice(1))}</span>${parametres}`
     : `<button type="button" class="ui-btn ui-btn--outline ui-btn--sm" data-desinstaller="${echapper(p.id)}" aria-label="Désinstaller ${echapper(p.nom)}">Désinstaller…</button>`;
   return `<li class="programme" data-id="${echapper(p.id)}">
-    <div class="programme__corps avec-vignette">${vignetteCategorie(p.categorie)}<span class="programme__nom">${echapper(p.nom)}</span>${protection}<span class="programme__meta">${meta}</span></div>
+    <div class="programme__corps avec-vignette">${vignette({ categorie: p.categorie, cle: `programme:${p.id}`, icone: iconeConnue(`programme:${p.id}`) })}<span class="programme__nom">${echapper(p.nom)}</span>${protection}<span class="programme__meta">${meta}</span></div>
     <div class="programme__taille"><span class="chiffre">${t.texte}</span>${t.valeur && plusGros ? barre(t.valeur / plusGros) : ""}</div>
     <div class="programme__action">${action}</div>
   </li>`;
@@ -95,6 +96,7 @@ function rendre() {
     : charge
       ? `<li class="vide">${I.rechercheVide}<span>Aucun programme ne correspond.</span></li>`
       : "";
+  chargerIcones($("#liste-programmes"));
   if (erreurStore) statut(alerte("Applis du Store non lues", echapper(erreurStore), "info"));
 }
 

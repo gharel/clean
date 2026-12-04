@@ -1,5 +1,5 @@
-// Repères des specs 018 et 019 : vignettes de catégorie, écart entre deux versions, icône d'une
-// classe de pilote, rangée de chiffres. Fonctions pures, en chaîne HTML : testées par Vitest, sans DOM.
+// Repères des specs 018 et 019 : vignettes (icône lue dans Windows, sinon celle de la catégorie),
+// écart entre deux versions, icône d'une classe de pilote, rangée de chiffres. Fonctions pures, en chaîne HTML : testées par Vitest, sans DOM.
 import { echapper } from "./format";
 import { I } from "./icones";
 import type { Categorie } from "./types";
@@ -24,11 +24,30 @@ export const CATEGORIES: Record<Categorie, { nom: string; icone: string }> = {
   autre: { nom: "Autre", icone: I.grille },
 };
 
-/** La vignette d'un programme : l'icône de sa catégorie, décorative (le nom est écrit à côté). */
-export function vignetteCategorie(c: Categorie): string {
-  const cat = CATEGORIES[c] ?? CATEGORIES.autre;
-  return `<span class="vignette vignette--icone" data-categorie="${echapper(c)}" aria-hidden="true">${cat.icone}</span>`;
+export interface Vignette {
+  categorie: Categorie;
+  /** La clé opaque à demander au cœur (`programme:…`) ; rien pour une vignette sans icône lue. */
+  cle?: string | null;
+  /** L'icône déjà reçue (`data:` URL) ; `null` : le cœur n'en a pas ; rien : pas encore demandée. */
+  icone?: string | null;
 }
+
+/**
+ * La vignette d'un programme : son icône lue dans Windows quand le cœur l'a (spec 018), sinon
+ * l'icône de sa catégorie (spec 019). Décorative : le nom est écrit à côté.
+ */
+export function vignette(v: Vignette): string {
+  // `data-lue` : l'icône est déjà connue (ou absente), inutile de la redemander au nouveau rendu.
+  const attr = `data-categorie="${echapper(v.categorie)}"${v.cle ? ` data-icone="${echapper(v.cle)}"${v.icone !== undefined ? " data-lue" : ""}` : ""}`;
+  if (v.icone) {
+    return `<span class="vignette vignette--image" ${attr} aria-hidden="true"><img src="${echapper(v.icone)}" alt=""></span>`;
+  }
+  const cat = CATEGORIES[v.categorie] ?? CATEGORIES.autre;
+  return `<span class="vignette vignette--icone" ${attr} aria-hidden="true">${cat.icone}</span>`;
+}
+
+/** La vignette d'une catégorie seule, sans icône à demander. */
+export const vignetteCategorie = (c: Categorie): string => vignette({ categorie: c });
 
 /** Une vignette dessinée d'une icône de l'interface (classe de pilote). */
 export function vignetteIcone(icone: string): string {
