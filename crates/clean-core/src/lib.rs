@@ -8,6 +8,7 @@
 
 pub mod apercu;
 pub mod catalogue;
+pub mod categories;
 pub mod chemins;
 pub mod commande;
 pub mod corbeille;
@@ -16,7 +17,6 @@ pub mod disque;
 pub mod doublons;
 pub mod eleve;
 pub mod format;
-pub mod icones;
 pub mod journal;
 pub mod logiciels;
 pub mod mesure;

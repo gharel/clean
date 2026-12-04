@@ -6,6 +6,7 @@ use std::sync::atomic::Ordering;
 
 use serde::Serialize;
 
+use clean_core::categories::{self, Categorie};
 use clean_core::chemins;
 use clean_core::logiciels::{self, ErreurLogiciels, Issue, MiseAJour};
 use clean_core::pilotes::Recherche;
@@ -22,6 +23,8 @@ pub struct LogicielVue {
     /// Le programme tourne : « ouvert : fermez-le avant, Clean ne le ferme pas ».
     pub ouvert: bool,
     pub a_cocher_soi_meme: bool,
+    /// Sa catégorie (spec 019), pour l'icône de sa vignette.
+    pub categorie: Categorie,
 }
 
 #[derive(Debug, Clone, Serialize, Default)]
@@ -105,6 +108,7 @@ impl Service {
                 coche: !ouvert && !a_cocher_soi_meme && !ecarte && !m.explicite,
                 ouvert,
                 a_cocher_soi_meme,
+                categorie: categories::de_la_mise_a_jour(m),
                 mise_a_jour: m.clone(),
             };
             if ecarte { vue.ecartes.push(ligne) } else { vue.logiciels.push(ligne) }

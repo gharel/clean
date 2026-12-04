@@ -6,8 +6,7 @@ import { $ } from "./etat";
 import { echapper, pluriel } from "./format";
 import { segments } from "./graphiques";
 import { I } from "./icones";
-import { chargerIcones, iconeConnue } from "./icones-programmes";
-import { badge, vignette } from "./reperes";
+import { badge, vignetteCategorie } from "./reperes";
 import type { DemarrageVue, EntreeDemarrage, NiveauDemarrage, Outil } from "./types";
 
 let vue: DemarrageVue | null = null;
@@ -74,7 +73,7 @@ function ligne(e: EntreeDemarrage): string {
     ? `<label class="demarrage__interrupteur"><span class="sr-only">Lancer ${echapper(e.nom_affiche)} à l’ouverture de session</span><input type="checkbox" role="switch" class="ui-switch" data-entree="${echapper(e.id)}"${e.etat === "activee" ? " checked" : ""}></label>`
     : `<span class="ui-note">${etatTexte(e)}</span>${ailleurs ? `<button type="button" class="ui-btn ui-btn--link ui-btn--sm" data-outil="${ailleurs.outil}">${ailleurs.texte}</button>` : ""}`;
   return `<li class="entree" data-id="${echapper(e.id)}">
-    <div class="entree__corps avec-vignette">${vignette({ nom: e.nom_affiche, cle: `demarrage:${e.id}`, icone: iconeConnue(`demarrage:${e.id}`), editeur: e.editeur })}<span class="entree__nom">${echapper(e.nom_affiche)}</span>${badges}
+    <div class="entree__corps avec-vignette">${vignetteCategorie(e.categorie)}<span class="entree__nom">${echapper(e.nom_affiche)}</span>${badges}
       ${e.conseil ? `<span class="entree__conseil">${echapper(e.conseil)}</span>` : ""}
       <span class="entree__meta">${meta}</span>
       <details class="entree__commande"${(ouvertes.get(e.id) ?? e.niveau === "a-vous-de-voir") ? " open" : ""}><summary>Commande</summary><span class="mono">${echapper(e.commande)}</span></details></div>
@@ -106,7 +105,6 @@ function rendre() {
     if (!entrees.length) return "";
     return `<section class="ui-card" aria-labelledby="groupe-${g.niveau}"><div class="ui-card__header"><h2 class="ui-card__title" id="groupe-${g.niveau}"><span class="tuile-icone">${ICONES_GROUPES[g.niveau]}</span>${g.titre} (${entrees.length})</h2><p class="ui-card__description">${g.texte}</p></div><ul class="entrees">${entrees.map(ligne).join("")}</ul></section>`;
   }).join("");
-  chargerIcones($("#liste-demarrage"));
   if (v.erreur_taches) {
     statut(
       `<div class="ui-alert ui-alert--info">${I.info}<p class="ui-alert__title">Tâches planifiées non lues</p><p class="ui-alert__description">${echapper(v.erreur_taches)}</p></div>`,

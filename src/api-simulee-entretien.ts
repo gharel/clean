@@ -8,6 +8,7 @@ import type {
   Api,
   ApercuVue,
   BilanVue,
+  Categorie,
   DemarrageVue,
   EntreeDemarrage,
   EntreeJournal,
@@ -40,6 +41,42 @@ export interface Contexte {
   derniereMesure: () => { recuperable: number; se_recree: number; horodatage: number } | null;
 }
 
+// ---------- Catégories (spec 019) ----------
+
+/** Ce que les règles du cœur donnent pour les exemples ci-dessous (test de `categories.rs`). */
+const CATEGORIES_SIMULEES: Record<string, Categorie> = {
+  "hklm:7-Zip": "utilitaire",
+  "hklm:VLC media player": "video",
+  "hklm:Mozilla Firefox": "navigateur",
+  "hkcu:Editeur de code": "developpement",
+  "hklm:Notepad++": "developpement",
+  "hklm:GIMP-2_is1": "photo",
+  "hklm:{11111111-2222-3333-4444-555555555555}": "bureautique",
+  "hklm:{22222222-3333-4444-5555-666666666666}": "composant-windows",
+  "hkcu:Clean": "utilitaire",
+  "hklm:Microsoft EdgeWebView": "composant-windows",
+  "hklm:Pilote audio": "pilote",
+  "hklm:Outil ancien": "pilote",
+  "hklm:Steam App 400": "jeux",
+  "msix:Exemple.Podcasts_1.4.2.0_x64__abc": "audio",
+  "msix:Microsoft.WindowsStore": "composant-windows",
+  "msix:Microsoft.DesktopAppInstaller": "composant-windows",
+  "hkcu-run:Steam": "jeux",
+  "hkcu-run:Messagerie": "communication",
+  "hkcu-dossier:Notes.lnk": "bureautique",
+  "hkcu-run:Ancien": "utilitaire",
+  "hkcu-run:OneDrive": "stockage-en-ligne",
+  "hklm-run:SecurityHealth": "securite",
+  "hklm-run:Audio": "pilote",
+  "Mozilla.Firefox": "navigateur",
+  "7zip.7zip": "utilitaire",
+  "VideoLAN.VLC": "video",
+  "Notepad++.Notepad++": "developpement",
+  "Microsoft.VCRedist.2015+.x64": "composant-windows",
+  "Microsoft.AppInstaller": "composant-windows",
+};
+const categorieDe = (id: string): Categorie => CATEGORIES_SIMULEES[id] ?? "autre";
+
 // ---------- Programmes ----------
 
 type Faux = ProgrammeVue & { mesure: number | null; restes: Omit<ResteVue, "cle">[] };
@@ -69,6 +106,7 @@ function programme(
     refus: null,
     protection: null,
     lanceur: null,
+    categorie: categorieDe(id),
     mesure: null,
     restes: [],
     ...options,
@@ -178,6 +216,7 @@ function entree(e: Partial<EntreeDemarrage> & Pick<EntreeDemarrage, "id" | "sour
     reglable: e.source === "hkcu-run" || e.source === "hkcu-dossier",
     reactive_seul: false,
     ailleurs: null,
+    categorie: categorieDe(e.id),
     ...e,
   };
 }
@@ -290,7 +329,20 @@ function vueDemarrage(): DemarrageVue {
 // ---------- Mises à jour ----------
 
 function logiciel(nom: string, id: string, version: string, disponible: string, options: Partial<LogicielVue> = {}): LogicielVue {
-  return { nom, nom_tronque: false, id, version, disponible, source: "winget", coche: true, ouvert: false, a_cocher_soi_meme: false, explicite: false, ...options };
+  return {
+    nom,
+    nom_tronque: false,
+    id,
+    version,
+    disponible,
+    source: "winget",
+    coche: true,
+    ouvert: false,
+    a_cocher_soi_meme: false,
+    explicite: false,
+    categorie: categorieDe(id),
+    ...options,
+  };
 }
 
 const LOGICIELS: LogicielVue[] = [
@@ -394,25 +446,8 @@ type Entretien = Pick<
   | "mesurerVitesse"
   | "annulerVitesse"
   | "ouvrirOutil"
-  | "icones"
 >;
 
-/** Icônes synthétiques (formes simples), jamais le logo d'un vrai logiciel ; une sur trois manque. */
-const FORMES = [
-  (c: string) => `<rect x="8" y="8" width="48" height="48" rx="12" fill="${c}"/>`,
-  (c: string) => `<circle cx="32" cy="32" r="26" fill="${c}"/>`,
-  (c: string) => `<path d="M32 5 59 55H5z" fill="${c}"/>`,
-  (c: string) => `<path d="M32 4 60 32 32 60 4 32z" fill="${c}"/>`,
-];
-const TEINTES = ["#3b82f6", "#f97316", "#14b8a6", "#eab308", "#e11d48"];
-
-function iconeSimulee(cle: string): string | null {
-  let h = 7;
-  for (const c of cle) h = (h * 31 + c.charCodeAt(0)) >>> 0;
-  if (h % 3 === 0) return null;
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">${FORMES[h % 4](TEINTES[(h >>> 3) % 5])}<circle cx="32" cy="34" r="9" fill="#fff" fill-opacity=".85"/></svg>`;
-  return `data:image/svg+xml,${encodeURIComponent(svg)}`;
-}
 
 const vueProgramme = ({ mesure: _m, restes: _r, ...p }: Faux): ProgrammeVue => p;
 
@@ -446,13 +481,6 @@ export function entretienSimule(c: Contexte): Entretien & { restes: (programmeId
           ? { volume: "D:", support: "Disque dur", etat: "avertissement", phrase: "Windows signale un problème sur ce disque. Sauvegardez vos fichiers dès maintenant.", alerte: true }
           : { volume: "D:", support: "Disque dur", etat: "sain", phrase: "Windows ne signale aucun problème. Cela ne remplace pas une sauvegarde.", alerte: false },
       ];
-    },
-    async icones(cles) {
-      noter("icones", { cles });
-      // `?scenario=icones-muettes` : le cœur ne répond jamais ; les initiales restent.
-      if (scenario === "icones-muettes") return new Promise<(string | null)[]>(() => {});
-      await attendre(80);
-      return cles.map((c, i) => (i < 64 && /^(programme|logiciel|demarrage):/.test(c) ? iconeSimulee(c) : null));
     },
     async programmes() {
       noter("programmes");

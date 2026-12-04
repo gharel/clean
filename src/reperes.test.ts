@@ -1,41 +1,36 @@
-// Repères de la spec 018, lus en chaîne (pas de DOM dans Vitest).
+// Repères des specs 018 et 019, lus en chaîne (pas de DOM dans Vitest).
 import { describe, expect, it } from "vitest";
 import { version } from "./graphiques";
 import { I } from "./icones";
-import { badge, chiffres, ecart, iconeClasse, initiale, pile, vignette } from "./reperes";
+import { badge, CATEGORIES, chiffres, ecart, iconeClasse, pile, vignetteCategorie } from "./reperes";
+import type { Categorie } from "./types";
 
-describe("initiale et vignette (spec 018)", () => {
-  it("prend la première lettre ou le premier chiffre, en capitale", () => {
-    expect(initiale("7-Zip 24.08 (x64)")).toBe("7");
-    expect(initiale("éditeur de code")).toBe("É");
-    expect(initiale("  (x) Outil")).toBe("X");
-    expect(initiale("")).toBe("?");
+describe("vignettes de catégorie (spec 019)", () => {
+  it("chaque catégorie a un nom et une icône, toutes différentes", () => {
+    const toutes = Object.entries(CATEGORIES);
+    expect(toutes).toHaveLength(16);
+    for (const [, c] of toutes) {
+      expect(c.nom).toMatch(/^[\p{Lu}\p{N}]/u);
+      expect(c.icone).toMatch(/^<svg/);
+    }
+    expect(new Set(toutes.map(([, c]) => c.icone)).size).toBe(16);
+    expect(CATEGORIES.video.nom).toBe("Vidéo");
+    expect(CATEGORIES.photo.nom).toBe("Photo et dessin");
   });
 
-  it("saute le nom de l'éditeur en tête du nom du programme", () => {
-    expect(initiale("Exemple Lecteur Vidéo", "Exemple Corporation")).toBe("L");
-    expect(initiale("Exemple® Pilote", "EXEMPLE")).toBe("P");
-    expect(initiale("Exemple", "Exemple")).toBe("E");
-    expect(initiale("Lecteur", "Exemple")).toBe("L");
-    expect(initiale("Notepad++ (64-bit x64)", "Notepad++ Team")).toBe("N");
-  });
-
-  it("une vignette est décorative, échappée, et garde sa clé pour l'icône", () => {
-    const h = vignette({ nom: "<b>Outil", cle: "programme:hkcu:<x>" });
+  it("une vignette est décorative, porte l'icône de sa catégorie, et « Autre » à défaut", () => {
+    const h = vignetteCategorie("video");
     expect(h).toContain('aria-hidden="true"');
-    expect(h).toContain('data-icone="programme:hkcu:&lt;x&gt;"');
-    expect(h).toContain(">B<");
-    expect(h).not.toContain("data-lue");
-    expect(vignette({ nom: "Outil", cle: "programme:x", icone: null })).toContain("data-lue");
-    expect(vignette({ nom: "Outil", cle: null, icone: "data:image/png;base64,AAAA" })).toMatch(
-      /<img src="data:image\/png;base64,AAAA" alt="">/,
-    );
+    expect(h).toContain('data-categorie="video"');
+    expect(h).toContain(I.video);
+    expect(h).not.toContain("<img");
+    expect(vignetteCategorie("inconnue" as Categorie)).toContain(I.grille);
   });
 
   it("une pile montre six vignettes au plus, puis le reste", () => {
-    const v = Array.from({ length: 8 }, (_, i) => vignette({ nom: `P${i}`, cle: null }));
+    const v = Array.from({ length: 8 }, () => vignetteCategorie("utilitaire"));
     const h = pile(v, "8 logiciels à mettre à jour");
-    expect([...h.matchAll(/class="vignette"/g)]).toHaveLength(6);
+    expect([...h.matchAll(/class="vignette vignette--icone"/g)]).toHaveLength(6);
     expect(h).toContain(">+2<");
     expect(h).toContain('aria-label="8 logiciels à mettre à jour"');
     expect(pile([], "rien")).toBe("");

@@ -4,7 +4,7 @@ Ce qui change pour vous, version par version. Les versions sont publiées sur la
 
 ## À venir
 
-- **Icônes des programmes** : Programmes, Démarrage et Mises à jour montrent l'icône de chaque programme, lue dans Windows sur ce PC (rien n'est téléchargé, aucun code tiers n'est lancé) ; à défaut, son initiale. Les pilotes ont l'icône de leur classe (affichage, son, réseau…), et la carte « Mises à jour » du Bilan aligne les icônes des logiciels à mettre à jour.
+- **Icônes de catégorie** : Programmes, Démarrage et Mises à jour montrent devant chaque programme l'icône de sa catégorie (vidéo, photo et dessin, bureautique, navigateur, jeux, développement, sécurité…), d'après des règles fixes livrées avec Clean ; Programmes écrit aussi le nom de la catégorie. Les pilotes ont l'icône de leur classe (affichage, son, réseau…), et la carte « Mises à jour » du Bilan aligne les icônes des logiciels à mettre à jour.
 - **Versions en retard** : la partie de la version qui change est surlignée (« 24.07 → 24.**08** ») ; les pilotes comparés sont comptés en tête de liste (plus récents, de même date, plus anciens).
 - **Repères** : chaque badge d'état porte une icône à côté de ses mots, les titres de cartes une tuile d'icône, et les listes vides une icône (« Tout est à jour pour winget. »).
 

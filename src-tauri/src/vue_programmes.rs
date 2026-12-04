@@ -8,6 +8,7 @@ use rayon::prelude::*;
 use serde::Serialize;
 
 use clean_core::catalogue::{Emplacement, Methode};
+use clean_core::categories::{self, Categorie};
 use clean_core::chemins::Interdits;
 use clean_core::mesure::mesurer_rapide;
 use clean_core::programmes::{self, Desinstallation, Lancement, Origine, Programme, Protection, Recherche};
@@ -38,6 +39,8 @@ pub struct ProgrammeVue {
     pub refus: Option<String>,
     pub protection: Option<Protection>,
     pub lanceur: Option<String>,
+    /// Sa catégorie (spec 019) : l'icône de sa vignette et le début de sa ligne de détails.
+    pub categorie: Categorie,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -116,6 +119,7 @@ fn vue(p: &Programme, interdits: &Interdits) -> ProgrammeVue {
         refus,
         protection: p.protection,
         lanceur: p.lanceur.clone(),
+        categorie: categories::du_programme(p),
     }
 }
 

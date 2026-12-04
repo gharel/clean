@@ -6,8 +6,7 @@ import { $ } from "./etat";
 import { echapper, nombre, pluriel, taille } from "./format";
 import { barre, frise } from "./graphiques";
 import { I } from "./icones";
-import { chargerIcones, iconeConnue } from "./icones-programmes";
-import { badge, vignette } from "./reperes";
+import { badge, CATEGORIES, vignetteCategorie } from "./reperes";
 import type { ProgrammeVue, ResteVue } from "./types";
 import { ouvrirApercu } from "./vider";
 
@@ -54,7 +53,7 @@ function tailleDe(p: ProgrammeVue): { texte: string; valeur: number } {
 let plusGros = 0;
 
 function ligne(p: ProgrammeVue): string {
-  const meta = [p.editeur, p.version, p.date ? `${p.date_approximative ? "vers le " : "installé le "}${p.date.split("-").reverse().join("/")}` : null, PORTEE[p.portee]]
+  const meta = [CATEGORIES[p.categorie]?.nom, p.editeur, p.version, p.date ? `${p.date_approximative ? "vers le " : "installé le "}${p.date.split("-").reverse().join("/")}` : null, PORTEE[p.portee]]
     .filter(Boolean)
     .map((m) => echapper(String(m)))
     .join(" · ");
@@ -62,7 +61,6 @@ function ligne(p: ProgrammeVue): string {
   const protection = p.protection
     ? badge("ui-badge--secondary", PROTECTION[p.protection].icone, PROTECTION[p.protection].texte)
     : "";
-  const cle = `programme:${p.id}`;
   const parametres =
     p.protection === null || p.protection === "necessaire-a-clean"
       ? `<button type="button" class="ui-btn ui-btn--link ui-btn--sm" data-outil="applis">Ouvrir les Paramètres</button>`
@@ -71,7 +69,7 @@ function ligne(p: ProgrammeVue): string {
     ? `<span class="ui-note programme__refus">${echapper(p.refus.charAt(0).toUpperCase() + p.refus.slice(1))}</span>${parametres}`
     : `<button type="button" class="ui-btn ui-btn--outline ui-btn--sm" data-desinstaller="${echapper(p.id)}" aria-label="Désinstaller ${echapper(p.nom)}">Désinstaller…</button>`;
   return `<li class="programme" data-id="${echapper(p.id)}">
-    <div class="programme__corps avec-vignette">${vignette({ nom: p.nom, cle, icone: iconeConnue(cle), editeur: p.editeur })}<span class="programme__nom">${echapper(p.nom)}</span>${protection}<span class="programme__meta">${meta}</span></div>
+    <div class="programme__corps avec-vignette">${vignetteCategorie(p.categorie)}<span class="programme__nom">${echapper(p.nom)}</span>${protection}<span class="programme__meta">${meta}</span></div>
     <div class="programme__taille"><span class="chiffre">${t.texte}</span>${t.valeur && plusGros ? barre(t.valeur / plusGros) : ""}</div>
     <div class="programme__action">${action}</div>
   </li>`;
@@ -97,7 +95,6 @@ function rendre() {
     : charge
       ? `<li class="vide">${I.rechercheVide}<span>Aucun programme ne correspond.</span></li>`
       : "";
-  chargerIcones($("#liste-programmes"));
   if (erreurStore) statut(alerte("Applis du Store non lues", echapper(erreurStore), "info"));
 }
 

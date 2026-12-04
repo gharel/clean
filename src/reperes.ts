@@ -1,41 +1,33 @@
-// Repères de la spec 018 : vignettes des programmes, écart entre deux versions, icône d'une classe
-// de pilote, rangée de chiffres. Fonctions pures, en chaîne HTML : testées par Vitest, sans DOM.
+// Repères des specs 018 et 019 : vignettes de catégorie, écart entre deux versions, icône d'une
+// classe de pilote, rangée de chiffres. Fonctions pures, en chaîne HTML : testées par Vitest, sans DOM.
 import { echapper } from "./format";
 import { I } from "./icones";
+import type { Categorie } from "./types";
 
-const premiere = (texte: string) => /[\p{L}\p{N}]/u.exec(texte)?.[0];
-const mot = (texte: string) => texte.trim().split(/\s+/)[0]?.replace(/[®™©]/g, "").toLocaleLowerCase("fr") ?? "";
+/** Le nom et l'icône de chaque catégorie de programme (spec 019). */
+export const CATEGORIES: Record<Categorie, { nom: string; icone: string }> = {
+  pilote: { nom: "Pilote et matériel", icone: I.puce },
+  "composant-windows": { nom: "Composant de Windows", icone: I.couches },
+  jeux: { nom: "Jeux", icone: I.jeux },
+  ia: { nom: "IA", icone: I.ia },
+  developpement: { nom: "Développement", icone: I.dev },
+  navigateur: { nom: "Navigateur", icone: I.globe },
+  communication: { nom: "Communication", icone: I.bulle },
+  securite: { nom: "Sécurité", icone: I.bouclier },
+  "stockage-en-ligne": { nom: "Stockage en ligne", icone: I.nuage },
+  video: { nom: "Vidéo", icone: I.video },
+  audio: { nom: "Musique et son", icone: I.musique },
+  "trois-d": { nom: "3D et plans", icone: I.troisD },
+  photo: { nom: "Photo et dessin", icone: I.photo },
+  bureautique: { nom: "Bureautique", icone: I.document },
+  utilitaire: { nom: "Utilitaire", icone: I.outil },
+  autre: { nom: "Autre", icone: I.grille },
+};
 
-/**
- * La première lettre ou le premier chiffre du nom, en capitale (« 7-Zip » : « 7 »). Quand le nom
- * commence par le nom de l'éditeur (« Microsoft Edge », de Microsoft), on prend le mot suivant :
- * sinon la moitié des vignettes porterait un « M ». Pas si le mot suivant ne commence pas par une
- * lettre (« Notepad++ (64-bit x64) » garde son « N »).
- */
-export function initiale(nom: string, editeur?: string | null): string {
-  const mots = nom.trim().split(/\s+/);
-  const suivant = mots.length > 1 && /^\p{L}/u.test(mots[1] ?? "");
-  const sansEditeur = editeur && suivant && mot(nom) === mot(editeur) ? mots.slice(1).join(" ") : nom;
-  const c = premiere(sansEditeur) ?? premiere(nom);
-  return c ? c.toLocaleUpperCase("fr") : "?";
-}
-
-export interface Vignette {
-  nom: string;
-  /** La clé opaque à demander au cœur (`programme:…`), ou `null` pour une vignette sans icône. */
-  cle: string | null;
-  /** L'icône déjà connue (`data:` URL), ou rien : l'initiale en attendant. */
-  icone?: string | null;
-  editeur?: string | null;
-}
-
-/** La vignette d'un programme : son icône quand on l'a, sinon son initiale sur un fond neutre. Décorative. */
-export function vignette(v: Vignette): string {
-  // `data-lue` : l'icône est déjà connue (ou absente), inutile de la redemander au nouveau rendu.
-  const attr = v.cle ? ` data-icone="${echapper(v.cle)}"${v.icone !== undefined ? " data-lue" : ""}` : "";
-  return v.icone
-    ? `<span class="vignette vignette--image"${attr} aria-hidden="true"><img src="${echapper(v.icone)}" alt=""></span>`
-    : `<span class="vignette"${attr} aria-hidden="true">${echapper(initiale(v.nom, v.editeur))}</span>`;
+/** La vignette d'un programme : l'icône de sa catégorie, décorative (le nom est écrit à côté). */
+export function vignetteCategorie(c: Categorie): string {
+  const cat = CATEGORIES[c] ?? CATEGORIES.autre;
+  return `<span class="vignette vignette--icone" data-categorie="${echapper(c)}" aria-hidden="true">${cat.icone}</span>`;
 }
 
 /** Une vignette dessinée d'une icône de l'interface (classe de pilote). */

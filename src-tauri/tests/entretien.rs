@@ -14,6 +14,7 @@ use std::sync::{Arc, Mutex};
 use clean_app::service::Service;
 use clean_app::systeme::Systeme;
 use clean_core::catalogue::{Catalogue, INTEGRE};
+use clean_core::categories::Categorie;
 use clean_core::chemins::{self, Interdits};
 use clean_core::corbeille::{Corbeille, EtatCorbeille, Garde, ResultatRecyclage};
 use clean_core::demarrage::{self, Entree, Etat, Niveau, Source};
@@ -36,8 +37,6 @@ struct Appels {
     recherches_pilotes: AtomicUsize,
     /// Mesures de la vitesse, avec ou sans les processus.
     mesures_vitesse: Mutex<Vec<bool>>,
-    /// Icônes lues (spec 018).
-    icones: Mutex<Vec<clean_core::icones::Source>>,
 }
 
 struct FauxWindows {
@@ -116,15 +115,6 @@ impl Systeme for FauxWindows {
             ..Default::default()
         })
     }
-    fn icone(&self, source: &clean_core::icones::Source) -> Option<Vec<u8>> {
-        self.appels.icones.lock().unwrap().push(source.clone());
-        match source {
-            clean_core::icones::Source::Fichier { chemin, .. } if chemin.starts_with(r"C:\Exemple") => {
-                Some(b"\x89PNG\r\n\x1a\nfaux".to_vec())
-            }
-            _ => None,
-        }
-    }
 }
 
 struct CorbeilleFactice;
@@ -174,7 +164,6 @@ fn programme(id: &str, nom: &str, emplacement: Option<&Path>, desinstallation: D
         desinstallation,
         protection: None,
         lanceur: None,
-        display_icon: None,
     }
 }
 
@@ -246,15 +235,10 @@ fn monde() -> Monde {
     );
     let commande = |exe: &str| Desinstallation::Commande { exe: PathBuf::from(exe), arguments: "/x".into() };
     let mut protege = programme("hkcu:Protege", "Protégé", None, commande(r"C:\P\u.exe"));
-    let mut exemple =
-        programme("hkcu:Exemple", "Exemple", Some(&local.join(r"Programs\Exemple")), commande(r"C:\E\u.exe"));
-    exemple.display_icon = Some(r#""C:\Exemple\exemple.exe",0"#.into());
-    let mut ouvert = programme("hkcu:Ouvert", "Logiciel ouvert", Some(&local.join("Ouvert")), commande(r"C:\O\u.exe"));
-    ouvert.display_icon = Some(r"C:\Exemple\ouvert.exe".into());
     protege.protection = Some(Protection::NecessaireAClean);
     let programmes = vec![
-        exemple,
-        ouvert,
+        programme("hkcu:Exemple", "Exemple", Some(&local.join(r"Programs\Exemple")), commande(r"C:\E\u.exe")),
+        programme("hkcu:Ouvert", "Logiciel ouvert", Some(&local.join("Ouvert")), commande(r"C:\O\u.exe")),
         protege,
         programme("hkcu:Rien", "Sans commande", None, Desinstallation::Parametres { raison: "aucune".into() }),
     ];
@@ -513,54 +497,21 @@ fn une_seule_operation_a_la_fois() {
     assert!(EtatEntretien::occuper(&etat.recherche_logiciels, "déjà").is_ok());
 }
 
-/// Spec 018 : la fenêtre n'obtient une icône que par une clé de la dernière liste du service,
-/// jamais par un chemin ; 64 clés au plus par demande ; une icône lue une seule fois.
+/// Spec 019 : chaque ligne des programmes, des logiciels et du démarrage porte sa catégorie.
 #[test]
-fn les_icones_ne_viennent_que_des_listes_du_service() {
+fn chaque_ligne_porte_sa_categorie() {
     let m = monde();
-    let png = Some(clean_core::icones::data_url(b"\x89PNG\r\n\x1a\nfaux"));
-    let cles = |c: &[&str]| c.iter().map(|s| (*s).to_string()).collect::<Vec<_>>();
-    // Liste pas encore lue : rien.
-    assert_eq!(m.service.icones(&cles(&["programme:hkcu:Exemple"])), vec![None]);
-    let _ = m.service.programmes();
-    assert_eq!(
-        m.service.icones(&cles(&[
-            "programme:hkcu:Exemple",
-            "programme:hkcu:Rien",
-            r"programme:C:\Exemple\exemple.exe",
-            r"fichier:C:\Exemple\exemple.exe",
-            "programme:",
-            "sans-deux-points",
-        ])),
-        vec![png.clone(), None, None, None, None, None]
-    );
-    // Déjà lue : servie par le cache, sans relire.
-    assert_eq!(m.service.icones(&cles(&["programme:hkcu:Exemple"])), vec![png.clone()]);
-    assert_eq!(m.appels.icones.lock().unwrap().len(), 1);
-    // 64 clés au plus : les suivantes ne rendent rien.
-    let beaucoup = vec!["programme:hkcu:Exemple".to_string(); 70];
-    let rendues = m.service.icones(&beaucoup);
-    assert_eq!(rendues.iter().filter(|r| r.is_some()).count(), clean_core::icones::LOT);
-    assert!(rendues[64..].iter().all(Option::is_none));
-
-    // Un logiciel de winget prend l'icône du programme installé de même nom.
-    let _ = m.service.chercher_logiciels(false).unwrap();
-    assert_eq!(
-        m.service.icones(&cles(&["logiciel:Exemple.Ouvert", "logiciel:Exemple.Inconnu"])),
-        vec![png.clone(), None]
-    );
-
-    // Démarrage : l'exécutable lancé ; rien pour un hôte de Windows qui lance on ne sait quoi.
-    m.entrees.lock().unwrap().push(Entree {
-        commande: r"C:\Windows\System32\rundll32.exe".into(),
-        cible: Some(PathBuf::from(r"C:\Windows\System32\rundll32.exe")),
-        ..entree(Source::HkcuRun, "Hote", Niveau::AVousDeVoir)
-    });
-    assert_eq!(m.service.icones(&cles(&["demarrage:hkcu-run:Moi"])), vec![None], "liste du démarrage pas encore lue");
-    let vue = m.service.demarrage().unwrap();
-    let id = |nom: &str| vue.entrees.iter().find(|e| e.entree.nom == nom).unwrap().entree.id.clone();
-    assert_eq!(
-        m.service.icones(&[format!("demarrage:{}", id("Moi")), format!("demarrage:{}", id("Hote"))]),
-        vec![png, None]
-    );
+    let programmes = m.service.programmes();
+    let categorie = |id: &str| programmes.programmes.iter().find(|p| p.id == id).unwrap().categorie;
+    assert_eq!(categorie("hkcu:Exemple"), Categorie::Autre);
+    assert_eq!(categorie("hkcu:Ouvert"), Categorie::Autre);
+    let logiciels = m.service.chercher_logiciels(false).unwrap();
+    let ligne = |id: &str| logiciels.logiciels.iter().find(|l| l.mise_a_jour.id == id).unwrap().categorie;
+    assert_eq!(ligne("Microsoft.AppInstaller"), Categorie::ComposantWindows);
+    assert_eq!(ligne("Exemple.Runtime"), Categorie::ComposantWindows);
+    let demarrage = m.service.demarrage().unwrap();
+    assert!(demarrage.entrees.iter().all(|e| e.categorie == Categorie::Autre));
+    // La catégorie voyage avec la vue, en kebab-case.
+    let json = serde_json::to_value(&logiciels.logiciels[0]).unwrap();
+    assert_eq!(json["categorie"], "composant-windows");
 }

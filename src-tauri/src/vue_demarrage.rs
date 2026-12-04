@@ -6,6 +6,7 @@ use std::sync::atomic::AtomicBool;
 
 use serde::Serialize;
 
+use clean_core::categories::{self, Categorie};
 use clean_core::demarrage::{Entree, Etat, Niveau, Source};
 
 use crate::service::Service;
@@ -19,6 +20,8 @@ pub struct EntreeVue {
     pub reactive_seul: bool,
     /// Où la régler quand Clean ne le fait pas : « gestionnaire », « planificateur »…
     pub ailleurs: Option<&'static str>,
+    /// Sa catégorie (spec 019), pour l'icône de sa vignette.
+    pub categorie: Categorie,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -49,9 +52,6 @@ impl Service {
     /// Ce qui se lance à l'ouverture de session (lecture seule).
     pub fn demarrage(&self) -> Result<DemarrageVue, String> {
         let (entrees, erreur_taches) = self.systeme.demarrage(&AtomicBool::new(false))?;
-        if let Ok(mut garde) = self.entretien.demarrage.lock() {
-            garde.clone_from(&entrees);
-        }
         let desactivees = self.desactivees_par_clean();
         let actives = entrees.iter().filter(|e| e.etat == Etat::Activee).count();
         let desactivables =
@@ -62,6 +62,7 @@ impl Service {
                 reglable: e.reglable(),
                 reactive_seul: e.etat == Etat::Activee && desactivees.contains(&e.id),
                 ailleurs: if e.reglable() { None } else { e.source.ailleurs() },
+                categorie: categories::de_l_entree(&e),
                 entree: e,
             })
             .collect();

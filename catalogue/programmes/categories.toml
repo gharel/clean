@@ -1,0 +1,150 @@
+# Catégories des programmes (spec 019) : l'icône de leur vignette, et le nom écrit dans Programmes.
+#
+# La première catégorie dont un mot répond l'emporte : les plus précises d'abord (« Microsoft Edge
+# WebView2 Runtime » est un composant de Windows avant d'être un navigateur). Les mots sont cherchés
+# en mots entiers, sans tenir compte de la casse, dans le nom, l'éditeur et l'identifiant (clé du
+# registre, paquet du Store, identifiant winget, exécutable lancé). Tout en minuscules.
+#
+# Seulement des logiciels connus du grand public : jamais la liste des programmes d'un PC réel.
+# Un programme qu'aucune règle ne reconnaît est rangé dans « Autre ».
+
+[[categorie]]
+id = "pilote"
+mots = [
+  "driver", "drivers", "pilote", "pilotes", "firmware", "chipset", "nvidia", "geforce experience", "amd software",
+  "radeon", "ryzen master", "intel", "realtek", "logitech", "logi options", "logi options+", "g hub", "razer",
+  "corsair", "icue", "steelseries", "synaptics", "elan", "asus", "armoury crate", "msi center", "dragon center",
+  "afterburner", "gigabyte", "lenovo vantage", "dell", "supportassist", "hp", "hp smart", "canon", "epson",
+  "brother", "wacom", "thunderbolt", "bluetooth", "nahimic", "samsung magician", "western digital", "seagate",
+  "kingston", "crucial", "openrgb", "signalrgb", "nzxt cam", "fancontrol", "numérisation", "scanner", "imprimante",
+]
+
+[[categorie]]
+id = "composant-windows"
+mots = [
+  "redistributable", "redistributables", "runtime", "runtimes", "vcredist", "vc_redist", "visual c++", ".net",
+  "dotnet", "net framework", "directx", "webview2", "windowsappruntime", "windows app runtime", "vclibs", "ui.xaml",
+  "app installer", "desktopappinstaller", "windows sdk", "windows kits", "update health", "pc health check",
+  "contrôle d'intégrité du pc", "maintenance service", "microsoft store", "windowsstore", "java", "jre", "xna",
+  "openal", "extension", "extensions", "store purchase app",
+]
+
+[[categorie]]
+id = "jeux"
+mots = [
+  "steam", "epic games", "epic games launcher", "gog galaxy", "gog.com", "ea app", "ea desktop", "origin",
+  "ubisoft connect", "uplay", "battle.net", "blizzard", "riot client", "riot games", "league of legends",
+  "minecraft", "roblox", "xbox", "game bar", "gaming services", "playnite", "heroic games launcher", "itch",
+  "rockstar games launcher", "amazon games", "solitaire", "jeu", "jeux", "game", "games",
+]
+
+[[categorie]]
+id = "ia"
+mots = [
+  "ollama", "lm studio", "comfyui", "chatgpt", "openai", "claude", "anthropic", "gpt4all", "anythingllm", "msty",
+  "stable diffusion", "invokeai", "pinokio", "copilot", "jan.ai", "koboldcpp", "llama.cpp", "text-generation-webui",
+]
+
+[[categorie]]
+id = "developpement"
+mots = [
+  "visual studio", "visual studio code", "vscode", "vs code", "notepad++", "sublime text", "jetbrains", "intellij",
+  "pycharm", "phpstorm", "webstorm", "rider", "clion", "goland", "android studio", "git", "github", "github desktop",
+  "gitkraken", "sourcetree", "tortoisegit", "python", "node.js", "nodejs", "nvm", "rust", "rustup", "go programming",
+  "golang", "docker", "docker desktop", "podman", "wsl", "windows subsystem for linux", "ubuntu", "debian",
+  "powershell", "windows terminal", "terminal", "postman", "insomnia", "putty", "winscp", "filezilla", "dbeaver",
+  "mysql", "postgresql", "mongodb", "heidisql", "xampp", "wamp", "laragon", "unity hub", "unreal engine", "godot",
+  "neovim", "vim", "emacs", "cmake", "msys2", "cygwin", "openjdk", "jdk", "virtualbox", "vmware",
+  "éditeur de code", "code",
+]
+
+[[categorie]]
+id = "navigateur"
+mots = [
+  "firefox", "google chrome", "chrome", "chromium", "microsoft edge", "msedge", "brave", "opera", "opera gx",
+  "vivaldi", "waterfox", "librewolf", "tor browser", "zen browser", "floorp", "thorium", "navigateur", "browser",
+]
+
+[[categorie]]
+id = "communication"
+mots = [
+  "teams", "microsoft teams", "zoom", "discord", "slack", "whatsapp", "telegram", "signal", "skype", "thunderbird",
+  "outlook", "mailbird", "em client", "messenger", "viber", "webex", "element", "mattermost", "mail", "courrier",
+  "messagerie", "phone link", "lien avec le téléphone", "mobile connecté",
+]
+
+[[categorie]]
+id = "securite"
+mots = [
+  "antivirus", "anti-virus", "malwarebytes", "kaspersky", "avast", "avg", "norton", "mcafee", "eset", "bitdefender",
+  "avira", "sophos", "trend micro", "microsoft defender", "windows defender", "defender", "securityhealth",
+  "sécurité windows", "windows security", "sécurité", "security", "vpn", "nordvpn", "protonvpn", "proton vpn",
+  "expressvpn", "surfshark", "mullvad", "wireguard", "openvpn", "cyberghost", "windscribe", "tunnelbear",
+  "bitwarden", "keepass", "keepassxc", "1password", "lastpass", "dashlane", "proton pass", "veracrypt",
+  "glasswire", "simplewall", "pare-feu", "firewall", "authenticator", "yubikey",
+]
+
+[[categorie]]
+id = "stockage-en-ligne"
+mots = [
+  "onedrive", "google drive", "drivefs", "dropbox", "icloud", "megasync", "mega", "pcloud", "nextcloud", "owncloud",
+  "box drive", "syncthing", "resilio sync", "tresorit", "proton drive", "sync.com",
+]
+
+[[categorie]]
+id = "video"
+mots = [
+  "vlc", "videolan", "obs studio", "obs", "streamlabs", "handbrake", "davinci resolve", "premiere", "premiere pro",
+  "after effects", "shotcut", "kdenlive", "openshot", "capcut", "clipchamp", "mpc-hc", "mpc-be", "potplayer",
+  "kmplayer", "mpv", "media player", "windows media player", "lecteur multimédia", "films et tv", "movies & tv",
+  "plex", "kodi", "jellyfin", "netflix", "prime video", "disney+", "filmora", "camtasia", "vegas pro", "avidemux",
+  "mkvtoolnix", "ffmpeg", "twitch", "youtube", "vidéo", "video",
+]
+
+[[categorie]]
+id = "audio"
+mots = [
+  "spotify", "deezer", "tidal", "amazon music", "apple music", "itunes", "soundcloud", "audacity", "foobar2000",
+  "winamp", "musicbee", "aimp", "fl studio", "ableton", "reaper", "cubase", "musescore", "voicemeeter",
+  "equalizer apo", "dolby", "dolby access", "groove", "enregistreur vocal", "sound recorder", "podcast", "podcasts",
+  "musique", "music", "audio",
+]
+
+[[categorie]]
+id = "trois-d"
+mots = [
+  "blender", "freecad", "sketchup", "autocad", "fusion 360", "solidworks", "cura", "ultimaker cura", "prusaslicer",
+  "bambu studio", "orcaslicer", "meshmixer", "3d builder", "paint 3d", "cinema 4d", "maya", "3ds max", "zbrush",
+  "rhino", "librecad", "qcad", "sweet home 3d", "revit", "openscad", "substance", "3d",
+]
+
+[[categorie]]
+id = "photo"
+mots = [
+  "gimp", "photoshop", "lightroom", "illustrator", "indesign", "creative cloud", "paint", "paint.net", "krita",
+  "inkscape", "affinity", "affinity photo", "affinity designer", "irfanview", "xnview", "xnviewmp", "faststone",
+  "darktable", "rawtherapee", "digikam", "figma", "canva", "coreldraw", "corel", "luminar", "capture one",
+  "clip studio paint", "upscayl", "photos", "photo", "caméra", "camera", "image", "dessin",
+]
+
+[[categorie]]
+id = "bureautique"
+mots = [
+  "microsoft office", "office", "microsoft 365", "word", "excel", "powerpoint", "onenote", "publisher", "access",
+  "libreoffice", "openoffice", "onlyoffice", "wps office", "acrobat", "adobe acrobat", "adobe reader", "pdf",
+  "pdf24", "pdfsam", "foxit", "sumatrapdf", "notion", "obsidian", "evernote", "joplin", "logseq", "zotero", "calibre",
+  "kindle", "scrivener", "todoist", "trello", "microsoft to do", "to do", "sticky notes", "notes", "pense-bêtes",
+  "bloc-notes", "notepad", "agenda", "calendrier", "calendar",
+]
+
+[[categorie]]
+id = "utilitaire"
+mots = [
+  "7-zip", "7zip", "winrar", "peazip", "bandizip", "nanazip", "powertoys", "everything", "wiztree", "windirstat",
+  "treesize", "ccleaner", "bleachbit", "clean", "rufus", "ventoy", "balena etcher", "sharex", "greenshot",
+  "lightshot", "flameshot", "snagit", "autohotkey", "cpu-z", "gpu-z", "hwinfo", "hwmonitor", "crystaldiskinfo",
+  "crystaldiskmark", "revo uninstaller", "teamviewer", "anydesk", "rustdesk", "parsec", "qbittorrent", "utorrent",
+  "transmission", "jdownloader", "free download manager", "internet download manager", "calculatrice",
+  "calculator", "horloge", "clock", "snipping tool", "outil capture d'écran", "capture d'écran", "macrium",
+  "acronis", "veeam", "sauvegarde", "backup", "f.lux", "ditto", "outil",
+]

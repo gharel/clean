@@ -34,7 +34,6 @@ use windows_core::implement;
 pub(crate) mod eleve;
 pub(crate) mod empreinte;
 pub(crate) mod fichier;
-pub(crate) mod icone;
 pub(crate) mod notification;
 pub(crate) mod paquets;
 pub(crate) mod registre;

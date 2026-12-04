@@ -605,60 +605,39 @@ test.describe("Visuels (spec 017)", () => {
   }
 });
 
-test.describe("Icônes et repères (spec 018)", () => {
-  const clesDemandees = async (page: Page) =>
-    (await appels(page)).filter((a) => a.commande === "icones").flatMap((a) => (a.args as { cles: string[] }).cles);
-
-  test("Programmes : une vignette par ligne, l'icône arrive pour certaines, l'initiale reste sinon", async ({ page }) => {
+test.describe("Catégories et repères (specs 018 et 019)", () => {
+  test("Programmes : une icône de catégorie par ligne, son nom en tête des détails, aucune image", async ({ page }) => {
     await page.goto("/#programmes");
-    await expect(page.locator(".programme__corps > .vignette")).toHaveCount(16);
-    await expect(page.locator(".programme__taille .chiffre").first()).not.toBeEmpty();
-    await expect(page.locator(".programme__corps > .vignette img").first()).toBeVisible();
-    // Demandées à l'approche de l'écran : les dernières lignes attendent le défilement.
-    expect(await page.locator(".programme__corps > .vignette[data-lue]").count()).toBeLessThan(16);
-    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-    await expect(page.locator(".programme__corps > .vignette[data-lue]")).toHaveCount(16);
-    // Une initiale pour celles sans icône, jamais lue à voix haute.
-    const sans = page.locator(".programme__corps > .vignette:not(.vignette--image)");
-    expect(await sans.count()).toBeGreaterThan(0);
-    await expect(sans.first()).toHaveText(/^[\p{Lu}\p{N}]$/u);
+    await expect(page.locator(".programme__corps > .vignette--icone")).toHaveCount(16);
+    await expect(page.locator(".programme__corps > .vignette svg")).toHaveCount(16);
+    await expect(page.locator("#liste-programmes img")).toHaveCount(0);
     await expect(page.locator(".vignette:not([aria-hidden=true])")).toHaveCount(0);
-    await expect(page.locator(".vignette img:not([alt=''])")).toHaveCount(0);
-    // La fenêtre n'envoie que des clés opaques, par lots de 64 au plus, sans chemin.
-    const cles = await clesDemandees(page);
-    expect(cles.length).toBe(16);
-    for (const c of cles) expect(c).toMatch(/^programme:/);
-    expect(cles.join(" ")).not.toMatch(/[A-Za-z]:\\/);
+    const ligne = (id: string) => page.locator(`.programme[data-id="${id}"]`);
+    await expect(ligne("hklm:VLC media player").locator(".vignette")).toHaveAttribute("data-categorie", "video");
+    await expect(ligne("hklm:VLC media player").locator(".programme__meta")).toContainText(/^Vidéo · VideoLAN/);
+    await expect(ligne("hklm:GIMP-2_is1").locator(".programme__meta")).toContainText(/^Photo et dessin · /);
+    await expect(ligne("hklm:Steam App 400").locator(".vignette")).toHaveAttribute("data-categorie", "jeux");
+    // Plus aucune icône demandée au cœur.
+    expect(await commandes(page)).not.toContain("icones");
   });
 
-  test("Démarrage, Mises à jour et Bilan : vignettes, pilotes en icônes de classe, pile du bilan", async ({ page }) => {
+  test("Démarrage, Mises à jour et Bilan : icônes de catégorie, pile du bilan", async ({ page }) => {
     await page.goto("/#demarrage");
-    await expect(page.locator(".entree__corps > .vignette")).toHaveCount(9);
+    await expect(page.locator(".entree__corps > .vignette--icone")).toHaveCount(9);
+    await expect(page.locator('.entree[data-id="hkcu-run:OneDrive"] .vignette')).toHaveAttribute("data-categorie", "stockage-en-ligne");
     await page.goto("/#maj");
     await page.locator('[data-action="chercher-logiciels"]').click();
     await page.locator('[data-action="chercher-pilotes"]').click();
-    await expect(page.locator("#liste-logiciels .logiciel .vignette")).toHaveCount(6);
+    await expect(page.locator("#liste-logiciels .logiciel .vignette--icone")).toHaveCount(6);
+    await expect(page.locator('[data-id="VideoLAN.VLC"] .vignette')).toHaveAttribute("data-categorie", "video");
     await expect(page.locator("#liste-pilotes .pilote .vignette--icone svg")).toHaveCount(4);
-    const cles = await clesDemandees(page);
-    expect(cles.some((c) => c.startsWith("demarrage:"))).toBe(true);
-    expect(cles.some((c) => c.startsWith("logiciel:"))).toBe(true);
-    for (const c of cles) expect(c).toMatch(/^(programme|logiciel|demarrage):/);
+    await expect(page.locator("#ecran-maj img")).toHaveCount(0);
 
     await page.goto("/");
     await page.getByRole("button", { name: "Chercher les mises à jour" }).click();
     const pile = page.locator("#bilan-maj .pile");
     await expect(pile).toHaveAttribute("aria-label", "6 logiciels à mettre à jour", { timeout: 10_000 });
-    await expect(pile.locator(".vignette")).toHaveCount(6);
-  });
-
-  test("le cœur ne répond pas : les initiales restent, rien ne casse", async ({ page }) => {
-    const erreurs = erreursConsole(page);
-    await page.goto("/?scenario=icones-muettes#programmes");
-    await expect(page.locator(".programme__corps > .vignette")).toHaveCount(16);
-    await page.waitForTimeout(300);
-    await expect(page.locator(".vignette img")).toHaveCount(0);
-    await expect(page.locator(".programme__corps > .vignette").first()).toHaveText(/^[\p{Lu}\p{N}]$/u);
-    expect(erreurs).toEqual([]);
+    await expect(pile.locator(".vignette--icone")).toHaveCount(6);
   });
 
   test("passage de version : la partie qui change surlignée, le texte lu inchangé", async ({ page }) => {

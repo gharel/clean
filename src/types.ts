@@ -363,6 +363,25 @@ export interface SanteVue {
 
 export type Protection = "necessaire-a-clean" | "bloquee-par-l-editeur" | "partage" | "partie-de-windows";
 
+/** La catégorie d'un programme (spec 019), donnée par le cœur. */
+export type Categorie =
+  | "pilote"
+  | "composant-windows"
+  | "jeux"
+  | "ia"
+  | "developpement"
+  | "navigateur"
+  | "communication"
+  | "securite"
+  | "stockage-en-ligne"
+  | "video"
+  | "audio"
+  | "trois-d"
+  | "photo"
+  | "bureautique"
+  | "utilitaire"
+  | "autre";
+
 export interface ProgrammeVue {
   id: string;
   nom: string;
@@ -379,6 +398,7 @@ export interface ProgrammeVue {
   refus: string | null;
   protection: Protection | null;
   lanceur: string | null;
+  categorie: Categorie;
 }
 
 export interface ProgrammesVue {
@@ -434,6 +454,7 @@ export interface EntreeDemarrage {
   reactive_seul: boolean;
   /** « gestionnaire », « planificateur »… quand Clean ne règle pas l’entrée. */
   ailleurs: string | null;
+  categorie: Categorie;
 }
 
 export interface DemarrageVue {
@@ -455,6 +476,7 @@ export interface LogicielVue {
   a_cocher_soi_meme: boolean;
   /** Épinglé dans winget, ou mis à jour seulement sur demande : jamais coché d'office. */
   explicite: boolean;
+  categorie: Categorie;
 }
 
 export interface LogicielsVue {
@@ -567,7 +589,6 @@ export interface VitesseVue {
 
 export interface Api {
   /** Icônes des programmes en `data:` URL, par clés opaques (spec 018) ; `null` si aucune. */
-  icones(cles: string[]): Promise<(string | null)[]>;
   catalogue(): Promise<RegleVue[]>;
   derniereMesure(): Promise<MesureSauvee | null>;
   mesurer(surLigne: (l: LigneMesure) => void): Promise<MesureSauvee>;

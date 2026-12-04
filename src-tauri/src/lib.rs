@@ -9,7 +9,6 @@ pub mod vue_bilan;
 pub mod vue_demarrage;
 pub mod vue_disque;
 pub mod vue_doublons;
-pub mod vue_icones;
 pub mod vue_mises_a_jour;
 pub mod vue_programmes;
 pub mod vue_rappel;
@@ -335,12 +334,6 @@ async fn preparer_restes(id: String, cles: Vec<String>, etat: State<'_, Etat>) -
     a_part(&etat, move |s| s.preparer_restes(&id, &cles)).await
 }
 
-/// Icônes des programmes, par clés opaques (spec 018) ; `None` pour une clé inconnue.
-#[tauri::command]
-async fn icones(cles: Vec<String>, etat: State<'_, Etat>) -> Result<Vec<Option<String>>, String> {
-    a_part(&etat, move |s| Ok(s.icones(&cles))).await
-}
-
 #[tauri::command]
 async fn demarrage(etat: State<'_, Etat>) -> Result<DemarrageVue, String> {
     a_part(&etat, |s| s.demarrage()).await
@@ -493,7 +486,6 @@ pub fn lancer() {
             restes_programme,
             preparer_restes,
             demarrage,
-            icones,
             regler_demarrage,
             chercher_logiciels,
             annuler_logiciels,

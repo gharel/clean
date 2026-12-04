@@ -1,6 +1,6 @@
 # ADR 0008 : icônes des programmes lues dans Windows
 
-- Statut : **accepté** le 4 décembre 2026 (spec 018)
+- Statut : **remplacé** le 4 décembre 2026 par les icônes de catégorie (spec 019) : accepté et codé le même jour, puis retiré à la demande de l'utilisateur, qui trouvait la liste disparate. Le code reste dans l'historique (commit a28a49b).
 - Contexte : ADR 0006 (Clean n'envoie rien), ADR 0007 (la fenêtre n'envoie que des identifiants)
 
 ## Contexte

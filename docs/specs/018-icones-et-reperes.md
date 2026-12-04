@@ -1,6 +1,6 @@
 # 018 : icônes et repères visuels
 
-- Statut : codée le 4 décembre 2026, à votre demande (« ajoute des icônes et autres éléments graphiques pour les comparaisons de logiciels et les versions pas à jour : le but est d'avoir un logiciel graphique et joli »)
+- Statut : codée le 4 décembre 2026 ; **les icônes lues dans Windows sont remplacées par des icônes de catégorie (spec 019)**, le reste demeure. À votre demande (« ajoute des icônes et autres éléments graphiques pour les comparaisons de logiciels et les versions pas à jour : le but est d'avoir un logiciel graphique et joli »)
 - Étape : 4 (docs/PLAN.md § 6), après la 0.4.1
 - Contexte : spec 017 (visuels), ADR 0006 (Clean n'envoie rien), ADR 0007 (la fenêtre n'envoie que des identifiants), ADR 0008 (icônes lues dans Windows)
 
