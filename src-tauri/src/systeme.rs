@@ -7,7 +7,7 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, SystemTime};
 
-use clean_core::{demarrage, icones, logiciels, pilotes, programmes, sante, vitesse};
+use clean_core::{demarrage, diagnostic, eleve, gestes, icones, logiciels, pilotes, programmes, sante, vitesse};
 
 /// Ce que Clean demande à Windows.
 pub trait Systeme: Send + Sync {
@@ -35,6 +35,12 @@ pub trait Systeme: Send + Sync {
     fn vitesse(&self, processus: bool, annule: &AtomicBool) -> Result<vitesse::Releve, String>;
     /// L'icône d'un programme en PNG (spec 018, ADR 0008), après le filtre des chemins.
     fn icone(&self, source: &icones::Source) -> Option<Vec<u8>>;
+    /// Un geste de l'écran « Vitesse » (spec 020, lot E, ADR 0010), au clic seulement ; rend ce qui
+    /// a été fait, en une phrase.
+    fn geste(&self, g: vitesse::Geste) -> Result<String, String>;
+    /// La durée des derniers démarrages (spec 020, lot D, ADR 0009) : l'aide élevée lit le journal
+    /// Diagnostics-Performance. `None` : invite refusée.
+    fn duree_demarrage(&self) -> Result<Option<diagnostic::DureeDemarrage>, String>;
 }
 
 /// Le vrai Windows.
@@ -105,6 +111,19 @@ impl Systeme for SystemeWindows {
     fn icone(&self, source: &icones::Source) -> Option<Vec<u8>> {
         icones::lire(source)
     }
+
+    fn geste(&self, g: vitesse::Geste) -> Result<String, String> {
+        gestes::faire(g)
+    }
+
+    fn duree_demarrage(&self) -> Result<Option<diagnostic::DureeDemarrage>, String> {
+        let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+        match diagnostic::mesurer(&exe, true) {
+            Ok(d) => Ok(Some(d)),
+            Err(eleve::ErreurRapide::Refusee | eleve::ErreurRapide::Annulee) => Ok(None),
+            Err(e) => Err(e.to_string()),
+        }
+    }
 }
 
 /// L'état de l'entretien gardé par le service entre deux commandes.
@@ -132,6 +151,12 @@ pub struct EtatEntretien {
     /// La mesure de l'écran « Vitesse » : une à la fois, annulable.
     pub mesure_vitesse: AtomicBool,
     pub annule_vitesse: AtomicBool,
+    /// Les gestes proposés par la dernière mesure de la vitesse (spec 020) : la fenêtre ne peut
+    /// demander que l'un d'eux.
+    pub gestes: Mutex<Vec<vitesse::Geste>>,
+    /// Un geste, une lecture de la durée du démarrage : un à la fois.
+    pub geste_en_cours: AtomicBool,
+    pub lecture_duree: AtomicBool,
     /// La dernière liste du démarrage : la fenêtre ne demande ses icônes que par identifiant.
     pub demarrage: Mutex<Vec<demarrage::Entree>>,
     /// Icônes déjà lues pendant la session, par source et date de modification du fichier.

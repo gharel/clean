@@ -181,7 +181,7 @@ pub struct EntreeJournal {
     pub regle: String,
     pub nom: String,
     /// « corbeille », « compacte » (spec 008), « definitif » (Docker), « desinstalle » (010),
-    /// « demarrage-desactive » ou « demarrage-reactive » (011), « mis-a-jour » (012).
+    /// « demarrage-desactive » ou « demarrage-reactive » (011), « mis-a-jour » (012), « geste » (020).
     pub action: String,
     /// Ce qui s'est passé, en clair, pour les actions de l'entretien.
     pub detail: Option<String>,
@@ -684,6 +684,13 @@ impl Service {
                     "desinstalle" => Some(format!("Désinstallé : {}", l["issue"].as_str().unwrap_or("retiré"))),
                     "demarrage-desactive" => Some("Ne se lance plus à l’ouverture de session".to_string()),
                     "demarrage-reactive" => Some("Se lance de nouveau à l’ouverture de session".to_string()),
+                    "geste" => {
+                        let message = l["message"].as_str().unwrap_or_default();
+                        Some(match l["issue"].as_str() {
+                            Some("fait") => message.to_string(),
+                            _ => format!("Échec\u{a0}: {message}"),
+                        })
+                    }
                     "mis-a-jour" => Some(format!(
                         "{} → {} : {}",
                         l["avant"].as_str().unwrap_or("?"),

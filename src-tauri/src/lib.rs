@@ -25,6 +25,7 @@ use clean_core::catalogue::{Catalogue, environnement_reel};
 use clean_core::chemins::Interdits;
 use clean_core::corbeille::{CorbeilleWindows, EtatCorbeille};
 use clean_core::journal::Journal;
+use clean_core::vitesse::Geste;
 
 use service::{
     ApercuVue, DemandeVidage, EntreeJournal, Espace, MesureSauvee, RapportVue, RegleVue, Service, dossier_donnees,
@@ -416,6 +417,19 @@ async fn annuler_vitesse(etat: State<'_, Etat>) -> Result<(), String> {
     Ok(())
 }
 
+/// Un geste de l'écran « Vitesse » (spec 020, ADR 0010) : la fenêtre n'en donne que le nom, et le
+/// service ne fait que ceux que la dernière mesure propose.
+#[tauri::command]
+async fn faire_geste_vitesse(geste: Geste, etat: State<'_, Etat>) -> Result<String, String> {
+    a_part(&etat, move |s| s.faire_geste(geste)).await
+}
+
+/// La durée des derniers démarrages (spec 020, ADR 0009), par l'invite UAC.
+#[tauri::command]
+async fn lire_duree_demarrage(etat: State<'_, Etat>) -> Result<Option<clean_core::diagnostic::DureeDemarrage>, String> {
+    a_part(&etat, |s| s.duree_demarrage()).await
+}
+
 /// Ouvre un outil de Windows de la liste fermée du cœur : la fenêtre ne donne qu'un nom.
 #[tauri::command]
 async fn ouvrir_outil(outil: String) -> Result<(), String> {
@@ -504,6 +518,8 @@ pub fn lancer() {
             annuler_pilotes,
             mesurer_vitesse,
             annuler_vitesse,
+            faire_geste_vitesse,
+            lire_duree_demarrage,
             ouvrir_outil
         ])
         .run(tauri::generate_context!());

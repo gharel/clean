@@ -16,6 +16,11 @@ fn main() {
     if arguments.first().map(String::as_str) == Some(clean_core::virtuels::ARG_COMPACTER) {
         std::process::exit(clean_core::virtuels::servir_compactage(&arguments));
     }
+    // Durée des démarrages (spec 020, ADR 0009) : `clean-app.exe --duree-demarrage --canal …`,
+    // lancée par l'invite UAC ; elle lit le journal Diagnostics-Performance, répond, et s'arrête.
+    if arguments.first().map(String::as_str) == Some(clean_core::diagnostic::ARG_DUREE) {
+        std::process::exit(clean_core::diagnostic::servir(&arguments));
+    }
     // Rappel du disque plein (spec 009) : `clean-app.exe --verifier`, lancé par la tâche planifiée de
     // l'utilisateur ; rien sous le seuil, sinon une notification. Puis le processus s'arrête.
     if arguments.first().map(String::as_str) == Some(clean_core::rappel::ARG_VERIFIER) {

@@ -85,6 +85,14 @@ impl Journal {
         }))
     }
 
+    /// Un geste de l'écran « Vitesse » (spec 020, ADR 0010) : lequel, et ce qu'il a donné.
+    pub fn ecrire_geste(&self, geste: &str, nom: &str, fait: bool, message: &str) -> io::Result<()> {
+        self.ajouter(&serde_json::json!({
+            "horodatage": maintenant(), "regle": "vitesse", "action": "geste", "geste": geste, "nom": nom,
+            "issue": if fait { "fait" } else { "echec" }, "message": message,
+        }))
+    }
+
     /// Une mise à jour lancée par winget (spec 012) : versions et issue.
     pub fn ecrire_mise_a_jour(
         &self,

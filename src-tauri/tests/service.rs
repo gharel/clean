@@ -372,8 +372,10 @@ fn aucune_commande_ne_prend_de_chemin() {
                 || parametre == "accepter_sources: bool"
                 || parametre == "accepter_licences: bool"
                 || parametre == "outil: String"
-                // Vitesse (spec 015) : mesurer aussi le processeur, ou non.
-                || parametre == "processus: bool";
+                // Vitesse (spec 015) : mesurer aussi le processeur, ou non ; spec 020 : un geste d'une
+                // liste fermée (enum), fait seulement si la dernière mesure le propose.
+                || parametre == "processus: bool"
+                || parametre == "geste: Geste";
             assert!(permis, "paramètre non prévu dans une commande : {parametre}");
         }
     }

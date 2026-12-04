@@ -1,13 +1,15 @@
-//! Écran « Vitesse » (spec 015) côté service : la mesure, en lecture seule, et rien d'autre.
-//! Aucune commande de cet écran ne change un réglage de Windows : les boutons ouvrent un outil de
-//! Windows (`ouvrir_outil`, liste fermée) ou un autre écran de Clean.
+//! Écran « Vitesse » (specs 015 et 020) côté service : la mesure, en lecture seule ; la durée des
+//! démarrages, lue par une aide élevée qui ne fait que lire (ADR 0009) ; et trois gestes, au clic,
+//! seulement quand la dernière mesure les propose (ADR 0010). Les autres boutons ouvrent un outil
+//! de Windows (`ouvrir_outil`, liste fermée) ou un autre écran de Clean.
 
 use std::sync::atomic::Ordering;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::Serialize;
 
-use clean_core::vitesse::{self, Constat, Externes, Verdict};
+use clean_core::diagnostic::DureeDemarrage;
+use clean_core::vitesse::{self, Constat, Externes, Geste, Verdict};
 use clean_core::{corbeille, rappel};
 
 use crate::service::Service;
@@ -52,7 +54,36 @@ impl Service {
             Externes { place, desactivables: demarrage, maintenant: date, decalage: rappel::decalage_local() };
         let constats = vitesse::constats(&releve, &externes);
         let a_regler = constats.iter().filter(|c| c.verdict == Verdict::ARegler).count();
+        if let Ok(mut gestes) = self.entretien.gestes.lock() {
+            *gestes = constats.iter().filter_map(|c| c.geste.as_ref().map(|g| g.id)).collect();
+        }
         Ok(VitesseVue { constats, a_regler, processus, date })
+    }
+
+    /// Fait un geste proposé par la dernière mesure (spec 020, lot E), puis le note au journal. Fait,
+    /// il n'est plus proposé : la mesure suivante dira si le point est réglé.
+    pub fn faire_geste(&self, g: Geste) -> Result<String, String> {
+        let _occupe = EtatEntretien::occuper(&self.entretien.geste_en_cours, "Un geste est déjà en cours.")?;
+        let propose = self.entretien.gestes.lock().map(|l| l.contains(&g)).unwrap_or(false);
+        if !propose {
+            return Err("La dernière mesure ne propose pas ce geste\u{a0}: mesurez de nouveau.".into());
+        }
+        let issue = self.systeme.geste(g);
+        let (fait, message) = match &issue {
+            Ok(m) => (true, m.as_str()),
+            Err(m) => (false, m.as_str()),
+        };
+        let _ = self.journal.ecrire_geste(g.id(), g.nom(), fait, message);
+        if fait && let Ok(mut gestes) = self.entretien.gestes.lock() {
+            gestes.retain(|x| *x != g);
+        }
+        issue
+    }
+
+    /// La durée des derniers démarrages (spec 020, lot D) ; `None` si l'invite UAC est refusée.
+    pub fn duree_demarrage(&self) -> Result<Option<DureeDemarrage>, String> {
+        let _occupe = EtatEntretien::occuper(&self.entretien.lecture_duree, "Une lecture est déjà en cours.")?;
+        self.systeme.duree_demarrage()
     }
 
     pub fn annuler_vitesse(&self) {

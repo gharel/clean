@@ -39,6 +39,10 @@ struct Appels {
     mesures_vitesse: Mutex<Vec<bool>>,
     /// Icônes lues (spec 018).
     icones: Mutex<Vec<clean_core::icones::Source>>,
+    /// Gestes de la vitesse demandés au faux Windows (spec 020).
+    gestes: Mutex<Vec<vitesse::Geste>>,
+    /// Lectures de la durée du démarrage.
+    durees: AtomicUsize,
 }
 
 struct FauxWindows {
@@ -114,6 +118,17 @@ impl Systeme for FauxWindows {
             programmes: processus.then(|| {
                 vec![vitesse::Programme { nom: "programme-a".into(), processus: 2, memoire: 4 * GO, processeur: 3.0 }]
             }),
+            // Un plan du fabricant qui bride le processeur sur secteur, et TRIM coupé sur un SSD :
+            // la mesure propose le plan Équilibré et TRIM (spec 020).
+            alimentation: Some(vitesse::Alimentation {
+                plan: Some("00000000-0000-0000-0000-00000000000a".into()),
+                ..Default::default()
+            }),
+            branche: Some(true),
+            plan_processeur: Some((80, 0)),
+            equilibre_processeur: Some((100, 2)),
+            trim_coupe: Some(true),
+            disque_systeme: Some("ssd".into()),
             ..Default::default()
         })
     }
@@ -125,6 +140,24 @@ impl Systeme for FauxWindows {
             }
             _ => None,
         }
+    }
+    fn geste(&self, g: vitesse::Geste) -> Result<String, String> {
+        self.appels.gestes.lock().unwrap().push(g);
+        match g {
+            vitesse::Geste::ReactiverTrim => Err("Invite refusée\u{a0}: rien n'a changé.".into()),
+            _ => Ok(format!("{} : fait.", g.nom())),
+        }
+    }
+    fn duree_demarrage(&self) -> Result<Option<clean_core::diagnostic::DureeDemarrage>, String> {
+        self.appels.durees.fetch_add(1, Ordering::SeqCst);
+        Ok(Some(clean_core::diagnostic::DureeDemarrage {
+            demarrages: vec![clean_core::diagnostic::Demarrage {
+                date: 1_700_000_000,
+                duree_ms: 42_000,
+                apres_session_ms: 12_000,
+            }],
+            ..Default::default()
+        }))
     }
 }
 
@@ -501,6 +534,53 @@ fn la_vitesse_mesure_sans_rien_regler() {
     assert!(m.appels.mises_a_jour.lock().unwrap().is_empty());
     assert_eq!(m.appels.recherches_logiciels.load(Ordering::SeqCst), 0);
     assert_eq!(m.appels.recherches_pilotes.load(Ordering::SeqCst), 0);
+    assert!(m.appels.gestes.lock().unwrap().is_empty(), "mesurer ne fait aucun geste");
+    assert_eq!(m.appels.durees.load(Ordering::SeqCst), 0, "ni aucune invite");
+}
+
+/// Spec 020, lot E : la fenêtre ne peut demander qu'un geste proposé par la dernière mesure ; fait,
+/// il est noté au journal et n'est plus proposé ; un échec est noté et reste proposé.
+#[test]
+fn les_gestes_ne_viennent_que_de_la_derniere_mesure() {
+    use clean_core::vitesse::Geste;
+    let m = monde();
+    // Avant toute mesure : rien n'est proposé.
+    assert!(m.service.faire_geste(Geste::PlanEquilibre).unwrap_err().contains("mesurez de nouveau"));
+    assert!(m.appels.gestes.lock().unwrap().is_empty());
+    let v = m.service.vitesse(true).unwrap();
+    let propose = |id: &str| v.constats.iter().find(|c| c.id == id).and_then(|c| c.geste.as_ref()).map(|g| g.id);
+    assert_eq!(propose("alimentation"), Some(Geste::PlanEquilibre));
+    assert_eq!(propose("optimisation"), Some(Geste::ReactiverTrim));
+    // Pas proposé par cette mesure : refusé sans appel au système.
+    assert!(m.service.faire_geste(Geste::AnalyseDefender).is_err());
+    // Proposé : fait, noté, puis plus proposé.
+    assert_eq!(m.service.faire_geste(Geste::PlanEquilibre).unwrap(), "Plan d'alimentation : fait.");
+    assert!(m.service.faire_geste(Geste::PlanEquilibre).is_err(), "une seule fois par mesure");
+    // L'invite refusée : noté comme un échec, toujours proposé.
+    assert!(m.service.faire_geste(Geste::ReactiverTrim).unwrap_err().starts_with("Invite refusée"));
+    assert!(m.service.faire_geste(Geste::ReactiverTrim).is_err());
+    assert_eq!(*m.appels.gestes.lock().unwrap(), [Geste::PlanEquilibre, Geste::ReactiverTrim, Geste::ReactiverTrim]);
+    let journal = m.service.journal();
+    let gestes: Vec<_> = journal.iter().filter(|e| e.action == "geste").collect();
+    assert_eq!(gestes.len(), 3);
+    assert_eq!(gestes[2].nom, "Plan d'alimentation");
+    assert_eq!(gestes[2].detail.as_deref(), Some("Plan d'alimentation : fait."));
+    assert!(gestes[0].detail.as_deref().unwrap().starts_with("Échec\u{a0}: Invite refusée"));
+    assert!(m.appels.desinstallations.lock().unwrap().is_empty());
+    assert!(m.appels.reglages.lock().unwrap().is_empty());
+    // Une nouvelle mesure propose de nouveau ce qui reste à régler.
+    m.service.vitesse(true).unwrap();
+    assert!(m.service.faire_geste(Geste::PlanEquilibre).is_ok());
+}
+
+/// Spec 020, lot D : la durée du démarrage n'est lue qu'à la demande.
+#[test]
+fn la_duree_du_demarrage_est_lue_a_la_demande() {
+    let m = monde();
+    let d = m.service.duree_demarrage().unwrap().unwrap();
+    assert_eq!(d.demarrages[0].duree_ms, 42_000);
+    assert_eq!(m.appels.durees.load(Ordering::SeqCst), 1);
+    assert!(m.service.journal().is_empty(), "une lecture n'est pas notée au journal");
 }
 
 #[test]

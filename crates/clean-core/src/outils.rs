@@ -1,4 +1,4 @@
-//! Les outils de Windows que Clean ouvre (specs 010 à 015) : une **liste fermée**. La fenêtre ne
+//! Les outils de Windows que Clean ouvre (specs 010 à 015 et 020) : une **liste fermée**. La fenêtre ne
 //! donne qu'un nom ; le programme et ses arguments sont écrits ici. Clean ouvre l'outil et ne
 //! règle rien lui-même : c'est vous qui agissez, dans l'outil de Windows.
 
@@ -12,7 +12,7 @@ pub struct Lancement {
 }
 
 /// Les noms acceptés, dans l'ordre de la liste.
-pub const NOMS: [&str; 14] = [
+pub const NOMS: [&str; 32] = [
     "gestionnaire",
     "gestionnaire-processus",
     "planificateur",
@@ -27,6 +27,25 @@ pub const NOMS: [&str; 14] = [
     "moniteur-ressources",
     "alimentation",
     "securite",
+    // Spec 020, lot B.
+    "fiabilite",
+    "gestionnaire-peripheriques",
+    "observateur-evenements",
+    "options-alimentation",
+    "indexation",
+    "msconfig",
+    "disques-volumes",
+    "affichage-avance",
+    "graphiques",
+    "mode-jeu",
+    "captures",
+    "proxy",
+    "optimisation-distribution",
+    "recuperation",
+    "mises-a-jour-facultatives",
+    "economiseur",
+    "effets-visuels",
+    "analyse-antivirus",
 ];
 
 fn windows() -> PathBuf {
@@ -44,6 +63,11 @@ fn explorateur(argument: String) -> Lancement {
 
 fn programme(nom: &str, arguments: &[&str]) -> Lancement {
     Lancement { programme: system32().join(nom), arguments: arguments.iter().map(|a| a.to_string()).collect() }
+}
+
+/// Une console de System32 (`.msc`), ouverte par l'Explorateur par son chemin complet.
+fn console(nom: &str) -> Lancement {
+    explorateur(system32().join(nom).to_string_lossy().into_owned())
 }
 
 /// Une page des Paramètres ou une adresse d'appli de Windows, ouverte par l'Explorateur.
@@ -68,6 +92,24 @@ pub fn lancement(nom: &str) -> Option<Lancement> {
         "moniteur-ressources" => programme("resmon.exe", &[]),
         "alimentation" => adresse("ms-settings:powersleep"),
         "securite" => adresse("windowsdefender:"),
+        "fiabilite" => programme("perfmon.exe", &["/rel"]),
+        "gestionnaire-peripheriques" => console("devmgmt.msc"),
+        "observateur-evenements" => console("eventvwr.msc"),
+        "options-alimentation" => programme("control.exe", &["/name", "Microsoft.PowerOptions"]),
+        "indexation" => programme("control.exe", &["srchadmin.dll"]),
+        "msconfig" => programme("msconfig.exe", &[]),
+        "disques-volumes" => adresse("ms-settings:disksandvolumes"),
+        "affichage-avance" => adresse("ms-settings:display-advanced"),
+        "graphiques" => adresse("ms-settings:display-advancedgraphics"),
+        "mode-jeu" => adresse("ms-settings:gaming-gamemode"),
+        "captures" => adresse("ms-settings:gaming-gamedvr"),
+        "proxy" => adresse("ms-settings:network-proxy"),
+        "optimisation-distribution" => adresse("ms-settings:delivery-optimization"),
+        "recuperation" => adresse("ms-settings:recovery"),
+        "mises-a-jour-facultatives" => adresse("ms-settings:windowsupdate-optionalupdates"),
+        "economiseur" => adresse("ms-settings:batterysaver"),
+        "effets-visuels" => adresse("ms-settings:easeofaccess-visualeffects"),
+        "analyse-antivirus" => adresse("windowsdefender://threat"),
         _ => return None,
     })
 }
@@ -87,15 +129,29 @@ mod tests {
             if exe == "explorer.exe" {
                 assert_eq!(l.arguments.len(), 1, "{nom}");
                 let a = &l.arguments[0];
+                let msc = a.ends_with(".msc") && PathBuf::from(a).parent().is_some_and(|p| p.ends_with("System32"));
                 assert!(
                     a.starts_with("ms-settings:")
                         || a.starts_with("ms-windows-store:")
                         || a == "windowsdefender:"
-                        || a.ends_with("taskschd.msc"),
+                        || a == "windowsdefender://threat"
+                        || msc,
                     "{nom} : {a}"
                 );
             }
         }
+        // Spec 020 : le Moniteur de fiabilité, le Panneau de configuration et msconfig avec leurs
+        // seuls arguments fixes.
+        let arguments = |nom: &str| lancement(nom).unwrap().arguments;
+        assert_eq!(arguments("fiabilite"), ["/rel"]);
+        assert_eq!(arguments("options-alimentation"), ["/name", "Microsoft.PowerOptions"]);
+        assert_eq!(arguments("indexation"), ["srchadmin.dll"]);
+        assert!(arguments("msconfig").is_empty());
+        // Chaque nom n'apparaît qu'une fois.
+        let mut tries = NOMS.to_vec();
+        tries.sort_unstable();
+        tries.dedup();
+        assert_eq!(tries.len(), NOMS.len());
         for inconnu in
             ["", "cmd", "powershell", "regedit", "ms-settings:", "gestionnaire ", "C:\\Windows\\System32\\cmd.exe"]
         {
@@ -105,7 +161,7 @@ mod tests {
         for nom in NOMS {
             let l = lancement(nom).unwrap();
             let tout = format!("{} {}", l.programme.display(), l.arguments.join(" ")).to_lowercase();
-            for interdit in ["shutdown", "powercfg", "defrag.exe", "/setactive", "taskkill"] {
+            for interdit in ["shutdown", "powercfg", "defrag.exe", "/setactive", "taskkill", "fsutil", "mpcmdrun"] {
                 assert!(!tout.contains(interdit), "{nom}");
             }
         }
