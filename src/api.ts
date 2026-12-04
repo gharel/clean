@@ -92,4 +92,6 @@ export const api: Api = {
   mesurerVitesse: (processus) => invoke("mesurer_vitesse", { processus }),
   annulerVitesse: () => invoke("annuler_vitesse"),
   ouvrirOutil: (outil) => invoke("ouvrir_outil", { outil }),
+  faireGesteVitesse: (geste) => invoke("faire_geste_vitesse", { geste }),
+  lireDureeDemarrage: () => invoke("lire_duree_demarrage"),
 };

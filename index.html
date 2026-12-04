@@ -222,7 +222,7 @@
         <div class="ecran__tete">
           <div>
             <h1 id="titre-vitesse">Vitesse du PC</h1>
-            <p class="ui-note">Les points mesurés qui ralentissent un PC, et l’outil de Windows où les régler. Clean ne change aucun réglage.</p>
+            <p class="ui-note">Les points mesurés qui ralentissent un PC, et l’outil de Windows où les régler. Clean ne change un réglage que pour trois gestes proposés par la mesure, après votre accord.</p>
           </div>
           <div class="ecran__actions">
             <button type="button" class="ui-btn ui-btn--outline ui-btn--sm" data-action="mesurer-vitesse"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg>Mesurer de nouveau</button>
@@ -232,6 +232,72 @@
         <p id="resume-vitesse"></p>
         <div id="points-vitesse"></div>
         <div class="vitesse" id="liste-vitesse"></div>
+        <section class="ui-card" aria-labelledby="titre-duree">
+          <div class="ui-card__header">
+            <h2 class="ui-card__title" id="titre-duree"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><line x1="10" x2="14" y1="2" y2="2"/><line x1="12" x2="15" y1="14" y2="11"/><circle cx="12" cy="14" r="8"/></svg>Durée du démarrage</h2>
+            <p class="ui-card__description">Windows chronomètre chaque démarrage et nomme ce qui l’a ralenti. Ce journal ne se lit qu’avec les droits administrateur&nbsp;: Clean le lit, sans rien changer.</p>
+          </div>
+          <div class="duree" id="duree-demarrage" aria-live="polite">
+            <div><button type="button" class="ui-btn ui-btn--outline ui-btn--sm" data-action="lire-duree" title="Windows demande les droits administrateur"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/></svg>Lire la durée du démarrage…<span class="sr-only"> (droits administrateur)</span></button></div>
+          </div>
+        </section>
+        <section class="ui-card" aria-labelledby="titre-conseils">
+          <div class="ui-card__header">
+            <h2 class="ui-card__title" id="titre-conseils"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/></svg>Conseils</h2>
+            <p class="ui-card__description">Les gestes qui vous reviennent&nbsp;: matériel, BIOS, réglages de vos applis. Clean ne les fait pas à votre place.</p>
+          </div>
+          <div class="conseils">
+            <details class="conseil">
+              <summary>Matériel et BIOS</summary>
+              <ul>
+                <li>Un SSD est le plus grand gain de vitesse pour un PC qui démarre sur un disque dur&nbsp;; l’outil du fabricant du SSD copie Windows dessus.</li>
+                <li>Plus de mémoire aide quand le point «&nbsp;Mémoire&nbsp;» est souvent à régler. Une seconde barrette identique double aussi la bande passante.</li>
+                <li>Profil XMP ou EXPO&nbsp;: la mémoire tourne souvent sous sa vitesse annoncée tant que le profil n’est pas activé dans le BIOS. Clean montre la vitesse configurée, sans verdict.</li>
+                <li>Mise à jour du BIOS&nbsp;: seulement depuis le site du fabricant de votre PC. Si BitLocker chiffre le disque, gardez la clé de récupération à portée avant.</li>
+                <li>Portable bridé&nbsp;: aérations dégagées, mode de refroidissement du fabricant, chargeur d’origine (un chargeur trop faible bride le processeur).</li>
+              </ul>
+            </details>
+            <details class="conseil">
+              <summary>Développeurs, WSL et Docker</summary>
+              <ul>
+                <li>Dev Drive&nbsp;: un volume ReFS pour les projets et les caches de paquets, que Microsoft Defender analyse sans bloquer vos builds. Les caches s’y déplacent par leurs variables (<span class="mono">npm_config_cache</span>, <span class="mono">PIP_CACHE_DIR</span>, <span class="mono">CARGO_HOME</span>…). <button type="button" class="ui-btn ui-btn--link ui-btn--sm" data-outil="disques-volumes">Ouvrir Disques et volumes</button></li>
+                <li>La machine de WSL (<span class="mono">VmmemWSL</span>) garde de la mémoire&nbsp;: le fichier <span class="mono">.wslconfig</span> la borne (<span class="mono">memory=</span>, <span class="mono">autoMemoryReclaim</span>).</li>
+                <li>Rangez les projets WSL dans le système de fichiers Linux, pas sur <span class="mono">/mnt/c</span>&nbsp;: l’accès y est bien plus rapide.</li>
+                <li>Indexation&nbsp;: excluez vos dossiers de projets plutôt que de couper la recherche. <button type="button" class="ui-btn ui-btn--link ui-btn--sm" data-outil="indexation">Ouvrir les options d’indexation</button></li>
+              </ul>
+            </details>
+            <details class="conseil">
+              <summary>Navigateurs</summary>
+              <ul>
+                <li>Les onglets en veille libèrent la mémoire des onglets inactifs&nbsp;; le gestionnaire des tâches du navigateur (Maj+Échap) montre l’onglet ou l’extension qui consomme.</li>
+                <li>Laissez l’accélération matérielle active, sauf si un pilote d’affichage pose problème.</li>
+              </ul>
+            </details>
+            <details class="conseil">
+              <summary>Réparer Windows</summary>
+              <ul>
+                <li>Dans un terminal administrateur&nbsp;: <span class="mono">sfc /scannow</span>, puis <span class="mono">DISM /Online /Cleanup-Image /RestoreHealth</span>. Vos fichiers restent tels quels.</li>
+                <li>Après des plantages répétés, «&nbsp;Résoudre les problèmes avec Windows Update&nbsp;» réinstalle Windows en gardant applis et fichiers. <button type="button" class="ui-btn ui-btn--link ui-btn--sm" data-outil="recuperation">Ouvrir Récupération</button></li>
+                <li>«&nbsp;Réinitialiser ce PC&nbsp;» en dernier recours seulement, après une sauvegarde.</li>
+              </ul>
+            </details>
+            <details class="conseil">
+              <summary>Trouver un programme coupable</summary>
+              <ul>
+                <li>Démarrage minimal&nbsp;: dans la configuration du système, onglet Services, «&nbsp;Masquer tous les services Microsoft&nbsp;» puis «&nbsp;Désactiver tout&nbsp;»&nbsp;; désactivez les programmes dans Démarrage, puis redémarrez. Réactivez par moitiés pour trouver le coupable, et revenez au «&nbsp;Démarrage normal&nbsp;» à la fin. <button type="button" class="ui-btn ui-btn--link ui-btn--sm" data-outil="msconfig">Ouvrir la configuration du système</button></li>
+                <li>Ne touchez pas «&nbsp;Nombre de processeurs&nbsp;» ni «&nbsp;Mémoire maximale&nbsp;» dans les options avancées&nbsp;: ils brident Windows.</li>
+              </ul>
+            </details>
+            <details class="conseil">
+              <summary>Graphismes et jeux</summary>
+              <ul>
+                <li>Portable à deux processeurs graphiques&nbsp;: choisissez «&nbsp;Hautes performances&nbsp;» pour un jeu. <button type="button" class="ui-btn ui-btn--link ui-btn--sm" data-outil="graphiques">Ouvrir Graphiques</button></li>
+                <li>Planification GPU accélérée et optimisations des jeux en fenêtre&nbsp;: effet variable, à essayer jeu par jeu.</li>
+                <li>Moins d’animations rend l’affichage plus vif, pas les programmes. <button type="button" class="ui-btn ui-btn--link ui-btn--sm" data-outil="effets-visuels">Ouvrir Effets visuels</button></li>
+              </ul>
+            </details>
+          </div>
+        </section>
         <section class="ui-card" aria-labelledby="titre-outils-windows">
           <div class="ui-card__header">
             <h2 class="ui-card__title" id="titre-outils-windows">Outils de Windows</h2>
@@ -242,8 +308,16 @@
             <li><button type="button" class="outil" data-outil="optimiser-lecteurs"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><line x1="22" x2="2" y1="12" y2="12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/><line x1="6" x2="6.01" y1="16" y2="16"/><line x1="10" x2="10.01" y1="16" y2="16"/></svg><span class="outil__nom">Optimiser les lecteurs</span><span class="outil__detail">L’optimisation planifiée de Windows, disque par disque.</span></button></li>
             <li><button type="button" class="outil" data-outil="options-performances"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><line x1="21" x2="14" y1="4" y2="4"/><line x1="10" x2="3" y1="4" y2="4"/><line x1="21" x2="12" y1="12" y2="12"/><line x1="8" x2="3" y1="12" y2="12"/><line x1="21" x2="16" y1="20" y2="20"/><line x1="12" x2="3" y1="20" y2="20"/><line x1="14" x2="14" y1="2" y2="6"/><line x1="8" x2="8" y1="10" y2="14"/><line x1="16" x2="16" y1="18" y2="22"/></svg><span class="outil__nom">Options de performances</span><span class="outil__detail">Effets visuels et mémoire virtuelle. Couper les animations rend l’affichage plus vif, pas les programmes.</span></button></li>
             <li><button type="button" class="outil" data-outil="alimentation"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/></svg><span class="outil__nom">Alimentation</span><span class="outil__detail">Mode d’alimentation, veille et écran.</span></button></li>
+            <li><button type="button" class="outil" data-outil="fiabilite"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="m19 9-5 5-4-4-3 3"/></svg><span class="outil__nom">Moniteur de fiabilité</span><span class="outil__detail">Plantages et mises à jour, jour par jour.</span></button></li>
+            <li><button type="button" class="outil" data-outil="gestionnaire-peripheriques"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="7" r="1"/><circle cx="4" cy="20" r="1"/><path d="M4.7 19.3 19 5"/><path d="m21 3-3 1 2 2Z"/><path d="M9.26 7.68 5 12l2 5"/><path d="m10 14 5 2 3.5-3.5"/><path d="m18 12 1-1 1 1-1 1Z"/></svg><span class="outil__nom">Gestionnaire de périphériques</span><span class="outil__detail">Matériel et pilotes, avec leurs erreurs.</span></button></li>
+            <li><button type="button" class="outil" data-outil="observateur-evenements"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 12h-5"/><path d="M15 8h-5"/><path d="M19 17V5a2 2 0 0 0-2-2H4"/><path d="M8 21h12a2 2 0 0 0 2-2v-1a1 1 0 0 0-1-1H11a1 1 0 0 0-1 1v1a2 2 0 1 1-4 0V5a2 2 0 1 0-4 0v2a1 1 0 0 0 1 1h3"/></svg><span class="outil__nom">Observateur d’événements</span><span class="outil__detail">Les journaux des erreurs et avertissements de Windows.</span></button></li>
+            <li><button type="button" class="outil" data-outil="options-alimentation"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></svg><span class="outil__nom">Options d’alimentation</span><span class="outil__detail">Plans d’alimentation et leurs réglages du processeur.</span></button></li>
+            <li><button type="button" class="outil" data-outil="indexation"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><span class="outil__nom">Options d’indexation</span><span class="outil__detail">Dossiers lus par la recherche de Windows.</span></button></li>
+            <li><button type="button" class="outil" data-outil="disques-volumes"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5V19A9 3 0 0 0 21 19V5"/><path d="M3 12A9 3 0 0 0 21 12"/></svg><span class="outil__nom">Disques et volumes</span><span class="outil__detail">Santé, usure et température des SSD, Dev Drive.</span></button></li>
+            <li><button type="button" class="outil" data-outil="optimisation-distribution"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" x2="15.42" y1="13.51" y2="17.49"/><line x1="15.41" x2="8.59" y1="6.51" y2="10.49"/></svg><span class="outil__nom">Optimisation de la distribution</span><span class="outil__detail">Mises à jour partagées avec d’autres PC, et leurs limites de débit.</span></button></li>
           </ul>
         </section>
+        <p><a href="#reglages" data-ne-fait-pas class="lien">Pratiques refusées par Clean, et pourquoi</a></p>
       </section>
 
       <section class="ecran" id="ecran-demarrage" aria-labelledby="titre-demarrage" hidden>
@@ -419,6 +493,20 @@
               <div><dt>Pilotes de sources tierces, installation de pilotes</dt><dd>Seulement Windows Update, qui connaît votre matériel&nbsp;; l’installation se fait dans Windows Update.</dd></div>
               <div><dt>Effacer l’historique et les cookies</dt><dd>Ce sont vos données personnelles, et vous seriez déconnecté de tous vos sites&nbsp;; votre navigateur le fait mieux (Ctrl+Maj+Suppr).</dd></div>
               <div><dt>Effacement sécurisé et défragmentation</dt><dd>Inutiles sur un SSD&nbsp;; Windows optimise déjà les disques durs.</dd></div>
+              <div><dt>«&nbsp;Boost&nbsp;» en un clic, «&nbsp;game boosters&nbsp;» qui ferment des programmes</dt><dd>Ils ferment ce que vous utilisez pour un gain que personne ne mesure&nbsp;; Windows donne déjà la priorité à la fenêtre au premier plan.</dd></div>
+              <div><dt>Couper SysMain, la recherche ou la compression de la mémoire</dt><dd>Ces fonctions accélèrent Windows&nbsp;: sans elles, les programmes se lancent plus lentement et la mémoire déborde plus tôt sur le disque.</dd></div>
+              <div><dt>ReadyBoost</dt><dd>Inutile avec un SSD, et une clé USB est plus lente que la mémoire.</dd></div>
+              <div><dt>«&nbsp;Nombre de processeurs&nbsp;» et «&nbsp;Mémoire maximale&nbsp;» de msconfig</dt><dd>Ils ne débrident rien&nbsp;: ils limitent Windows à la valeur choisie.</dd></div>
+              <div><dt>Plan «&nbsp;Performances ultimes&nbsp;»</dt><dd>Pensé pour les stations de travail&nbsp;; sur un PC ordinaire, il consomme et chauffe plus pour un gain invisible. Clean propose seulement de revenir au plan Équilibré quand le plan actif bride le processeur.</dd></div>
+              <div><dt>Scripts de «&nbsp;debloat&nbsp;», couper Windows Update</dt><dd>Ils cassent des fonctions et privent le PC de ses correctifs de sécurité&nbsp;; désinstallez plutôt les applis dont vous ne voulez pas, dans Programmes.</dd></div>
+              <div><dt>Couper Defender, l’intégrité de la mémoire, l’UAC ou SmartScreen, exclusions antivirus «&nbsp;pour accélérer&nbsp;»</dt><dd>Quelques pour cent au mieux, contre votre sécurité&nbsp;; WSL 2 et Docker ont besoin de la virtualisation. Pour vos builds, le Dev Drive fait mieux.</dd></div>
+              <div><dt>Retouches de <span class="mono">bcdedit</span>, réglages TCP, Nagle, «&nbsp;réserve QoS de 20&nbsp;%&nbsp;», DNS «&nbsp;rapide&nbsp;»</dt><dd>Windows ne réserve pas 20&nbsp;% du débit, et ces retouches ne changent rien ou cassent le démarrage et le réseau.</dd></div>
+              <div><dt>«&nbsp;Optimiseurs de SSD&nbsp;», cache d’écriture sans vidage, compression NTFS «&nbsp;pour aller plus vite&nbsp;»</dt><dd>Windows envoie déjà le TRIM et optimise les SSD&nbsp;; couper le vidage du cache met vos fichiers en danger à la moindre coupure.</dd></div>
+              <div><dt>Vider les caches de shaders ou de miniatures, effacer les journaux d’événements, «&nbsp;défragmenter le registre&nbsp;»</dt><dd>Les caches se reconstruisent en ralentissant les jeux et l’Explorateur&nbsp;; les journaux servent à comprendre une panne.</dd></div>
+              <div><dt>Surcadencer ou sous-volter le processeur</dt><dd>Risqué pour la stabilité et le matériel, hors du rôle de Clean.</dd></div>
+              <div><dt>Température du processeur</dt><dd>Windows ne la donne pas de façon fiable&nbsp;: un chiffre serait trompeur. Clean signale seulement les bridages notés par Windows.</dd></div>
+              <div><dt>Test de débit, ping</dt><dd>Ils envoient des données sur Internet&nbsp;; Clean n’envoie rien et lit seulement les réglages du réseau de ce PC.</dd></div>
+              <div><dt>Note ou score de performance</dt><dd>Une note mélange tout et ne dit pas quoi faire&nbsp;; Clean montre chaque mesure avec son seuil.</dd></div>
             </dl>
           </section>
         </div>
@@ -499,6 +587,14 @@
     <div id="maj-corps" style="display:grid;gap:16px"></div>
   </div>
   <div class="dialogue__pied" id="maj-pied"></div>
+</dialog>
+
+<dialog class="dialogue" id="dlg-geste" aria-labelledby="geste-titre">
+  <div class="dialogue__corps">
+    <h2 id="geste-titre">Confirmer</h2>
+    <div id="geste-corps" style="display:grid;gap:12px"></div>
+  </div>
+  <div class="dialogue__pied" id="geste-pied"></div>
 </dialog>
 
 <dialog class="dialogue" id="dlg-vider" aria-labelledby="vider-titre">

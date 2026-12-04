@@ -401,19 +401,19 @@ test.describe("Mises à jour (specs 012 et 013)", () => {
 });
 
 test.describe("Vitesse (spec 015)", () => {
-  test("mesure à l’ouverture, points à voir d’abord, outils de Windows seulement", async ({ page }) => {
+  test("mesure à l’ouverture, points à voir d’abord, outils de Windows et gestes proposés", async ({ page }) => {
     const erreurs = erreursConsole(page);
     await page.goto("/#vitesse");
     await expect(page.getByRole("heading", { level: 1, name: "Vitesse du PC" })).toBeVisible();
-    await expect(page.locator("#resume-vitesse")).toContainText("1 point à régler, 3 à voir. Mesuré à");
+    await expect(page.locator("#resume-vitesse")).toContainText("2 points à régler, 3 à voir. Mesuré à");
     const constats = page.locator("#liste-vitesse > .constats > .constat");
-    await expect(constats).toHaveCount(4);
+    await expect(constats).toHaveCount(5);
     await expect(constats.first()).toHaveAttribute("data-constat", "redemarrage");
     await expect(constats.first()).toContainText("À régler");
-    await expect(page.locator(".constats__en-ordre summary")).toHaveText("5 points en ordre");
+    await expect(page.locator(".constats__en-ordre summary")).toHaveText("14 points en ordre");
     await expect(page.locator('[data-constat="antivirus"]')).toContainText("Antivirus Exemple");
     // Chaque point dit son seuil ; aucune note, aucun score.
-    await expect(page.locator("#ecran-vitesse .constat__seuil")).toHaveCount(9);
+    await expect(page.locator("#ecran-vitesse .constat__seuil")).toHaveCount(19);
     await expect(page.locator("#ecran-vitesse")).not.toContainText(/score|\bnote\b|% optimisé|\/ ?100/i);
     // Clean ne règle rien lui-même : ni fermer, ni arrêter, ni désactiver, ni « optimiser » d’un clic.
     await expect(
@@ -436,26 +436,28 @@ test.describe("Vitesse (spec 015)", () => {
 
   test("carte du bilan : les points à régler, nommés, sans le processeur", async ({ page }) => {
     await page.goto("/");
-    await expect(page.locator("#bilan-vitesse")).toHaveText("1 point à régler\u00a0: Redémarrage.");
+    await expect(page.locator("#bilan-vitesse")).toHaveText("2 points à régler\u00a0: Redémarrage, Mode d’alimentation.");
     const mesures = (await appels(page)).filter((a) => a.commande === "mesurer_vitesse");
     expect(mesures.map((a) => a.args)).toEqual([{ processus: false }]);
     await page.getByRole("button", { name: "Ouvrir Vitesse" }).click();
     await expect(page.locator("#ecran-vitesse")).toBeVisible();
     await expect(page.locator('[data-constat="processeur"]')).toBeAttached();
+    await expect(page.locator('[data-constat="activite"]')).toBeAttached();
   });
 
   test("tout en ordre : la liste se replie en une ligne ouverte", async ({ page }) => {
     await page.goto("/?scenario=vitesse-en-ordre#vitesse");
     await expect(page.locator("#resume-vitesse")).toContainText("Aucun point à régler. Mesuré à");
     await expect(page.locator(".constats__en-ordre")).toHaveAttribute("open", "");
-    await expect(page.locator(".constats__en-ordre summary")).toHaveText("9 points en ordre");
+    await expect(page.locator(".constats__en-ordre summary")).toHaveText("19 points en ordre");
   });
 
   test("Windows ne répond pas : « Non lu », jamais « En ordre »", async ({ page }) => {
     await page.goto("/?scenario=vitesse-illisible#vitesse");
-    await expect(page.locator(".constat--non-lu")).toHaveCount(9);
+    await expect(page.locator(".constat--non-lu")).toHaveCount(19);
     await expect(page.locator(".constat--en-ordre")).toHaveCount(0);
     await expect(page.locator("#resume-vitesse")).toContainText("Aucun point à régler.");
+    await expect(page.locator("[data-geste]")).toHaveCount(0);
   });
 
   test("mesure annulée : c’est dit, et la mesure suivante repart", async ({ page }) => {
@@ -464,6 +466,102 @@ test.describe("Vitesse (spec 015)", () => {
     await expect(page.locator("#statut-vitesse")).toContainText("Mesure annulée.");
     expect(await commandes(page)).toContain("annuler_vitesse");
     await expect(page.getByRole("button", { name: "Mesurer de nouveau" })).toBeEnabled();
+  });
+});
+
+test.describe("Vitesse : toutes les solutions (spec 020)", () => {
+  const gestes = async (page: Page) => (await appels(page)).filter((a) => a.commande === "faire_geste_vitesse").map((a) => a.args);
+
+  test("geste proposé : confirmé, fait, noté au journal, puis le point est réglé", async ({ page }) => {
+    const erreurs = erreursConsole(page);
+    await page.goto("/#vitesse");
+    const alimentation = page.locator('[data-constat="alimentation"]');
+    await expect(alimentation).toContainText("À régler");
+    const bouton = alimentation.getByRole("button", { name: "Revenir au plan Équilibré" });
+    await expect(bouton).toBeVisible();
+    // Annuler ne fait rien.
+    await bouton.click();
+    const dialogue = page.locator("#dlg-geste");
+    await expect(dialogue).toBeVisible();
+    await expect(dialogue.getByRole("heading")).toHaveText("Revenir au plan Équilibré\u00a0?");
+    await expect(dialogue).toContainText("Votre plan actuel reste installé");
+    expect(await axe(page, "#dlg-geste")).toEqual([]);
+    await dialogue.getByRole("button", { name: "Annuler" }).click();
+    await expect(dialogue).toBeHidden();
+    expect(await gestes(page)).toEqual([]);
+    // Confirmer : la fenêtre n'envoie que le nom du geste.
+    await bouton.click();
+    await dialogue.getByRole("button", { name: "Revenir au plan Équilibré" }).click();
+    await expect(dialogue).toBeHidden();
+    expect(await gestes(page)).toEqual([{ geste: "plan-equilibre" }]);
+    await expect(alimentation.locator(".constat__resultat--fait")).toContainText("Plan Équilibré activé.");
+    await expect(alimentation.locator("[data-geste]")).toHaveCount(0);
+    // La mesure suivante montre le point réglé.
+    await page.getByRole("button", { name: "Mesurer de nouveau" }).click();
+    await expect(page.locator("#resume-vitesse")).toContainText("1 point à régler, 3 à voir.");
+    await expect(page.locator('[data-constat="alimentation"]')).toHaveClass(/constat--en-ordre/);
+    await page.goto("/#journal");
+    await expect(page.locator("#historique")).toContainText("Plan d’alimentation");
+    await expect(page.locator("#historique")).toContainText("Plan Équilibré activé.");
+    expect(erreurs).toEqual([]);
+  });
+
+  test("les trois gestes, et l’invite refusée dite sans rien changer", async ({ page }) => {
+    await page.goto("/?scenario=vitesse-gestes#vitesse");
+    await expect(page.locator("[data-geste]")).toHaveCount(3);
+    await expect(page.getByRole("button", { name: "Réactiver TRIM… (droits administrateur)" })).toBeVisible();
+    await page.getByRole("button", { name: "Lancer une analyse rapide" }).click();
+    await page.locator("#dlg-geste").getByRole("button", { name: "Lancer une analyse rapide" }).click();
+    await expect(page.locator('[data-constat="antivirus"] .constat__resultat--fait')).toContainText("Analyse rapide en cours");
+    expect(await gestes(page)).toEqual([{ geste: "analyse-defender" }]);
+
+    await page.goto("/?scenario=uac-refusee#vitesse");
+    await page.getByRole("button", { name: /^Réactiver TRIM/ }).click();
+    const dialogue = page.locator("#dlg-geste");
+    await expect(dialogue).toContainText("Windows demande l’autorisation administrateur.");
+    await dialogue.getByRole("button", { name: "Réactiver TRIM" }).click();
+    await expect(dialogue).toContainText("Rien n’a changé");
+    await expect(dialogue).toContainText("Invite refusée");
+    await dialogue.getByRole("button", { name: "Fermer" }).click();
+    await expect(page.locator('[data-constat="optimisation"] [data-geste="reactiver-trim"]')).toBeVisible();
+  });
+
+  test("durée du démarrage : lue au clic seulement, ralentisseurs nommés ; invite refusée", async ({ page }) => {
+    await page.goto("/#vitesse");
+    await expect(page.locator(".constat").first()).toBeVisible();
+    expect(await commandes(page)).not.toContain("lire_duree_demarrage");
+    await page.getByRole("button", { name: "Lire la durée du démarrage… (droits administrateur)" }).click();
+    const zone = page.locator("#duree-demarrage");
+    await expect(zone).toContainText("Dernier démarrage\u00a0: 44\u00a0s");
+    await expect(zone).toContainText("Médiane des 10\u00a0derniers");
+    await expect(zone.locator(".g-colonnes li")).toHaveCount(10);
+    await expect(zone.locator(".constat__programmes li")).toHaveCount(4);
+    await expect(zone.locator(".constat__programmes li").first()).toContainText("Service Exemple");
+    expect((await commandes(page)).filter((c) => c === "lire_duree_demarrage")).toHaveLength(1);
+    expect(await axe(page, "#duree-demarrage")).toEqual([]);
+
+    await page.goto("/?scenario=uac-refusee#vitesse");
+    await page.getByRole("button", { name: /^Lire la durée du démarrage/ }).click();
+    await expect(page.locator("#duree-demarrage")).toContainText("Invite refusée\u00a0: rien n’a été lu.");
+  });
+
+  test("conseils repliés, outils de Windows de la liste fermée, refus expliqués", async ({ page }) => {
+    await page.goto("/#vitesse");
+    await expect(page.locator(".conseil")).toHaveCount(6);
+    await expect(page.locator(".conseil[open]")).toHaveCount(0);
+    await page.getByText("Graphismes et jeux").click();
+    await page.getByRole("button", { name: "Ouvrir Graphiques" }).click();
+    await page.locator('.outil[data-outil="fiabilite"]').click();
+    expect((await appels(page)).filter((a) => a.commande === "ouvrir_outil").map((a) => a.args)).toEqual([
+      { outil: "graphiques" },
+      { outil: "fiabilite" },
+    ]);
+    await page.locator("#ecran-vitesse").getByRole("link", { name: "Pratiques refusées par Clean, et pourquoi" }).click();
+    const refus = page.locator("#ne-fait-pas");
+    await expect(refus).toBeVisible();
+    for (const mot of ["ReadyBoost", "Performances ultimes", "debloat", "Température du processeur", "Test de débit"]) {
+      await expect(refus).toContainText(mot);
+    }
   });
 });
 
@@ -476,9 +574,9 @@ test.describe("Visuels (spec 017)", () => {
     const disque = await nom(page, "#bilan-espace .g-segments");
     for (const part of ["Se recrée seul 133,1\u00a0Go", "À vérifier", "Autres fichiers", "Libre 180,3\u00a0Go"]) expect(disque).toContain(part);
     await expect(page.locator("#bilan-espace .g-legende li")).toHaveCount(4);
-    await expect(page.locator("#bilan-points .point")).toHaveCount(5);
-    await expect(page.locator("#bilan-points .point--a-regler")).toContainText("Redémarrage");
-    await expect(page.locator("#bilan-points")).toContainText("4 points en ordre");
+    await expect(page.locator("#bilan-points .point")).toHaveCount(6);
+    await expect(page.locator("#bilan-points .point--a-regler").first()).toContainText("Redémarrage");
+    await expect(page.locator("#bilan-points")).toContainText("12 points en ordre");
     const disques = (await page.locator("#bilan-disques").textContent()) ?? "";
     expect(disques.split("ne remplace pas une sauvegarde").length - 1).toBe(1);
     await page.getByRole("button", { name: "Chercher les mises à jour" }).click();
@@ -487,14 +585,14 @@ test.describe("Visuels (spec 017)", () => {
 
   test("Vitesse : jauges du cœur avec leur seuil, seulement quand un nombre existe", async ({ page }) => {
     await page.goto("/#vitesse");
-    await expect(page.locator("#points-vitesse .point")).toHaveCount(9);
+    await expect(page.locator("#points-vitesse .point")).toHaveCount(19);
     await page.locator(".constats__en-ordre summary").click();
     expect(await nom(page, '[data-constat="memoire"] .g-jauge')).toBe("Mémoire\u00a0: 61\u00a0%, seuil de Clean à 85\u00a0%");
     expect(await nom(page, '[data-constat="disque"] .g-jauge')).toBe("Disque de Windows\u00a0: 80\u00a0%, seuil de Clean à 95\u00a0%");
     await expect(page.locator('[data-constat="disque"] .g-jauge__seuil')).toHaveCount(1);
     await expect(page.locator('[data-constat="redemarrage"] .g-jauge, [data-constat="echange"] .g-jauge')).toHaveCount(0);
     await expect(page.locator('[data-constat="memoire"] .constat__programmes .g-barre')).toHaveCount(5);
-    await expect(page.locator("#ecran-vitesse .outil")).toHaveCount(5);
+    await expect(page.locator("#ecran-vitesse .outil")).toHaveCount(12);
     // Le ton suit le verdict du cœur : un point en ordre n'est jamais orange.
     await expect(page.locator('[data-constat="memoire"] .g-jauge__part')).toHaveAttribute("style", /var\(--primary\)/);
     await page.reload();
@@ -504,7 +602,7 @@ test.describe("Visuels (spec 017)", () => {
     await expect(page.locator('[data-constat="disque"]')).toBeFocused();
 
     await page.goto("/?scenario=vitesse-illisible#vitesse");
-    await expect(page.locator(".constat--non-lu")).toHaveCount(9);
+    await expect(page.locator(".constat--non-lu")).toHaveCount(19);
     await expect(page.locator("#ecran-vitesse .g-jauge")).toHaveCount(0);
   });
 
@@ -788,6 +886,18 @@ for (const largeur of [320, 390, 820, 1440]) {
       await expect(page.locator(".constat").first()).toBeVisible();
       expect(await deborde(page)).toBe(false);
       expect(await axe(page)).toEqual([]);
+      // Spec 020 : la durée du démarrage lue, les conseils et les points en ordre dépliés.
+      await page.locator('[data-action="lire-duree"]').click();
+      await expect(page.locator("#duree-demarrage .g-colonnes")).toBeVisible();
+      await page.locator(".constats__en-ordre summary").click();
+      for (const conseil of await page.locator(".conseil summary").all()) await conseil.click();
+      expect(await deborde(page)).toBe(false);
+      expect(await axe(page)).toEqual([]);
+      await page.locator('[data-geste="plan-equilibre"]').click();
+      await expect(page.locator("#dlg-geste")).toBeVisible();
+      expect(await deborde(page)).toBe(false);
+      expect(await axe(page, "#dlg-geste")).toEqual([]);
+      await page.keyboard.press("Escape");
 
       await page.goto("/#demarrage");
       await expect(page.getByRole("switch").first()).toBeVisible();

@@ -119,7 +119,7 @@ export interface EntreeJournal {
   regle: string;
   nom: string;
   /** « corbeille », « compacte » (aucune donnée retirée), « definitif » (Docker), et l’entretien du PC. */
-  action: "corbeille" | "compacte" | "definitif" | "desinstalle" | "demarrage-desactive" | "demarrage-reactive" | "mis-a-jour";
+  action: "corbeille" | "compacte" | "definitif" | "desinstalle" | "demarrage-desactive" | "demarrage-reactive" | "mis-a-jour" | "geste";
   /** Ce qui s’est passé, en clair, pour l’entretien du PC. */
   detail?: string | null;
   deplace: number;
@@ -550,7 +550,26 @@ export type Outil =
   | "options-performances"
   | "moniteur-ressources"
   | "alimentation"
-  | "securite";
+  | "securite"
+  // Spec 020, lot B.
+  | "fiabilite"
+  | "gestionnaire-peripheriques"
+  | "observateur-evenements"
+  | "options-alimentation"
+  | "indexation"
+  | "msconfig"
+  | "disques-volumes"
+  | "affichage-avance"
+  | "graphiques"
+  | "mode-jeu"
+  | "captures"
+  | "proxy"
+  | "optimisation-distribution"
+  | "recuperation"
+  | "mises-a-jour-facultatives"
+  | "economiseur"
+  | "effets-visuels"
+  | "analyse-antivirus";
 
 // ---------- Vitesse du PC (spec 015) ----------
 /** Jamais une note : « Non lu » n’est jamais présenté comme « En ordre ». */
@@ -577,6 +596,35 @@ export interface ConstatVitesse {
   programmes: ProgrammeVitesse[];
   /** La mesure et le seuil de Clean en fractions de 0 à 1 (spec 017), quand un nombre existe. */
   jauge: { part: number; seuil: number | null } | null;
+  /** Le geste que Clean peut faire lui-même (spec 020, lot E), quand la mesure le justifie. */
+  geste: GesteVue | null;
+}
+
+/** Les trois gestes de l’écran Vitesse (spec 020, ADR 0010) : une liste fermée. */
+export type GesteVitesse = "plan-equilibre" | "reactiver-trim" | "analyse-defender";
+
+export interface GesteVue {
+  id: GesteVitesse;
+  libelle: string;
+  /** Ce que dit la confirmation, avant le geste. */
+  confirmation: string;
+  /** Windows demande les droits administrateur (invite UAC). */
+  droits: boolean;
+}
+
+/** La durée des démarrages, lue par l’aide élevée (spec 020, lot D, ADR 0009). */
+export interface DureeDemarrage {
+  /** Du plus récent au plus ancien ; dates en secondes depuis 1970. */
+  demarrages: { date: number; duree_ms: number; apres_session_ms: number }[];
+  arrets: { date: number; duree_ms: number }[];
+  /** Du plus long retard total au plus court ; dix au plus. */
+  ralentisseurs: {
+    nom: string;
+    genre: "programme" | "pilote" | "service" | "peripherique" | "arret-service";
+    retard_ms: number;
+    fois: number;
+    derniere: number;
+  }[];
 }
 
 export interface VitesseVue {
@@ -656,4 +704,8 @@ export interface Api {
   mesurerVitesse(processus: boolean): Promise<VitesseVue>;
   annulerVitesse(): Promise<void>;
   ouvrirOutil(outil: Outil): Promise<void>;
+  /** Un geste proposé par la dernière mesure (spec 020) ; rend ce qui a été fait, en une phrase. */
+  faireGesteVitesse(geste: GesteVitesse): Promise<string>;
+  /** La durée des démarrages, par l’invite UAC ; `null` si l’invite est refusée. */
+  lireDureeDemarrage(): Promise<DureeDemarrage | null>;
 }

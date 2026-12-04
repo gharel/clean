@@ -522,6 +522,28 @@ label.copie__texte { cursor: pointer; }
 .outil__nom { font-weight: 600; font-size: var(--text-sm); }
 .outil__detail { font-size: var(--text-xs); color: var(--muted-foreground); }
 #ecran-vitesse > .ui-card { margin-top: 16px; }
+#ecran-vitesse > p:last-child { margin-top: 16px; }
+
+/* ---------- Vitesse : gestes, durée du démarrage, conseils (spec 020) ---------- */
+.constat__actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.constat__resultat { display: flex; align-items: flex-start; gap: 8px; padding: 8px 12px; border-radius: var(--radius-md); font-size: var(--text-sm); }
+.constat__resultat .ico { flex: none; width: 16px; height: 16px; margin-top: 2px; }
+.constat__resultat--fait { background: var(--primary-soft); }
+.constat__resultat--fait .ico { color: var(--primary); }
+.constat__resultat--echec { background: var(--warning-soft); }
+.constat__resultat--echec .ico { color: var(--warning); }
+#ecran-vitesse .ui-card__title { display: flex; align-items: center; gap: 8px; }
+#ecran-vitesse .ui-card__title > .ico { color: var(--muted-foreground); }
+.duree { display: grid; gap: 12px; }
+.duree p { margin: 0; }
+.duree__titre { margin: 4px 0 0; font-size: var(--text-sm); font-weight: 600; }
+.conseils { display: grid; }
+.conseil { border-top: 1px solid var(--border); }
+.conseil:first-child { border-top: 0; }
+.conseil summary { padding: 10px 0; cursor: pointer; font-weight: 600; }
+.conseil ul { display: grid; gap: 8px; margin: 0 0 12px; padding-left: 20px; font-size: var(--text-sm); }
+.conseil .ui-btn--link { padding-inline: 0; height: auto; }
+#dlg-geste .ui-note .ico { width: 14px; height: 14px; vertical-align: -2px; }
 
 /* ---------- Visuels (spec 017) : src/graphiques.ts ---------- */
 .g-jauge { position: relative; padding: 4px 0; }

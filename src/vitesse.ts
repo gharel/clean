@@ -1,13 +1,16 @@
-// Écran « Vitesse » (spec 015). Clean mesure et explique ; il ne change aucun réglage de Windows.
-// Chaque bouton ouvre un outil de Windows (liste fermée du cœur) ou un autre écran de Clean.
+// Écran « Vitesse » (specs 015 et 020). Clean mesure et explique. Les boutons ouvrent un outil de
+// Windows (liste fermée du cœur) ou un autre écran de Clean ; seuls trois gestes, proposés par la
+// mesure, changent un réglage, après une confirmation (ADR 0010). La durée des démarrages se lit
+// au clic, avec les droits administrateur, en lecture seule (ADR 0009).
 // Les mesures passent l'une après l'autre : le bilan (sans le processeur) et l'écran (avec)
 // ne se marchent pas dessus.
 import { api } from "./api";
 import { $ } from "./etat";
+import { duree as rendreDuree, BOUTON_DUREE } from "./duree";
 import { echapper, pluriel, taille } from "./format";
 import { barre, jauge } from "./graphiques";
 import { I } from "./icones";
-import type { ConstatVitesse, VerdictVitesse, VitesseVue } from "./types";
+import type { ConstatVitesse, GesteVitesse, GesteVue, VerdictVitesse, VitesseVue } from "./types";
 
 let vue: VitesseVue | null = null;
 let enCours: Promise<VitesseVue | null> | null = null;
@@ -32,7 +35,23 @@ const ICONES: Record<string, string> = {
   echange: I.echange,
   antivirus: I.bouclier,
   demarrage: I.demarrage,
+  // Spec 020.
+  activite: I.activite,
+  bridage: I.thermometre,
+  plantages: I.eclair,
+  materiel: I.puce,
+  affichage: I.ecran,
+  peripheriques: I.usb,
+  "erreurs-disque": I.disque,
+  "demarrage-windows": I.eteindre,
+  jeux: I.jeux,
+  reseau: I.globe,
 };
+
+/** Le résultat d'un geste, montré dans son point jusqu'à la mesure suivante. */
+const resultats = new Map<string, { fait: boolean; message: string }>();
+/** Le geste en attente de confirmation, et son point. */
+let gesteOuvert: { geste: GesteVue; constat: string } | null = null;
 
 /**
  * Une pastille par point mesuré : l'icône du verdict et le nom ; le verdict en clair au survol et
@@ -79,6 +98,18 @@ function bouton(c: ConstatVitesse): string {
   return `<button type="button" class="ui-btn ui-btn--outline ui-btn--sm" ${cible}>${echapper(libelle)}</button>`;
 }
 
+/** Le geste proposé par la mesure (spec 020) : le bouton principal du point, puis son résultat. */
+function geste(c: ConstatVitesse): string {
+  const r = resultats.get(c.id);
+  if (r) {
+    return `<p class="constat__resultat constat__resultat--${r.fait ? "fait" : "echec"}">${r.fait ? I.coche : I.alerte}<span>${echapper(r.message)}${r.fait ? " Mesurez de nouveau pour voir le point à jour." : ""}</span></p>`;
+  }
+  if (!c.geste) return "";
+  const g = c.geste;
+  const droits = g.droits ? `<span class="sr-only"> (droits administrateur)</span>` : "";
+  return `<button type="button" class="ui-btn ui-btn--sm" data-geste="${echapper(g.id)}" data-constat-geste="${echapper(c.id)}"${g.droits ? ` title="Windows demande les droits administrateur"` : ""}>${g.droits ? I.bouclier : ""}${echapper(g.libelle)}${droits}</button>`;
+}
+
 function programmes(c: ConstatVitesse): string {
   if (!c.programmes.length) return "";
   type P = ConstatVitesse["programmes"][number];
@@ -110,6 +141,8 @@ function jaugeDe(c: ConstatVitesse): string {
 
 function constat(c: ConstatVitesse): string {
   const v = VERDICTS[c.verdict];
+  const fait = resultats.get(c.id);
+  const actions = `${fait ? "" : geste(c)}${bouton(c)}`;
   return `<li class="constat constat--${c.verdict}" data-constat="${echapper(c.id)}" tabindex="-1">
     <div class="constat__tete"><h2 class="constat__nom">${ICONES[c.id] ?? ""}${echapper(c.nom)}</h2><span class="ui-badge ${v.badge}">${v.icone}${v.texte}</span></div>
     <p class="constat__valeur">${echapper(c.valeur)}</p>
@@ -117,7 +150,8 @@ function constat(c: ConstatVitesse): string {
     ${c.phrase ? `<p>${echapper(c.phrase)}</p>` : ""}
     ${programmes(c)}
     <p class="ui-note constat__seuil">Seuil de Clean&nbsp;: ${echapper(c.seuil)}</p>
-    ${bouton(c) ? `<div>${bouton(c)}</div>` : ""}
+    ${actions ? `<div class="constat__actions">${actions}</div>` : ""}
+    ${fait ? geste(c) : ""}
   </li>`;
 }
 
@@ -150,6 +184,7 @@ export function chargerVitesse(): Promise<VitesseVue | null> {
     $<HTMLButtonElement>('[data-action="mesurer-vitesse"]').disabled = true;
     try {
       vue = await enFile(true);
+      resultats.clear();
       statut("");
       rendre();
       auChargement(vue);
@@ -183,6 +218,60 @@ export async function vitessePourBilan(): Promise<VitesseVue> {
   return enFile(false);
 }
 
+// ---------- Gestes (spec 020, lot E) ----------
+
+function ouvrirGeste(id: GesteVitesse, constatId: string) {
+  const g = vue?.constats.find((c) => c.id === constatId)?.geste;
+  if (!g || g.id !== id) return;
+  gesteOuvert = { geste: g, constat: constatId };
+  const titre = g.libelle.replace(/…$/, "");
+  $("#geste-titre").textContent = `${titre}\u00a0?`;
+  $("#geste-corps").innerHTML = `<p>${echapper(g.confirmation)}</p>${g.droits ? `<p class="ui-note">${I.bouclier} Windows demande l’autorisation administrateur.</p>` : ""}<p class="ui-note">Noté dans le journal.</p>`;
+  $("#geste-pied").innerHTML = `<button type="button" class="ui-btn ui-btn--outline" data-fermer>Annuler</button><button type="button" class="ui-btn" id="geste-valider">${echapper(titre)}</button>`;
+  const d = $<HTMLDialogElement>("#dlg-geste");
+  d.showModal();
+  $<HTMLButtonElement>("#dlg-geste [data-fermer]").focus();
+}
+
+async function validerGeste() {
+  const ouvert = gesteOuvert;
+  if (!ouvert) return;
+  const valider = $<HTMLButtonElement>("#geste-valider");
+  valider.disabled = true;
+  valider.textContent = ouvert.geste.droits ? "En attente de Windows…" : "En cours…";
+  try {
+    const message = await api.faireGesteVitesse(ouvert.geste.id);
+    resultats.set(ouvert.constat, { fait: true, message });
+    $<HTMLDialogElement>("#dlg-geste").close();
+    rendre();
+    document.querySelector<HTMLElement>(`[data-constat="${CSS.escape(ouvert.constat)}"]`)?.focus();
+  } catch (e) {
+    $("#geste-corps").innerHTML = `<div class="ui-alert ui-alert--attention">${I.alerte}<p class="ui-alert__title">Rien n’a changé</p><p class="ui-alert__description">${echapper(String(e))}</p></div>`;
+    $("#geste-pied").innerHTML = `<button type="button" class="ui-btn" data-fermer>Fermer</button>`;
+    $<HTMLButtonElement>("#dlg-geste [data-fermer]").focus();
+  } finally {
+    gesteOuvert = null;
+  }
+}
+
+// ---------- Durée du démarrage (spec 020, lot D) ----------
+
+async function lireDuree(b: HTMLButtonElement) {
+  b.disabled = true;
+  const zone = $("#duree-demarrage");
+  zone.setAttribute("aria-busy", "true");
+  try {
+    const d = await api.lireDureeDemarrage();
+    zone.innerHTML = d
+      ? rendreDuree(d)
+      : `<p class="ui-note">Invite refusée\u00a0: rien n’a été lu.</p>${BOUTON_DUREE("Lire la durée du démarrage…")}`;
+  } catch (e) {
+    zone.innerHTML = `<div class="ui-alert ui-alert--attention">${I.alerte}<p class="ui-alert__title">Lecture impossible</p><p class="ui-alert__description">${echapper(String(e))}</p></div>${BOUTON_DUREE("Lire de nouveau…")}`;
+  } finally {
+    zone.removeAttribute("aria-busy");
+  }
+}
+
 /** Une pastille mène à son point : le groupe « en ordre » s'ouvre au besoin. */
 function allerAuPoint(id: string) {
   const carte = document.querySelector<HTMLElement>(`[data-constat="${CSS.escape(id)}"]`);
@@ -204,5 +293,11 @@ export function brancherVitesse(apresMesure: (v: VitesseVue) => void) {
       void api.annulerVitesse();
     }
     if (b?.dataset.point) allerAuPoint(b.dataset.point);
+    if (b?.dataset.geste && b.dataset.constatGeste) ouvrirGeste(b.dataset.geste as GesteVitesse, b.dataset.constatGeste);
+    if (b?.id === "geste-valider") void validerGeste();
+    if (b?.dataset.action === "lire-duree") void lireDuree(b);
+  });
+  $<HTMLDialogElement>("#dlg-geste").addEventListener("close", () => {
+    gesteOuvert = null;
   });
 }

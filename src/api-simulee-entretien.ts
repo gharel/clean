@@ -3,7 +3,8 @@
 // conditions (winget demande d'accepter ses sources), winget-absent, desinstaller-annule
 // (l'assistant est annulé), pc-gere (PC géré par une organisation), disque-alerte (Windows
 // signale un disque), sante-illisible, et pour la vitesse : vitesse-en-ordre, vitesse-illisible
-// (Windows ne répond à rien), vitesse-lente (la mesure attend qu'on l'annule).
+// (Windows ne répond à rien), vitesse-lente (la mesure attend qu'on l'annule), vitesse-gestes (les
+// trois gestes de la spec 020 proposés) ; uac-refusee refuse aussi TRIM et la durée du démarrage.
 import type {
   Api,
   ApercuVue,
@@ -19,6 +20,9 @@ import type {
   ProgrammeVue,
   ReglagesVue,
   ResteVue,
+  DureeDemarrage,
+  GesteVitesse,
+  GesteVue,
   ResumeMisesAJour,
   VitesseVue,
 } from "./types";
@@ -446,6 +450,8 @@ type Entretien = Pick<
   | "mesurerVitesse"
   | "annulerVitesse"
   | "ouvrirOutil"
+  | "faireGesteVitesse"
+  | "lireDureeDemarrage"
   | "icones"
 >;
 
@@ -743,46 +749,147 @@ export function entretienSimule(c: Contexte): Entretien & { restes: (programmeId
     async ouvrirOutil(outil) {
       noter("ouvrir_outil", { outil });
     },
+    async faireGesteVitesse(geste) {
+      noter("faire_geste_vitesse", { geste });
+      await attendre(300);
+      const g = GESTES[geste];
+      const refuse = scenario === "uac-refusee" && g.droits;
+      const message = refuse ? "Invite refusée\u00a0: rien n’a changé." : RESULTATS[geste];
+      journal.push({
+        horodatage: maintenant(),
+        regle: "vitesse",
+        nom: NOMS_JOURNAL[geste],
+        action: "geste",
+        detail: refuse ? `Échec\u00a0: ${message}` : message,
+        deplace: 0,
+        saute: 0,
+        libere: 0,
+      });
+      if (refuse) throw message;
+      gestesFaits.add(geste);
+      return message;
+    },
+    async lireDureeDemarrage() {
+      noter("lire_duree_demarrage");
+      await attendre(400);
+      return scenario === "uac-refusee" ? null : dureeSimulee();
+    },
   };
 }
 
-// ---------- Vitesse (spec 015) ----------
+// ---------- Vitesse (specs 015 et 020) ----------
 let annuleVitesse = false;
+/** Gestes faits pendant la session : la mesure suivante montre le point réglé. */
+const gestesFaits = new Set<GesteVitesse>();
 
 const SEUILS: Record<string, string> = {
   redemarrage: "À régler quand une mise à jour de Windows attend un redémarrage\u00a0; à vous de voir à partir de 30\u00a0jours sans redémarrage.",
-  memoire: "À régler à partir de 85\u00a0% de mémoire occupée et moins de 3\u00a0Go disponibles.",
+  memoire:
+    "À régler à partir de 85\u00a0% de mémoire occupée et moins de 3\u00a0Go disponibles, ou quand la mémoire réservée par les programmes atteint 90\u00a0% de ce que Windows peut donner\u00a0; à vous de voir quand Windows a fermé un programme faute de mémoire en 30\u00a0jours, lit plus de 1\u00a0000\u00a0pages par seconde sur le disque pendant la mesure, ou quand les pilotes occupent plus de 10\u00a0% de la mémoire.",
   processeur: "Mesuré pendant 3\u00a0secondes\u00a0: jamais «\u00a0À régler\u00a0» sur un instantané\u00a0; à vous de voir au-dessus de 25\u00a0% pour un programme.",
+  activite:
+    "Mesuré pendant 3\u00a0secondes\u00a0: jamais «\u00a0À régler\u00a0»\u00a0; à vous de voir à partir de 5\u00a0% du processeur en DPC ou en interruptions, 90\u00a0% d’activité pour un disque, 50\u00a0% du processeur graphique pour un programme.",
   disque: "À régler sous 10\u00a0Go libres, ou sous 10\u00a0% du volume et 50\u00a0Go\u00a0; à vous de voir sur un disque dur.",
-  optimisation: "Optimisation planifiée désactivée\u00a0: à régler sur un disque dur, à vous de voir sur un SSD.",
-  alimentation: "À vous de voir quand le PC est branché en mode d’économie.",
+  optimisation: "Optimisation planifiée désactivée\u00a0: à régler sur un disque dur, à vous de voir sur un SSD\u00a0; TRIM coupé sur le SSD de Windows\u00a0: à régler.",
+  alimentation:
+    "À régler quand le plan actif bride le processeur sur secteur (état maximal sous 100\u00a0%, ou boost coupé)\u00a0; à vous de voir quand le PC est branché en mode d’économie ou avec l’économiseur d’énergie.",
+  bridage:
+    "À vous de voir à partir de 5\u00a0signalements en 7\u00a0jours, PC branché. Clean n’affirme jamais une surchauffe\u00a0: Windows ne donne pas la température de façon fiable.",
   echange: "À régler sans fichier d’échange (à vous de voir avec 32\u00a0Go de mémoire ou plus), ou quand le pic atteint 90\u00a0% d’une taille fixe.",
-  antivirus: "À régler sans antivirus actif, ou avec plusieurs antivirus actifs\u00a0; à vous de voir si l’un d’eux n’a plus donné signe de vie depuis 30\u00a0jours.",
+  antivirus:
+    "À régler sans antivirus actif, avec plusieurs antivirus actifs, ou avec des définitions de Microsoft Defender de plus de 7\u00a0jours\u00a0; à vous de voir si l’un d’eux n’a plus donné signe de vie depuis 30\u00a0jours, ou sans analyse rapide de Defender depuis 14\u00a0jours.",
   demarrage: "À vous de voir dès qu’un programme désactivable se lance à l’ouverture de session.",
+  plantages: "À vous de voir dès qu’un programme plante ou se fige 3\u00a0fois en 30\u00a0jours, dès qu’un écran bleu est noté, ou à partir de 3\u00a0arrêts inattendus.",
+  materiel:
+    "À vous de voir quand plus de 25\u00a0% de la mémoire installée échappe à Windows. Vitesse de la mémoire et date du BIOS montrées sans verdict\u00a0: Windows ne permet pas d’en juger.",
+  affichage: "À régler avec le pilote d’affichage de base de Microsoft\u00a0; à vous de voir quand un écran qui accepte 75\u00a0Hz ou plus tourne en dessous.",
+  peripheriques: "À vous de voir dès qu’un périphérique branché signale une erreur à Windows (sauf un périphérique désactivé par vous).",
+  "erreurs-disque": "À vous de voir dès qu’une erreur ou un réessai de disque est noté par Windows en 30\u00a0jours.",
+  "demarrage-windows":
+    "À régler quand le fichier d’échange est effacé à chaque arrêt\u00a0; à vous de voir à partir de 15\u00a0s passées dans le BIOS, ou avec un lecteur réseau injoignable.",
+  jeux: "À vous de voir quand le Mode Jeu est coupé, ou quand la Game Bar enregistre en continu.",
+  reseau:
+    "À vous de voir avec un câble Ethernet relié à 100\u00a0Mb/s ou moins, ou avec un proxy réglé. Clean ne lit que les réglages de ce PC\u00a0: aucun test de débit.",
 };
 
 const NOMS: Record<string, string> = {
   redemarrage: "Redémarrage",
   memoire: "Mémoire",
   processeur: "Processeur",
+  activite: "Pilotes, disques et graphismes",
   disque: "Disque de Windows",
   optimisation: "Optimisation des disques",
   alimentation: "Mode d’alimentation",
+  bridage: "Bridage du processeur",
   echange: "Fichier d’échange",
   antivirus: "Antivirus",
   demarrage: "Démarrage",
+  plantages: "Plantages et blocages",
+  materiel: "Mémoire installée et BIOS",
+  affichage: "Carte graphique et écran",
+  peripheriques: "Périphériques",
+  "erreurs-disque": "Erreurs des disques",
+  "demarrage-windows": "Démarrage et arrêt de Windows",
+  jeux: "Jeux",
+  reseau: "Réseau",
 };
 
 const ACTIONS: Record<string, { libelle: string; outil: string } | null> = {
   redemarrage: null,
   memoire: { libelle: "Ouvrir le Gestionnaire des tâches", outil: "gestionnaire-processus" },
   processeur: { libelle: "Ouvrir le Gestionnaire des tâches", outil: "gestionnaire-processus" },
+  activite: null,
   disque: null,
   optimisation: { libelle: "Ouvrir Optimiser les lecteurs", outil: "optimiser-lecteurs" },
   alimentation: { libelle: "Ouvrir Alimentation", outil: "alimentation" },
+  bridage: null,
   echange: { libelle: "Ouvrir les options de performances", outil: "options-performances" },
   antivirus: { libelle: "Ouvrir Sécurité Windows", outil: "securite" },
   demarrage: { libelle: "Ouvrir Démarrage", outil: "ecran:demarrage" },
+  plantages: { libelle: "Ouvrir le Moniteur de fiabilité", outil: "fiabilite" },
+  materiel: null,
+  affichage: null,
+  peripheriques: { libelle: "Ouvrir le Gestionnaire de périphériques", outil: "gestionnaire-peripheriques" },
+  "erreurs-disque": null,
+  "demarrage-windows": null,
+  jeux: null,
+  reseau: null,
+};
+
+const GESTES: Record<GesteVitesse, GesteVue> = {
+  "plan-equilibre": {
+    id: "plan-equilibre",
+    libelle: "Revenir au plan Équilibré",
+    confirmation:
+      "Clean active le plan Équilibré, livré avec Windows. Votre plan actuel reste installé\u00a0: vous pouvez le reprendre dans les options d’alimentation.",
+    droits: false,
+  },
+  "reactiver-trim": {
+    id: "reactiver-trim",
+    libelle: "Réactiver TRIM…",
+    confirmation:
+      "Windows demande les droits administrateur, puis lance «\u00a0fsutil behavior set DisableDeleteNotify NTFS 0\u00a0». Rien n’est effacé\u00a0; la même commande avec 1 le coupe de nouveau.",
+    droits: true,
+  },
+  "analyse-defender": {
+    id: "analyse-defender",
+    libelle: "Lancer une analyse rapide",
+    confirmation:
+      "Microsoft Defender analyse les emplacements où se cachent le plus souvent les logiciels malveillants, en arrière-plan (quelques minutes). Sécurité Windows donne le résultat.",
+    droits: false,
+  },
+};
+
+const RESULTATS: Record<GesteVitesse, string> = {
+  "plan-equilibre": "Plan Équilibré activé. L’ancien plan reste installé\u00a0: les options d’alimentation permettent de le reprendre.",
+  "reactiver-trim": "TRIM réactivé pour NTFS.",
+  "analyse-defender": "Analyse rapide en cours\u00a0: Microsoft Defender la poursuit en arrière-plan, Sécurité Windows donne le résultat.",
+};
+
+const NOMS_JOURNAL: Record<GesteVitesse, string> = {
+  "plan-equilibre": "Plan d’alimentation",
+  "reactiver-trim": "TRIM du SSD",
+  "analyse-defender": "Analyse de Microsoft Defender",
 };
 
 const ORDRE = ["a-regler", "a-vous-de-voir", "non-lu", "en-ordre"];
@@ -793,6 +900,56 @@ const JAUGES: Record<string, { part: number; seuil: number | null }> = {
   disque: { part: 1 - 180.3 / 924, seuil: 1 - 50 / 924 },
 };
 
+type Verdict = VitesseVue["constats"][number]["verdict"];
+type Ligne = [string, Verdict, string, string, GesteVitesse?];
+
+/** Les 19 points du cœur, dans son ordre (le tri par verdict vient après). */
+function lignesVitesse(scenario: string): Ligne[] {
+  if (scenario === "vitesse-illisible") {
+    return Object.keys(NOMS).map((id) => [id, "non-lu", `${NOMS[id]}\u00a0: non communiqué par Windows.`, ""]);
+  }
+  const enOrdre = scenario === "vitesse-en-ordre";
+  const gestes = scenario === "vitesse-gestes" || scenario === "uac-refusee";
+  const planRegle = enOrdre || gestesFaits.has("plan-equilibre");
+  const trimRegle = !gestes || gestesFaits.has("reactiver-trim");
+  const analyseFaite = !gestes || gestesFaits.has("analyse-defender");
+  return [
+    enOrdre
+      ? ["redemarrage", "en-ordre", "Dernier démarrage il y a 2\u00a0jours.", ""]
+      : ["redemarrage", "a-regler", "Dernier démarrage il y a 12\u00a0jours.", "Des mises à jour de Windows s’appliqueront au prochain redémarrage. Avec le démarrage rapide, «\u00a0Arrêter\u00a0» ne remet pas Windows à zéro\u00a0; «\u00a0Redémarrer\u00a0», si."],
+    ["memoire", "en-ordre", "Mémoire utilisée\u00a0: 9,8\u00a0Go sur 16,0\u00a0Go (61\u00a0%). Réservée par les programmes\u00a0: 14,2\u00a0Go sur 25,0\u00a0Go (57\u00a0%).", ""],
+    ["processeur", "en-ordre", "Processeur occupé à 12\u00a0% pendant la mesure.", ""],
+    ["activite", "en-ordre", "DPC\u00a0: 0,4\u00a0%, interruptions\u00a0: 0,2\u00a0% du processeur. Disques et processeur graphique calmes pendant la mesure.", ""],
+    ["disque", "en-ordre", "180,3\u00a0Go libres sur C: (20\u00a0%), sur un SSD.", ""],
+    trimRegle
+      ? ["optimisation", "en-ordre", "L’optimisation planifiée de Windows est active. Dernière fois le 2\u00a0décembre\u00a02026.", ""]
+      : ["optimisation", "a-regler", "L’optimisation planifiée de Windows est active. Dernière fois le 2\u00a0décembre\u00a02026. TRIM est coupé.", "Sans TRIM, Windows ne dit plus au SSD quels blocs sont libres\u00a0: il ralentit avec le temps.", "reactiver-trim"],
+    planRegle
+      ? ["alimentation", "en-ordre", "Mode\u00a0: Équilibré, sur secteur. Il ne bride pas le processeur sur secteur.", ""]
+      : ["alimentation", "a-regler", "Plan du fabricant ou personnalisé, sur secteur.", "Le plan actif limite le processeur sur secteur (état maximal à 80\u00a0%, boost coupé)\u00a0: c’est souvent un reste d’un «\u00a0optimiseur\u00a0» de batterie. Le plan Équilibré, livré avec Windows, ne le bride pas.", "plan-equilibre"],
+    ["bridage", "en-ordre", "Aucun bridage du processeur signalé par Windows en 7\u00a0jours.", ""],
+    ["echange", "en-ordre", "Géré par Windows, qui l’agrandit au besoin.", ""],
+    enOrdre
+      ? ["antivirus", "en-ordre", "Antivirus actif\u00a0: Microsoft Defender.", ""]
+      : analyseFaite
+        ? ["antivirus", "a-vous-de-voir", "Windows signale 2\u00a0antivirus actifs\u00a0: Microsoft Defender, Antivirus Exemple.", "Antivirus Exemple n’a plus donné signe de vie depuis le 24\u00a0octobre\u00a02025\u00a0: c’est peut-être un reste de désinstallation. Vérifiez dans Programmes, ou avec l’outil de retrait de son éditeur."]
+        : ["antivirus", "a-vous-de-voir", "Antivirus actif\u00a0: Microsoft Defender. Définitions du 3\u00a0décembre\u00a02026.", "Aucune analyse rapide de Microsoft Defender depuis 21\u00a0jours.", "analyse-defender"],
+    enOrdre
+      ? ["demarrage", "en-ordre", "Aucun programme désactivable ne se lance à l’ouverture de session.", ""]
+      : ["demarrage", "a-vous-de-voir", "3\u00a0programmes désactivables se lancent à l’ouverture de session.", "Ils peuvent retarder l’affichage du bureau et occuper de la mémoire toute la journée."],
+    enOrdre
+      ? ["plantages", "en-ordre", "Aucun plantage ni arrêt inattendu noté en 30\u00a0jours.", ""]
+      : ["plantages", "a-vous-de-voir", "editeur-photo a planté ou s’est figé 4\u00a0fois en 30\u00a0jours.", "Le Moniteur de fiabilité montre chaque plantage, jour par jour\u00a0; une mise à jour du programme corrige souvent le problème."],
+    ["materiel", "en-ordre", "16\u00a0Go installés, tous visibles par Windows. 2\u00a0barrettes à 3\u00a0200\u00a0MT/s. BIOS du 12\u00a0mars\u00a02024.", ""],
+    ["affichage", "en-ordre", "Carte Exemple, écran à 144\u00a0Hz sur 144\u00a0Hz possibles.", ""],
+    ["peripheriques", "en-ordre", "Aucun périphérique en erreur.", ""],
+    ["erreurs-disque", "en-ordre", "Aucune erreur de disque notée par Windows en 30\u00a0jours.", ""],
+    ["demarrage-windows", "en-ordre", "Dernier démarrage à froid. 6,2\u00a0s passées dans le BIOS.", ""],
+    ["jeux", "en-ordre", "Mode Jeu actif. La Game Bar n’enregistre pas en continu.", ""],
+    ["reseau", "en-ordre", "Wi-Fi relié à 433,3\u00a0Mb/s. Aucun proxy réglé.", ""],
+  ];
+}
+
 function vitesseSimulee(scenario: string, processus: boolean): VitesseVue {
   const programmes = [
     { nom: "navigateur", processus: 24, memoire: 2.4 * GO, processeur: 6.2 },
@@ -801,43 +958,19 @@ function vitesseSimulee(scenario: string, processus: boolean): VitesseVue {
     { nom: "Memory Compression", processus: 1, memoire: 410 * MO, processeur: 0 },
     { nom: "svchost", processus: 88, memoire: 380 * MO, processeur: 1.1 },
   ];
-  type Ligne = [string, ConstatSimule["verdict"], string, string];
-  type ConstatSimule = VitesseVue["constats"][number];
-  let lignes: Ligne[];
-  if (scenario === "vitesse-illisible") {
-    lignes = Object.keys(NOMS).map((id) => [id, "non-lu", `${NOMS[id]}\u00a0: non communiqué par Windows.`, ""]);
-  } else {
-    const enOrdre = scenario === "vitesse-en-ordre";
-    lignes = [
-      enOrdre
-        ? ["redemarrage", "en-ordre", "Dernier démarrage il y a 2\u00a0jours.", ""]
-        : ["redemarrage", "a-regler", "Dernier démarrage il y a 12\u00a0jours.", "Des mises à jour de Windows s’appliqueront au prochain redémarrage. Avec le démarrage rapide, «\u00a0Arrêter\u00a0» ne remet pas Windows à zéro\u00a0; «\u00a0Redémarrer\u00a0», si."],
-      ["memoire", "en-ordre", "Mémoire utilisée\u00a0: 9,8\u00a0Go sur 16,0\u00a0Go (61\u00a0%).", ""],
-      ["processeur", "en-ordre", "Processeur occupé à 12\u00a0% pendant la mesure.", ""],
-      ["disque", "en-ordre", "180,3\u00a0Go libres sur C: (20\u00a0%), sur un SSD.", ""],
-      ["optimisation", "en-ordre", "L’optimisation planifiée de Windows est active. Dernière fois le 2\u00a0décembre\u00a02026.", ""],
-      enOrdre
-        ? ["alimentation", "en-ordre", "Mode\u00a0: Équilibré, sur secteur.", ""]
-        : ["alimentation", "a-vous-de-voir", "Mode\u00a0: Économie d’énergie, sur secteur.", "Branché, ce mode bride le processeur pour économiser l’énergie."],
-      ["echange", "en-ordre", "Géré par Windows, qui l’agrandit au besoin.", ""],
-      enOrdre
-        ? ["antivirus", "en-ordre", "Antivirus actif\u00a0: Microsoft Defender.", ""]
-        : ["antivirus", "a-vous-de-voir", "Windows signale 2\u00a0antivirus actifs\u00a0: Microsoft Defender, Antivirus Exemple.", "Antivirus Exemple n’a plus donné signe de vie depuis le 24\u00a0octobre\u00a02025\u00a0: c’est peut-être un reste de désinstallation. Vérifiez dans Programmes, ou avec l’outil de retrait de son éditeur."],
-      enOrdre
-        ? ["demarrage", "en-ordre", "Aucun programme désactivable ne se lance à l’ouverture de session.", ""]
-        : ["demarrage", "a-vous-de-voir", "3\u00a0programmes désactivables se lancent à l’ouverture de session.", "Ils peuvent retarder l’affichage du bureau et occuper de la mémoire toute la journée."],
-    ];
-  }
-  const constats: ConstatSimule[] = lignes
-    .filter(([id]) => processus || id !== "processeur")
-    .map(([id, verdict, valeur, phrase]) => ({
+  const constats = lignesVitesse(scenario)
+    .filter(([id]) => processus || (id !== "processeur" && id !== "activite"))
+    .map(([id, verdict, valeur, phrase, geste]) => ({
       id,
       nom: NOMS[id],
       verdict,
       valeur,
       phrase,
       seuil: SEUILS[id],
-      action: id === "redemarrage" && verdict === "a-regler" ? { libelle: "Ouvrir Windows Update", outil: "windows-update-accueil" } : ACTIONS[id],
+      action:
+        id === "redemarrage" && verdict === "a-regler"
+          ? { libelle: "Ouvrir Windows Update", outil: "windows-update-accueil" }
+          : ACTIONS[id],
       programmes:
         scenario === "vitesse-illisible" || !processus
           ? []
@@ -847,7 +980,25 @@ function vitesseSimulee(scenario: string, processus: boolean): VitesseVue {
               ? [...programmes].filter((p) => p.processeur >= 0.5).sort((a, b) => b.processeur - a.processeur)
               : [],
       jauge: scenario === "vitesse-illisible" ? null : (JAUGES[id] ?? null),
+      geste: geste ? GESTES[geste] : null,
     }))
     .sort((a, b) => ORDRE.indexOf(a.verdict) - ORDRE.indexOf(b.verdict));
   return { constats, a_regler: constats.filter((c) => c.verdict === "a-regler").length, processus, date: maintenant() };
+}
+
+/** Dix démarrages de 38 à 61 s sur un mois, cinq arrêts, quatre ralentisseurs inventés. */
+function dureeSimulee(): DureeDemarrage {
+  const jour = 86_400;
+  const t = maintenant();
+  const durees = [44_200, 41_800, 61_300, 39_900, 47_500, 38_400, 52_100, 43_000, 45_600, 40_700];
+  return {
+    demarrages: durees.map((duree_ms, i) => ({ date: t - (i * 3 + 1) * jour, duree_ms, apres_session_ms: Math.round(duree_ms * 0.3) })),
+    arrets: [9_100, 8_400, 14_200, 7_900, 8_800].map((duree_ms, i) => ({ date: t - (i * 6 + 2) * jour, duree_ms })),
+    ralentisseurs: [
+      { nom: "Service Exemple", genre: "service", retard_ms: 18_400, fois: 4, derniere: t - 4 * jour },
+      { nom: "pilote-exemple.sys", genre: "pilote", retard_ms: 9_100, fois: 3, derniere: t - 7 * jour },
+      { nom: "Lanceur Exemple", genre: "programme", retard_ms: 6_200, fois: 5, derniere: t - jour },
+      { nom: "Carte Exemple", genre: "peripherique", retard_ms: 2_100, fois: 1, derniere: t - 13 * jour },
+    ],
+  };
 }
