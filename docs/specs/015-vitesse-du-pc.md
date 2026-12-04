@@ -1,6 +1,6 @@
 # 015 : vitesse du PC
 
-- Statut : proposée le 4 décembre 2026, révisée après la relecture du même jour, codée le même jour ; reste la vérification à la main avec l'utilisateur
+- Statut : proposée le 4 décembre 2026, révisée après la relecture du même jour, codée le même jour ; reste la vérification à la main avec l'utilisateur. **Amendée** le 5 décembre 2026 par la spec 020 et l'ADR 0010 : trois gestes confirmés font exception à « aucun réglage changé »
 - Étape : 4 (docs/PLAN.md § 6), entretien du PC
 
 ## Contexte

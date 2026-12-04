@@ -13,7 +13,7 @@ Neuf écrans, rangés en sections dans la barre latérale :
    - **Nettoyage** : les caches et dossiers connus, rangés par famille, chacun avec sa taille, sa dernière utilisation et la conséquence du vidage. Résultat en quelques secondes, avant même le scan complet ;
    - **Espace disque** : la carte de l'espace (treemap) et l'arborescence, pour trouver les dossiers que le catalogue ne connaît pas, les plus gros fichiers et les doublons ;
    - **Programmes** : les programmes installés, mesurés ; Clean ouvre l'assistant de désinstallation de l'éditeur, puis propose les fichiers laissés, qui passent par l'aperçu et la corbeille.
-3. **Accélérer** : **Vitesse**, les points mesurés qui ralentissent un PC, chacun avec son seuil et l'outil de Windows où le régler, sans note ni réglage fait par Clean (spec 015) ; **Démarrage**, les programmes lancés à l'ouverture de session, avec un conseil par entrée et un interrupteur pour celles de votre compte.
+3. **Accélérer** : **Vitesse**, les points mesurés qui ralentissent un PC, chacun avec son seuil et l'outil de Windows où le régler, sans note (spec 015), la durée du démarrage, des conseils et trois gestes confirmés (spec 020) ; **Démarrage**, les programmes lancés à l'ouverture de session, avec un conseil par entrée et un interrupteur pour celles de votre compte.
 4. **Mettre à jour** : **Mises à jour**, les logiciels que winget sait mettre à jour (une à une, après un aperçu) et les pilotes que Windows Update propose (montrés et comparés ; l'installation se fait dans Windows Update).
 5. **Journal et corbeille** : les fichiers vidés, les programmes désinstallés, les réglages et les mises à jour, avec leur date et la place récupérée.
 6. **Réglages**, avec la section « Pratiques refusées » (§ 4).
@@ -71,7 +71,7 @@ Tenue en mémoire : un arbre compact (tableau de nœuds indexés, noms dans un s
 5. **Garde-fous** : liste d'interdits codée en dur (racine d'un disque, `C:\Windows` hors cibles connues, `Program Files`, le profil lui-même) ; la suppression ne traverse jamais une jonction ; les fichiers verrouillés sont sautés et comptés (« 312 Mo non vidés : fichiers en cours d'utilisation »).
 6. **Journal local** : chaque nettoyage est noté (date, cible, place récupérée) dans `%LOCALAPPDATA%\Clean\journal.jsonl`.
 7. **Clean n'envoie rien** (ADR 0006) : aucune télémétrie, aucun code réseau dans Clean. Pour chercher des mises à jour, il demande à Windows (winget, Windows Update), qui se connecte à Internet, seulement quand vous cliquez ; les versions sont comparées par des règles fixes, sans IA ni service en ligne.
-8. **Agir sur le système, toujours par le geste officiel** (ADR 0007) : l'assistant de l'éditeur pour désinstaller, `StartupApproved` (comme le Gestionnaire des tâches) pour le démarrage, winget pour les logiciels. Clean ne supprime jamais une entrée de démarrage ni une clé du registre. Pour la vitesse, il ne change aucun réglage : il ouvre l'outil de Windows, pris dans une liste fermée (spec 015).
+8. **Agir sur le système, toujours par le geste officiel** (ADR 0007) : l'assistant de l'éditeur pour désinstaller, `StartupApproved` (comme le Gestionnaire des tâches) pour le démarrage, winget pour les logiciels. Clean ne supprime jamais une entrée de démarrage ni une clé du registre. Pour la vitesse, il ouvre l'outil de Windows, pris dans une liste fermée (spec 015), et ne fait que trois gestes, proposés par la mesure et confirmés : revenir au plan Équilibré, réactiver TRIM, lancer une analyse rapide de Defender (spec 020, ADR 0010).
 
 ### Pratiques refusées
 
@@ -121,7 +121,7 @@ Bonnes pratiques retenues : `cargo clippy` et `cargo fmt` sans avertissement, te
 | **1. Nettoyage** | Catalogue IA, développement, jeux, système, navigateurs ; mesure en parallèle ; aperçu et nettoyage ; journal | Première version utilisable, installateur sur GitHub Releases |
 | **2. Espace disque** | Scan MFT et scan standard, carte de l'espace, arborescence, plus gros fichiers, projets dormants | Version 0.2 |
 | **3. Finitions** | Compactage des disques virtuels WSL et Docker (ils grossissent sans jamais rétrécir), doublons Hugging Face, ligne de commande publiée, rappel quand le disque dépasse 90 % | Version 0.3 |
-| **4. Entretien du PC** | Programmes installés et fichiers laissés (spec 010), programmes au démarrage (011), mises à jour des logiciels par winget (012) et des pilotes par Windows Update (013), bilan et navigation en sections (014), vitesse du PC (015), vocabulaire de l'interface (016), visuels (017), icônes et repères (018), icônes de catégorie (019) | Version 0.4 |
+| **4. Entretien du PC** | Programmes installés et fichiers laissés (spec 010), programmes au démarrage (011), mises à jour des logiciels par winget (012) et des pilotes par Windows Update (013), bilan et navigation en sections (014), vitesse du PC (015), vocabulaire de l'interface (016), visuels (017), icônes et repères (018), icônes de catégorie (019), vitesse : toutes les solutions (020) | Version 0.4 |
 
 Windows 11 seulement (x64). Pas de signature de code au départ : Windows SmartScreen avertira au premier lancement, comme pour Horizon.
 
