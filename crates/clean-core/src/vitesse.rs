@@ -299,6 +299,14 @@ pub struct Action {
     pub outil: &'static str,
 }
 
+/// Une jauge (spec 017) : la part mesurée et le seuil de Clean, sur la même échelle de 0 à 1.
+/// Seulement quand un nombre a été lu ; jamais une note.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+pub struct Jauge {
+    pub part: f64,
+    pub seuil: Option<f64>,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Constat {
     pub id: &'static str,
@@ -313,6 +321,8 @@ pub struct Constat {
     pub action: Option<Action>,
     /// Les programmes qui occupent le plus (mémoire ou processeur).
     pub programmes: Vec<Programme>,
+    /// La mesure et son seuil en jauge, quand un nombre existe (mémoire, disque, fichier d'échange fixe).
+    pub jauge: Option<Jauge>,
 }
 
 /// Ce que le script ne lit pas : la place libre (déjà mesurée par Clean), le nombre de programmes
@@ -338,7 +348,13 @@ fn constat(id: &'static str, nom: &'static str, seuil: &'static str) -> Constat 
         seuil,
         action: None,
         programmes: Vec::new(),
+        jauge: None,
     }
+}
+
+/// `part / total`, bornée entre 0 et 1 ; 0 pour un total nul.
+fn fraction(part: u64, total: u64) -> f64 {
+    if total == 0 { 0.0 } else { (part as f64 / total as f64).clamp(0.0, 1.0) }
 }
 
 fn pluriel(n: u64, un: &str, plusieurs: &str) -> String {
@@ -411,6 +427,7 @@ fn memoire(r: &Releve) -> Constat {
     );
     c.programmes = r.programmes.as_ref().map(|p| p.iter().take(5).cloned().collect()).unwrap_or_default();
     c.action = Some(Action { libelle: "Ouvrir le Gestionnaire des tâches", outil: "gestionnaire-processus" });
+    c.jauge = Some(Jauge { part: fraction(utilisee, totale), seuil: Some(MEMOIRE_PLEINE as f64 / 100.0) });
     if part >= MEMOIRE_PLEINE && libre < MEMOIRE_DISPONIBLE {
         c.verdict = Verdict::ARegler;
         c.phrase = "Quand la mémoire est pleine, Windows déplace des données sur le disque et tout ralentit\u{a0}: \
@@ -485,6 +502,12 @@ fn disque(r: &Releve, x: &Externes) -> Constat {
         None => "",
     };
     c.valeur = format!("{} libres sur {volume} ({part}\u{a0}%){support}.", format::taille(*libre));
+    // Le seuil en place libre : 10 Go au moins, 10 % du volume au plus jusqu'à 50 Go.
+    let minimum = PLACE_MINIMUM.max((*total / 100 * PLACE_POURCENT).min(PLACE_PLAFOND));
+    c.jauge = Some(Jauge {
+        part: fraction(total.saturating_sub(*libre), *total),
+        seuil: Some(1.0 - fraction(minimum, *total)),
+    });
     if *libre < PLACE_MINIMUM || (part < PLACE_POURCENT && *libre < PLACE_PLAFOND) {
         c.verdict = Verdict::ARegler;
         c.phrase = "Windows a besoin de place pour ses mises à jour et son fichier d'échange.".into();
@@ -624,6 +647,7 @@ fn echange(r: &Releve) -> Constat {
         }
     } else {
         c.valeur = format!("Taille fixe de {}, pic à {}.", format::taille(taille), format::taille(pic));
+        c.jauge = Some(Jauge { part: fraction(pic, taille), seuil: Some(ECHANGE_PLEIN as f64 / 100.0) });
         if pourcent(pic, taille) >= ECHANGE_PLEIN {
             c.verdict = Verdict::ARegler;
             c.phrase =
@@ -809,6 +833,12 @@ mod tests {
         assert_eq!(par_id(&c, "disque").valeur, "120,0\u{a0}Go libres sur C: (24\u{a0}%), sur un SSD.");
         // Fichier géré par Windows sans `AutomaticManagedPagefile` (taille 0, 0) : pas une taille fixe.
         assert_eq!(par_id(&c, "echange").valeur, "Géré par Windows, qui l'agrandit au besoin.");
+        // Jauges (spec 017) : mémoire et disque mesurés ; rien pour un fichier géré par Windows.
+        let jauge = |id: &str| par_id(&c, id).jauge;
+        assert_eq!(jauge("disque").map(|j| (j.part, j.seuil)), Some((380.0 / 500.0, Some(1.0 - 50.0 / 500.0))));
+        assert!(jauge("memoire").is_some_and(|j| j.seuil == Some(0.85) && (0.0..=1.0).contains(&j.part)));
+        assert_eq!(jauge("echange"), None);
+        assert_eq!(jauge("redemarrage"), None);
         assert!(par_id(&c, "redemarrage").valeur.contains("3\u{a0}jours"));
         // Programmes réunis par nom, triés par mémoire ; Idle et Clean exclus.
         let p = &par_id(&c, "memoire").programmes;
@@ -888,6 +918,8 @@ mod tests {
             j
         };
         assert_eq!(verdict(&fixe(890), &x, "echange"), Verdict::EnOrdre);
+        let j = par_id(&constats(&depuis_json(&fixe(900)), &x), "echange").jauge;
+        assert_eq!(j, Some(Jauge { part: 0.9, seuil: Some(0.9) }));
         assert_eq!(verdict(&fixe(900), &x, "echange"), Verdict::ARegler);
         // Taille qui peut grandir (initiale < maximale) : gérée, en ordre.
         let mut j = fixe(990);
@@ -989,6 +1021,7 @@ mod tests {
         let c = constats(&depuis_json(&json!({})), &Externes::default());
         assert_eq!(c.len(), 8, "sans mesure des processus, pas de point Processeur");
         assert!(c.iter().all(|c| c.verdict == Verdict::NonLu), "{c:#?}");
+        assert!(c.iter().all(|c| c.jauge.is_none()), "aucune jauge sans mesure");
         let mut j = complet();
         j["optimisation"] = json!({"etat": "Inconnu"});
         j["alimentation"] = json!({"plan": "", "secteur": "", "batterie": ""});
