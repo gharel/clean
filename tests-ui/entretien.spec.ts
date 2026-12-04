@@ -467,6 +467,123 @@ test.describe("Vitesse (spec 015)", () => {
   });
 });
 
+test.describe("Visuels (spec 017)", () => {
+  const nom = (page: Page, selecteur: string) => page.locator(selecteur).first().getAttribute("aria-label");
+
+  test("Bilan : barre du disque, chiffres des mises à jour, pastilles de vitesse, rappel de sauvegarde une fois", async ({ page }) => {
+    await page.goto("/");
+    await expect(page.locator("#bilan-vider")).toContainText("peuvent partir");
+    const disque = await nom(page, "#bilan-espace .g-segments");
+    for (const part of ["Se recrée seul 133,1\u00a0Go", "À vérifier", "Autres fichiers", "Libre 180,3\u00a0Go"]) expect(disque).toContain(part);
+    await expect(page.locator("#bilan-espace .g-legende li")).toHaveCount(4);
+    await expect(page.locator("#bilan-points .point")).toHaveCount(5);
+    await expect(page.locator("#bilan-points .point--a-regler")).toContainText("Redémarrage");
+    await expect(page.locator("#bilan-points")).toContainText("4 points en ordre");
+    const disques = (await page.locator("#bilan-disques").textContent()) ?? "";
+    expect(disques.split("ne remplace pas une sauvegarde").length - 1).toBe(1);
+    await page.getByRole("button", { name: "Chercher les mises à jour" }).click();
+    await expect(page.locator("#bilan-maj .bilan-chiffre__n")).toHaveText(["6", "3"], { timeout: 10_000 });
+  });
+
+  test("Vitesse : jauges du cœur avec leur seuil, seulement quand un nombre existe", async ({ page }) => {
+    await page.goto("/#vitesse");
+    await expect(page.locator("#points-vitesse .point")).toHaveCount(9);
+    await page.locator(".constats__en-ordre summary").click();
+    expect(await nom(page, '[data-constat="memoire"] .g-jauge')).toBe("Mémoire\u00a0: 61\u00a0%, seuil de Clean à 85\u00a0%");
+    expect(await nom(page, '[data-constat="disque"] .g-jauge')).toBe("Disque de Windows\u00a0: 80\u00a0%, seuil de Clean à 95\u00a0%");
+    await expect(page.locator('[data-constat="disque"] .g-jauge__seuil')).toHaveCount(1);
+    await expect(page.locator('[data-constat="redemarrage"] .g-jauge, [data-constat="echange"] .g-jauge')).toHaveCount(0);
+    await expect(page.locator('[data-constat="memoire"] .constat__programmes .g-barre')).toHaveCount(5);
+    await expect(page.locator("#ecran-vitesse .outil")).toHaveCount(5);
+
+    await page.goto("/?scenario=vitesse-illisible#vitesse");
+    await expect(page.locator(".constat--non-lu")).toHaveCount(9);
+    await expect(page.locator("#ecran-vitesse .g-jauge")).toHaveCount(0);
+  });
+
+  test("Nettoyage et Programmes : barres de comparaison", async ({ page }) => {
+    await page.goto("/#vider");
+    await expect(page.locator("#niveaux .niveau .g-barre")).toHaveCount(3);
+    await expect(page.locator("#niveaux .niveau").first()).toHaveAttribute("title", /Caches et builds/);
+    await expect(page.locator(".ligne .ligne__droite .g-barre").first()).toBeVisible();
+    await page.goto("/#programmes");
+    await expect(page.locator(".programme__taille .g-barre").first()).toBeVisible();
+    await expect(page.locator('.programme[data-id] .programme__taille .chiffre').first()).not.toBeEmpty();
+  });
+
+  test("Démarrage : la barre des trois groupes, la commande repliée sauf « À vous de voir »", async ({ page }) => {
+    await page.goto("/#demarrage");
+    await expect(page.getByRole("switch").first()).toBeVisible();
+    expect(await nom(page, "#groupes-demarrage .g-segments")).toBe(
+      "Entrées au démarrage\u00a0: Désactivables 4, À vous de voir 1, À laisser actifs 4",
+    );
+    await expect(page.locator("details.entree__commande")).toHaveCount(9);
+    await expect(page.locator("details.entree__commande[open]")).toHaveCount(1);
+  });
+
+  test("Mises à jour : le schéma de qui se connecte, les passages de version", async ({ page }) => {
+    await page.goto("/#maj");
+    await expect(page.locator("#flux-maj .g-flux__noeud")).toHaveCount(3);
+    await expect(page.locator("#flux-maj")).toContainText("Microsoft et éditeurs");
+    await page.locator('[data-action="chercher-logiciels"]').click();
+    await page.locator('[data-action="chercher-pilotes"]').click();
+    await expect(page.locator('[data-id="Mozilla.Firefox"] .g-version')).toHaveText("132.0 vers 133.0.3");
+    await expect(page.locator("#liste-pilotes .pilote__dates")).toHaveCount(4);
+    await expect(page.locator("#liste-pilotes .pilote__dates").first()).toContainText("Installé");
+    await expect(page.locator("#liste-pilotes .pilote__dates").first()).toContainText("Proposé");
+  });
+
+  test("Journal : jauge de la corbeille, colonnes à partir de deux jours actifs", async ({ page }) => {
+    await page.goto("/#journal");
+    await expect(page.locator("#jauge-corbeille .g-jauge--epaisse")).toHaveCount(1);
+    await expect(page.locator("#journal-colonnes")).toBeEmpty();
+    await page.goto("/?scenario=journal-rempli#journal");
+    await expect(page.locator("#journal-colonnes .g-colonnes__barre")).toHaveCount(30);
+    await expect(page.locator("#journal-colonnes .g-colonnes__chiffre")).toHaveCount(1);
+    const colonnes = await nom(page, "#journal-colonnes .g-colonnes");
+    expect(colonnes).toContain("Place retirée par jour sur 30 jours");
+    expect(colonnes?.split(",").length).toBeGreaterThanOrEqual(5);
+  });
+
+  test("Aperçu et désinstallation : frises d'étapes et jauge de la corbeille", async ({ page }) => {
+    // Les projets dormants, cochés d'office : un lot qui tient dans la corbeille.
+    await page.goto("/#vider");
+    await expect(page.locator("#note-vider")).toContainText("mesuré à l’instant", { timeout: 10_000 });
+    await page.locator("#barre-action").getByRole("button", { name: "Voir l’aperçu" }).click();
+    await expect(page.locator("#apercu-valider")).toBeEnabled();
+    await expect(page.locator('#apercu-frise [aria-current="step"]')).toContainText("Aperçu");
+    expect(await nom(page, ".apercu-corbeille .g-jauge")).toContain("de ce lot");
+    await page.locator("#apercu-valider").click();
+    await expect(page.locator("#apercu-titre")).toContainText("dans la corbeille");
+    await expect(page.locator("#apercu-frise .g-frise__etape--fait")).toHaveCount(3);
+    await expect(page.locator('#apercu-frise [aria-current="step"]')).toHaveCount(0);
+    await page.getByRole("button", { name: "Fermer" }).click();
+
+    await page.goto("/#programmes");
+    await page.getByRole("button", { name: "Désinstaller Éditeur de code (pour vous)" }).click();
+    await expect(page.locator('#desinstaller-corps [aria-current="step"]')).toContainText("Assistant");
+    await page.getByRole("button", { name: "Ouvrir l’assistant" }).click();
+    await expect(page.locator("#desinstaller-corps input[data-reste]")).toHaveCount(3);
+    await expect(page.locator('#desinstaller-corps [aria-current="step"]')).toContainText("Fichiers laissés");
+  });
+
+  for (const largeur of [320, 1440]) {
+    test(`journal rempli et aperçu, ${largeur} px : accessible, sans débordement`, async ({ page }) => {
+      await page.setViewportSize({ width: largeur, height: 900 });
+      await page.goto("/?scenario=journal-rempli#journal");
+      await expect(page.locator("#journal-colonnes .g-colonnes")).toBeVisible();
+      expect(await deborde(page)).toBe(false);
+      expect(await axe(page)).toEqual([]);
+      await page.goto("/#vider");
+      await expect(page.locator("#note-vider")).toContainText("mesuré à l’instant", { timeout: 10_000 });
+      await page.locator("#barre-action").getByRole("button", { name: "Voir l’aperçu" }).click();
+      await expect(page.locator("#apercu-valider")).toBeEnabled();
+      expect(await deborde(page)).toBe(false);
+      expect(await axe(page, "#dlg-apercu")).toEqual([]);
+    });
+  }
+});
+
 test.describe("Vocabulaire (spec 016)", () => {
   const ANCIENS = [
     "Ce qui se vide",

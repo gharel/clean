@@ -553,6 +553,8 @@ export interface ConstatVitesse {
   /** Un outil de Windows (liste fermée) ou un écran de Clean (`ecran:<nom>`). */
   action: { libelle: string; outil: string } | null;
   programmes: ProgrammeVitesse[];
+  /** La mesure et le seuil de Clean en fractions de 0 à 1 (spec 017), quand un nombre existe. */
+  jauge: { part: number; seuil: number | null } | null;
 }
 
 export interface VitesseVue {

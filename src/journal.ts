@@ -2,6 +2,7 @@
 import { api } from "./api";
 import { $, $$, etat } from "./etat";
 import { date, echapper, taille } from "./format";
+import { colonnes, jauge } from "./graphiques";
 import { I } from "./icones";
 import type { EntreeJournal } from "./types";
 
@@ -29,7 +30,14 @@ export function rendreCorbeille() {
     c ? `${taille(occupee)} dans la corbeille, ouvrir le journal` : "Corbeille, ouvrir le journal",
   );
   for (const b of $$<HTMLButtonElement>('[data-action="vider-corbeille"]')) b.disabled = !c || occupee === 0;
-  $("#jauge-corbeille").style.width = c && c.max ? `${Math.min(100, (occupee / c.max) * 100)}%` : "0";
+  const part = c?.max ? occupee / c.max : 0;
+  $("#jauge-corbeille").innerHTML = c
+    ? jauge({
+        parts: [{ part, ton: part >= 0.9 ? "attention" : "marque" }],
+        nom: `Corbeille\u00a0: ${taille(occupee)} sur ${taille(c.max)} au plus`,
+        epaisse: true,
+      })
+    : "";
   $("#capacite-corbeille").textContent = c
     ? `Sur ${taille(c.max)} au plus${c.max_par_defaut ? " (valeur par défaut de Windows)" : ""}. La place ne se libère qu’au vidage.${c.desactivee ? " Attention\u00a0: cette corbeille est désactivée." : ""}`
     : "État de la corbeille illisible.";
@@ -38,7 +46,7 @@ export function rendreCorbeille() {
 
 function heure(secondes: number) {
   const d = new Date(secondes * 1000);
-  return `${date(secondes)}, ${String(d.getHours()).padStart(2, "0")} h ${String(d.getMinutes()).padStart(2, "0")}`;
+  return `${date(secondes)}, ${String(d.getHours()).padStart(2, "0")}\u00a0h\u00a0${String(d.getMinutes()).padStart(2, "0")}`;
 }
 
 function resultat(e: EntreeJournal): string {
@@ -46,6 +54,28 @@ function resultat(e: EntreeJournal): string {
   if (e.action === "compacte") return `${taille(e.libere)}<br><small class="ui-note">compacté, aucune donnée retirée</small>`;
   if (e.action === "definitif") return `${taille(e.libere)}<br><small class="ui-note">retiré par Docker, définitif</small>`;
   return taille(e.deplace);
+}
+
+/** La place retirée par jour sur les 30 derniers jours (corbeille, compactage, Docker) ; rien sous deux jours actifs. */
+function colonnesJournal(maintenant = new Date()): string {
+  const cle = (d: Date) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+  const parJour = new Map<string, number>();
+  for (const e of entrees) {
+    const action = e.action ?? "corbeille";
+    const v = action === "corbeille" ? e.deplace : action === "compacte" || action === "definitif" ? e.libere : 0;
+    if (v <= 0) continue;
+    const k = cle(new Date(e.horodatage * 1000));
+    parJour.set(k, (parJour.get(k) ?? 0) + v);
+  }
+  const points = Array.from({ length: 30 }, (_, i) => {
+    const d = new Date(maintenant);
+    d.setHours(12, 0, 0, 0);
+    d.setDate(d.getDate() - (29 - i));
+    const valeur = parJour.get(cle(d)) ?? 0;
+    return { etiquette: date(d.getTime() / 1000, maintenant), valeur, texte: taille(valeur) };
+  });
+  if (points.filter((p) => p.valeur > 0).length < 2) return "";
+  return colonnes({ points, nom: "Place retirée par jour sur 30 jours" });
 }
 
 export function rendreJournal() {
@@ -57,8 +87,9 @@ export function rendreJournal() {
       ? `${taille(total)} mis à la corbeille par Clean en ${corbeille.length} fois.`
       : "Rien n’a encore été mis à la corbeille.") +
     (compacte ? ` ${taille(compacte)} rendus à Windows en compactant des disques virtuels.` : "");
+  $("#journal-colonnes").innerHTML = colonnesJournal();
   $("#historique").innerHTML = entrees.length
-    ? `<div class="defile-tableau"><table class="tableau"><thead><tr><th scope="col">Quand</th><th scope="col">Quoi</th><th scope="col">Résultat</th></tr></thead><tbody>${entrees
+    ? `<div class="defile-tableau" tabindex="0" role="region" aria-label="Tableau de l’historique"><table class="tableau"><thead><tr><th scope="col">Quand</th><th scope="col">Quoi</th><th scope="col">Résultat</th></tr></thead><tbody>${entrees
         .map(
           (e) =>
             `<tr><td>${heure(e.horodatage)}</td><td>${echapper(e.nom)}${e.saute ? `<br><small class="ui-note">${taille(e.saute)} laissés\u00a0: fichiers en cours d’utilisation</small>` : ""}</td><td class="chiffre">${resultat(e)}</td></tr>`,

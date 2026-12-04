@@ -1,12 +1,14 @@
-// Écran « Bilan » (spec 014) : l'état du PC en une page, d'après des mesures et ce que Windows
-// rapporte. Ni note globale, ni pourcentage de « santé », et aucune recherche réseau sans clic.
+// Écran « Bilan » (spec 014, visuels de la spec 017) : l'état du PC en une page, d'après des
+// mesures et ce que Windows rapporte. Ni note globale, ni pourcentage de « santé », et aucune
+// recherche réseau sans clic.
 import { api } from "./api";
-import { $ } from "./etat";
+import { $, NIVEAUX } from "./etat";
 import { date, depuis, echapper, nombre, pluriel, taille } from "./format";
+import { jauge, segments } from "./graphiques";
 import { I } from "./icones";
 import { chercherTout, resumeMisesAJour } from "./majs";
 import type { BilanVue, DemarrageVue, SanteVue, VitesseVue } from "./types";
-import { vitessePourBilan } from "./vitesse";
+import { pastilles, vitessePourBilan } from "./vitesse";
 
 let bilan: BilanVue | null = null;
 let sante: SanteVue[] | null = null;
@@ -14,42 +16,71 @@ let vitesse: VitesseVue | null = null;
 let vitesseDemandee = false;
 let santeErreur = false;
 
+/** Le rappel que Windows ajoute à un disque sain : dit une fois sous la liste, pas à chaque disque. */
+const SAUVEGARDE = /\s*Cela ne remplace pas une sauvegarde\.?$/;
+
 function rendreDisques() {
   const zone = $("#bilan-disques");
   if (!bilan) return;
-  zone.innerHTML = bilan.volumes
+  let rappel = false;
+  const disques = bilan.volumes
     .map((v) => {
       const s = sante?.find((x) => x.volume.toUpperCase() === v.volume.toUpperCase());
-      const occupe = v.total ? Math.round(((v.total - v.libre) / v.total) * 100) : 0;
-      const etat = s
-        ? s.alerte
-          ? `<div class="ui-alert ui-alert--attention">${I.alerte}<p class="ui-alert__title">${echapper(s.phrase)}</p><p class="ui-alert__description"><button type="button" class="ui-btn ui-btn--link ui-btn--sm" data-outil="stockage">Ouvrir la page Stockage de Windows</button></p></div>`
-          : `<p class="ui-note">${echapper(s.phrase)}</p>`
-        : santeErreur
-          ? `<p class="ui-note">État non communiqué par Windows.</p>`
-          : `<p class="ui-note">État demandé à Windows…</p>`;
+      const occupe = v.total ? (v.total - v.libre) / v.total : 0;
+      let etat: string;
+      if (s?.alerte) {
+        etat = `<div class="ui-alert ui-alert--attention">${I.alerte}<p class="ui-alert__title">${echapper(s.phrase)}</p><p class="ui-alert__description"><button type="button" class="ui-btn ui-btn--link ui-btn--sm" data-outil="stockage">Ouvrir la page Stockage de Windows</button></p></div>`;
+      } else if (s) {
+        rappel ||= SAUVEGARDE.test(s.phrase);
+        const sain = s.etat === "sain";
+        etat = `<p class="bilan-disque__etat${sain ? "" : " bilan-disque__etat--inconnu"}">${sain ? I.coche : I.info}${echapper(s.phrase.replace(SAUVEGARDE, ""))}</p>`;
+      } else {
+        etat = `<p class="ui-note">${santeErreur ? "État non communiqué par Windows." : "État demandé à Windows…"}</p>`;
+      }
       return `<div class="bilan-disque">
         <div class="bilan-disque__tete"><span class="bilan-disque__nom">${echapper(v.volume)}${s?.support ? ` <span class="ui-note">${echapper(s.support)}</span>` : ""}</span><span class="chiffre">${taille(v.libre)} libres sur ${taille(v.total)}</span></div>
-        <div class="jauge" role="img" aria-label="${occupe}\u00a0% occupé"><i style="width:${occupe}%"></i></div>
+        ${jauge({ parts: [{ part: occupe }], nom: `${v.volume}\u00a0: ${Math.round(occupe * 100)}\u00a0% occupé` })}
         ${etat}
       </div>`;
     })
     .join("");
+  zone.innerHTML = disques + (rappel ? `<p class="ui-note">Cela ne remplace pas une sauvegarde.</p>` : "");
+}
+
+/** Le disque de Windows en une barre : ce qui se recrée, ce qui est à vérifier, le reste, la place libre. */
+function espaceDisque(b: BilanVue): string {
+  const v = b.volumes.find((x) => /^C:/i.test(x.volume)) ?? b.volumes[0];
+  if (!v?.total || b.recuperable === null) return "";
+  const occupe = Math.max(0, v.total - v.libre);
+  const recuperable = Math.min(b.recuperable, occupe);
+  const seRecree = Math.min(b.se_recree ?? 0, recuperable);
+  const part = (nom: string, valeur: number, couleur: string) => ({ nom, valeur, couleur, texte: taille(valeur) });
+  return segments({
+    nom: `Disque ${v.volume.replace(/\\$/, "")}`,
+    haute: true,
+    parts: [
+      part(NIVEAUX["se-recree"].nom, seRecree, NIVEAUX["se-recree"].c),
+      part(NIVEAUX["a-verifier"].nom, recuperable - seRecree, NIVEAUX["a-verifier"].c),
+      part("Autres fichiers", occupe - recuperable, "var(--f-autres)"),
+      part("Libre", v.libre, "var(--muted)"),
+    ],
+  });
 }
 
 function rendreVider() {
   if (!bilan) return;
-  const morceaux: string[] = [];
-  if (bilan.recuperable !== null && bilan.mesure_le !== null) {
-    const dont = bilan.se_recree !== null && bilan.se_recree < bilan.recuperable ? `, dont ${taille(bilan.se_recree)} qui se recréent seuls` : "";
-    morceaux.push(`<span class="chiffre bilan__chiffre">${taille(bilan.recuperable)}</span> peuvent partir d’après la mesure ${depuis(bilan.mesure_le)}${dont}.`);
+  const b = bilan;
+  if (b.recuperable !== null && b.mesure_le !== null) {
+    const quand = [`Mesuré ${depuis(b.mesure_le)}`, b.corbeille ? `corbeille\u00a0: ${taille(b.corbeille)}` : ""]
+      .filter(Boolean)
+      .join(" · ");
+    $("#bilan-vider").innerHTML = `<span class="chiffre bilan__chiffre">${taille(b.recuperable)}</span> peuvent partir<span class="ui-note bilan__quand">${quand}</span>`;
   } else {
-    morceaux.push("Analyse en cours…");
+    $("#bilan-vider").textContent = "Analyse en cours…";
   }
-  if (bilan.corbeille) morceaux.push(`La corbeille contient ${taille(bilan.corbeille)}.`);
-  $("#bilan-vider").innerHTML = morceaux.join(" ");
-  $("#bilan-total").textContent = bilan.total_retire
-    ? `Retiré avec Clean depuis le début\u00a0: ${taille(bilan.total_retire)} (corbeille, compactage et Docker).`
+  $("#bilan-espace").innerHTML = espaceDisque(b);
+  $("#bilan-total").textContent = b.total_retire
+    ? `Retiré avec Clean depuis le début\u00a0: ${taille(b.total_retire)} (corbeille, compactage et Docker).`
     : "";
 }
 
@@ -64,26 +95,26 @@ export function rendreMisesAJourBilan() {
     zone.textContent = "Pas encore cherchées.";
     return;
   }
-  const morceaux = [
-    r.logiciels !== null ? `${r.logiciels} ${pluriel(r.logiciels, "logiciel à mettre à jour", "logiciels à mettre à jour")}` : null,
-    r.pilotes !== null ? `${r.pilotes} ${pluriel(r.pilotes, "pilote proposé", "pilotes proposés")} par Windows Update` : null,
-  ].filter(Boolean);
-  const phrase = `${morceaux.join(", ")}${r.date ? `, cherchés le ${date(r.date)}` : ""}`;
-  // « 4 déc. » finit déjà par un point.
-  zone.innerHTML = `${phrase}${phrase.endsWith(".") ? "" : "."} <a href="#maj" class="lien">Voir les mises à jour</a>`;
+  const chiffre = (n: number | null, un: string, plusieurs: string) =>
+    n === null
+      ? ""
+      : `<p class="bilan-chiffre"><span class="bilan-chiffre__n">${nombre(n)}</span> <span>${pluriel(n, un, plusieurs)}</span></p>`;
+  zone.innerHTML = `<div class="bilan-chiffres">${chiffre(r.logiciels, "logiciel à mettre à jour", "logiciels à mettre à jour")}${chiffre(r.pilotes, "pilote proposé par Windows Update", "pilotes proposés par Windows Update")}</div>
+    <p class="ui-note">${r.date ? `Cherchées le ${date(r.date)} · ` : ""}<a href="#maj" class="lien">Voir les mises à jour</a></p>`;
 }
 
 export function rendreDemarrageBilan(v: DemarrageVue) {
   $("#bilan-demarrage").textContent = `${v.actives} ${pluriel(v.actives, "programme se lance", "programmes se lancent")} à l’ouverture de session, dont ${v.desactivables} ${pluriel(v.desactivables, "désactivable", "désactivables")}.`;
 }
 
-/** La carte « Vitesse » : le nombre de points à régler, jamais une note. */
+/** La carte « Vitesse » : le nombre de points à régler et une pastille par point, jamais une note. */
 export function rendreVitesseBilan(v: VitesseVue) {
   vitesse = v;
   const aRegler = v.constats.filter((c) => c.verdict === "a-regler");
   $("#bilan-vitesse").textContent = aRegler.length
     ? `${aRegler.length} ${pluriel(aRegler.length, "point à régler", "points à régler")}\u00a0: ${aRegler.map((c) => c.nom).join(", ")}.`
     : "Aucun point à régler.";
+  $("#bilan-points").innerHTML = pastilles(v.constats, true);
 }
 
 export function rendreProgrammesBilan(n: number) {
@@ -113,6 +144,7 @@ export async function chargerBilan() {
       if (vitesse === null) rendreVitesseBilan(v);
     } catch {
       $("#bilan-vitesse").textContent = "Mesure impossible.";
+      $("#bilan-points").innerHTML = "";
       vitesseDemandee = false;
     }
   }

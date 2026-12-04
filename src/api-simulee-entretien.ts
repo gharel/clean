@@ -706,6 +706,12 @@ const ACTIONS: Record<string, { libelle: string; outil: string } | null> = {
 
 const ORDRE = ["a-regler", "a-vous-de-voir", "non-lu", "en-ordre"];
 
+/** Les jauges du cœur (spec 017) : mémoire 9,8 sur 16 Go ; C: 180,3 Go libres sur 924, minimum 50 Go. */
+const JAUGES: Record<string, { part: number; seuil: number | null }> = {
+  memoire: { part: 9.8 / 16, seuil: 0.85 },
+  disque: { part: 1 - 180.3 / 924, seuil: 1 - 50 / 924 },
+};
+
 function vitesseSimulee(scenario: string, processus: boolean): VitesseVue {
   const programmes = [
     { nom: "navigateur", processus: 24, memoire: 2.4 * GO, processeur: 6.2 },
@@ -759,6 +765,7 @@ function vitesseSimulee(scenario: string, processus: boolean): VitesseVue {
             : id === "processeur"
               ? [...programmes].filter((p) => p.processeur >= 0.5).sort((a, b) => b.processeur - a.processeur)
               : [],
+      jauge: scenario === "vitesse-illisible" ? null : (JAUGES[id] ?? null),
     }))
     .sort((a, b) => ORDRE.indexOf(a.verdict) - ORDRE.indexOf(b.verdict));
   return { constats, a_regler: constats.filter((c) => c.verdict === "a-regler").length, processus, date: maintenant() };

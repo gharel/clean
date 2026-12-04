@@ -65,17 +65,19 @@
           <section class="ui-card bilan__carte" aria-labelledby="titre-bilan-vider">
             <h2 class="ui-card__title" id="titre-bilan-vider"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/><path d="M13 6h8"/><path d="M13 12h8"/><path d="M13 18h8"/></svg>Nettoyage</h2>
             <p id="bilan-vider" aria-live="polite"></p>
+            <div id="bilan-espace"></div>
             <div><button type="button" class="ui-btn" data-action="voir-a-vider">Préparer le nettoyage</button></div>
           </section>
           <section class="ui-card bilan__carte" aria-labelledby="titre-bilan-maj">
             <h2 class="ui-card__title" id="titre-bilan-maj"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/></svg>Mises à jour</h2>
-            <p id="bilan-maj" aria-live="polite">Pas encore cherchées.</p>
+            <div id="bilan-maj" aria-live="polite">Pas encore cherchées.</div>
             <div><button type="button" class="ui-btn ui-btn--outline" data-action="bilan-chercher-maj">Chercher les mises à jour</button></div>
-            <p class="ui-note">winget et Windows Update interrogent les serveurs de Microsoft et des éditeurs, seulement quand vous cliquez.</p>
+            <p class="ui-note">Au clic seulement, par winget et Windows Update.</p>
           </section>
           <section class="ui-card bilan__carte" aria-labelledby="titre-bilan-vitesse">
             <h2 class="ui-card__title" id="titre-bilan-vitesse"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></svg>Vitesse</h2>
             <p id="bilan-vitesse" aria-live="polite">Mesure en cours…</p>
+            <div id="bilan-points"></div>
             <p class="ui-note" id="bilan-demarrage">Lecture du démarrage…</p>
             <div><button type="button" class="ui-btn ui-btn--outline" data-aller="vitesse">Ouvrir Vitesse</button></div>
           </section>
@@ -228,19 +230,19 @@
         </div>
         <div id="statut-vitesse" role="status" aria-live="polite"></div>
         <p id="resume-vitesse"></p>
+        <div id="points-vitesse"></div>
         <div class="vitesse" id="liste-vitesse"></div>
         <section class="ui-card" aria-labelledby="titre-outils-windows">
           <div class="ui-card__header">
             <h2 class="ui-card__title" id="titre-outils-windows">Outils de Windows</h2>
-            <p class="ui-card__description">Les réglages se font là, sous vos yeux.</p>
           </div>
-          <dl class="outils">
-            <div><dt><button type="button" class="ui-btn ui-btn--link" data-outil="gestionnaire-processus">Gestionnaire des tâches</button></dt><dd>Les programmes ouverts, leur mémoire et leur processeur, en direct.</dd></div>
-            <div><dt><button type="button" class="ui-btn ui-btn--link" data-outil="moniteur-ressources">Moniteur de ressources</button></dt><dd>L’activité du disque et du réseau, programme par programme.</dd></div>
-            <div><dt><button type="button" class="ui-btn ui-btn--link" data-outil="optimiser-lecteurs">Optimiser les lecteurs</button></dt><dd>L’optimisation planifiée de Windows, disque par disque.</dd></div>
-            <div><dt><button type="button" class="ui-btn ui-btn--link" data-outil="options-performances">Options de performances</button></dt><dd>Les effets visuels, et la mémoire virtuelle dans l’onglet Avancé. Couper les animations rend l’affichage plus vif à l’œil&nbsp;; les programmes ne vont pas plus vite.</dd></div>
-            <div><dt><button type="button" class="ui-btn ui-btn--link" data-outil="alimentation">Alimentation</button></dt><dd>Le mode d’alimentation, la mise en veille et l’écran.</dd></div>
-          </dl>
+          <ul class="outils">
+            <li><button type="button" class="outil" data-outil="gestionnaire-processus"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect width="16" height="16" x="4" y="4" rx="2"/><rect width="6" height="6" x="9" y="9" rx="1"/><path d="M15 2v2"/><path d="M15 20v2"/><path d="M2 15h2"/><path d="M2 9h2"/><path d="M20 15h2"/><path d="M20 9h2"/><path d="M9 2v2"/><path d="M9 20v2"/></svg><span class="outil__nom">Gestionnaire des tâches</span><span class="outil__detail">Programmes ouverts, mémoire et processeur, en direct.</span></button></li>
+            <li><button type="button" class="outil" data-outil="moniteur-ressources"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/></svg><span class="outil__nom">Moniteur de ressources</span><span class="outil__detail">Activité du disque et du réseau, programme par programme.</span></button></li>
+            <li><button type="button" class="outil" data-outil="optimiser-lecteurs"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><line x1="22" x2="2" y1="12" y2="12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/><line x1="6" x2="6.01" y1="16" y2="16"/><line x1="10" x2="10.01" y1="16" y2="16"/></svg><span class="outil__nom">Optimiser les lecteurs</span><span class="outil__detail">L’optimisation planifiée de Windows, disque par disque.</span></button></li>
+            <li><button type="button" class="outil" data-outil="options-performances"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><line x1="21" x2="14" y1="4" y2="4"/><line x1="10" x2="3" y1="4" y2="4"/><line x1="21" x2="12" y1="12" y2="12"/><line x1="8" x2="3" y1="12" y2="12"/><line x1="21" x2="16" y1="20" y2="20"/><line x1="12" x2="3" y1="20" y2="20"/><line x1="14" x2="14" y1="2" y2="6"/><line x1="8" x2="8" y1="10" y2="14"/><line x1="16" x2="16" y1="18" y2="22"/></svg><span class="outil__nom">Options de performances</span><span class="outil__detail">Effets visuels et mémoire virtuelle. Couper les animations rend l’affichage plus vif, pas les programmes.</span></button></li>
+            <li><button type="button" class="outil" data-outil="alimentation"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/></svg><span class="outil__nom">Alimentation</span><span class="outil__detail">Mode d’alimentation, veille et écran.</span></button></li>
+          </ul>
         </section>
       </section>
 
@@ -256,6 +258,7 @@
         </div>
         <div id="statut-demarrage" role="status" aria-live="polite"></div>
         <p id="resume-demarrage"></p>
+        <div id="groupes-demarrage"></div>
         <div class="demarrage" id="liste-demarrage"></div>
       </section>
 
@@ -263,14 +266,15 @@
         <div class="ecran__tete">
           <div>
             <h1 id="titre-maj">Mises à jour</h1>
-            <p class="ui-note"><strong>Clean n’envoie rien.</strong> Pour chercher des mises à jour, il demande à Windows (winget, Windows Update), qui se connecte à Internet, seulement quand vous cliquez. Clean compare ensuite les versions par des règles fixes, sans IA ni service en ligne.</p>
+            <p class="ui-note"><strong>Clean n’envoie rien.</strong> Il compare les versions par des règles fixes, sans IA ni service en ligne.</p>
           </div>
         </div>
+        <div class="flux-maj" id="flux-maj"></div>
         <section class="ui-card" aria-labelledby="titre-logiciels">
           <div class="maj__tete">
             <div>
               <h2 class="ui-card__title" id="titre-logiciels">Logiciels</h2>
-              <p class="ui-card__description">winget, l’outil de Windows, interroge les serveurs de Microsoft et des éditeurs.</p>
+              <p class="ui-card__description">Par winget, l’outil de Windows.</p>
             </div>
             <div class="ecran__actions">
               <button type="button" class="ui-btn ui-btn--sm" data-action="chercher-logiciels">Chercher les mises à jour</button>
@@ -288,7 +292,7 @@
           <div class="maj__tete">
             <div>
               <h2 class="ui-card__title" id="titre-pilotes">Pilotes</h2>
-              <p class="ui-card__description">Windows Update interroge les serveurs de Microsoft. Clean montre et compare&nbsp;; l’installation se fait dans Windows Update.</p>
+              <p class="ui-card__description">Par Windows Update. Clean montre et compare&nbsp;; l’installation se fait dans Windows Update.</p>
             </div>
             <div class="ecran__actions">
               <button type="button" class="ui-btn ui-btn--sm ui-btn--outline" data-action="chercher-pilotes">Chercher les pilotes</button>
@@ -309,7 +313,7 @@
             <div class="corbeille-carte__texte">
               <h2 class="ui-card__title" id="titre-corbeille">Corbeille</h2>
               <span class="chiffre" data-corbeille></span>
-              <div class="jauge" aria-hidden="true"><i id="jauge-corbeille" style="width:0"></i></div>
+              <div id="jauge-corbeille"></div>
               <p class="ui-note" id="capacite-corbeille"></p>
             </div>
             <div class="ecran__actions">
@@ -323,6 +327,7 @@
             <h2 class="ui-card__title" id="titre-historique">Historique</h2>
             <p class="ui-card__description" id="total-libere"></p>
           </div>
+          <div id="journal-colonnes"></div>
           <div id="historique"></div>
         </section>
       </section>
@@ -455,7 +460,8 @@
 <dialog class="dialogue" id="dlg-apercu" aria-labelledby="apercu-titre">
   <div class="dialogue__corps">
     <h2 id="apercu-titre">Préparation de l’aperçu…</h2>
-    <p>Rien n’est perdu tant que la corbeille n’est pas vidée. La place se libère au moment du vidage.</p>
+    <div id="apercu-frise"></div>
+    <p class="ui-note">Rien n’est perdu avant le vidage de la corbeille, qui libère la place.</p>
     <div id="apercu-groupes" style="display:grid;gap:16px"></div>
     <div id="apercu-alertes" style="display:grid;gap:12px"></div>
     <div id="apercu-progression" hidden><div class="progression"><i></i></div><p class="ui-note" role="status"></p></div>

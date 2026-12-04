@@ -5,6 +5,7 @@
 import { api } from "./api";
 import { $ } from "./etat";
 import { echapper, pluriel, taille } from "./format";
+import { barre, jauge } from "./graphiques";
 import { I } from "./icones";
 import type { ConstatVitesse, VerdictVitesse, VitesseVue } from "./types";
 
@@ -20,6 +21,37 @@ const VERDICTS: Record<VerdictVitesse, { texte: string; badge: string; icone: st
   "en-ordre": { texte: "En ordre", badge: "ui-badge--success", icone: I.coche },
 };
 
+/** L'icône de chaque point mesuré (décorative : le nom est écrit à côté). */
+const ICONES: Record<string, string> = {
+  redemarrage: I.redemarrage,
+  memoire: I.memoire,
+  processeur: I.processeur,
+  disque: I.disque,
+  optimisation: I.couches,
+  alimentation: I.prise,
+  echange: I.echange,
+  antivirus: I.bouclier,
+  demarrage: I.demarrage,
+};
+
+/**
+ * Une pastille par point mesuré : l'icône du verdict et le nom ; le verdict en clair au survol et
+ * pour les lecteurs d'écran. `regrouper` réunit les points en ordre en une seule pastille (le bilan).
+ */
+export function pastilles(constats: ConstatVitesse[], regrouper = false): string {
+  const enOrdre = regrouper ? constats.filter((c) => c.verdict === "en-ordre") : [];
+  const montres = regrouper ? constats.filter((c) => c.verdict !== "en-ordre") : constats;
+  const groupe = enOrdre.length
+    ? `<li class="point point--en-ordre" title="${echapper(enOrdre.map((c) => c.nom).join(", "))}">${I.coche}<span>${enOrdre.length} ${pluriel(enOrdre.length, "point en ordre", "points en ordre")}</span></li>`
+    : "";
+  return `<ul class="points" aria-label="Points mesurés">${montres
+    .map((c) => {
+      const v = VERDICTS[c.verdict];
+      return `<li class="point point--${c.verdict}" title="${echapper(`${c.nom}\u00a0: ${v.texte}`)}">${v.icone}<span>${echapper(c.nom)}</span><span class="sr-only">\u00a0: ${v.texte.toLowerCase()}</span></li>`;
+    })
+    .join("")}${groupe}</ul>`;
+}
+
 /** Une mesure à la fois, dans l'ordre des demandes. */
 function enFile(processus: boolean): Promise<VitesseVue> {
   const suivante = file.catch(() => {}).then(() => api.mesurerVitesse(processus));
@@ -29,7 +61,7 @@ function enFile(processus: boolean): Promise<VitesseVue> {
 
 function heure(secondes: number): string {
   const d = new Date(secondes * 1000);
-  return `${d.getHours()} h ${String(d.getMinutes()).padStart(2, "0")}`;
+  return `${d.getHours()}\u00a0h\u00a0${String(d.getMinutes()).padStart(2, "0")}`;
 }
 
 function statut(html: string) {
@@ -45,22 +77,39 @@ function bouton(c: ConstatVitesse): string {
 
 function programmes(c: ConstatVitesse): string {
   if (!c.programmes.length) return "";
-  const valeur = (p: ConstatVitesse["programmes"][number]) =>
-    c.id === "processeur" ? `${Math.round(p.processeur)} %` : taille(p.memoire);
-  const titre = c.id === "processeur" ? "Les plus actifs pendant la mesure" : "Les plus gros en mémoire";
+  type P = ConstatVitesse["programmes"][number];
+  const cpu = c.id === "processeur";
+  const mesure = (p: P) => (cpu ? p.processeur : p.memoire);
+  const max = Math.max(0, ...c.programmes.map(mesure));
+  const valeur = (p: P) => (cpu ? `${Math.round(p.processeur)}\u00a0%` : taille(p.memoire));
+  const titre = cpu ? "Les plus actifs pendant la mesure" : "Les plus gros en mémoire";
   return `<p class="ui-note">${titre}&nbsp;:</p><ul class="constat__programmes">${c.programmes
     .map(
       (p) =>
-        `<li><span class="mono">${echapper(p.nom)}</span><span class="ui-note">${p.processus} ${pluriel(p.processus, "processus", "processus")}</span><span>${valeur(p)}</span></li>`,
+        `<li><span class="constat__prog-nom"><span class="mono">${echapper(p.nom)}</span><span class="ui-note">${p.processus}\u00a0processus</span></span>${barre(max ? mesure(p) / max : 0)}<span class="chiffre">${valeur(p)}</span></li>`,
     )
     .join("")}</ul>`;
+}
+
+/** La mesure et le seuil de Clean en jauge, quand le cœur a un nombre (mémoire, disque, fichier d'échange fixe). */
+function jaugeDe(c: ConstatVitesse): string {
+  if (!c.jauge) return "";
+  const { part, seuil } = c.jauge;
+  const pc = (x: number) => `${Math.round(x * 100)}\u00a0%`;
+  const franchi = seuil !== null && part >= seuil;
+  return jauge({
+    parts: [{ part, ton: franchi ? "attention" : "marque" }],
+    seuil,
+    nom: `${c.nom}\u00a0: ${pc(part)}${seuil !== null ? `, seuil de Clean à ${pc(seuil)}` : ""}`,
+  });
 }
 
 function constat(c: ConstatVitesse): string {
   const v = VERDICTS[c.verdict];
   return `<li class="constat constat--${c.verdict}" data-constat="${echapper(c.id)}">
-    <div class="constat__tete"><h2 class="constat__nom">${echapper(c.nom)}</h2><span class="ui-badge ${v.badge}">${v.icone}${v.texte}</span></div>
+    <div class="constat__tete"><h2 class="constat__nom">${ICONES[c.id] ?? ""}${echapper(c.nom)}</h2><span class="ui-badge ${v.badge}">${v.icone}${v.texte}</span></div>
     <p class="constat__valeur">${echapper(c.valeur)}</p>
+    ${jaugeDe(c)}
     ${c.phrase ? `<p>${echapper(c.phrase)}</p>` : ""}
     ${programmes(c)}
     <p class="ui-note constat__seuil">Seuil de Clean&nbsp;: ${echapper(c.seuil)}</p>
@@ -78,6 +127,7 @@ function rendre() {
     ? `${v.a_regler} ${pluriel(v.a_regler, "point à régler", "points à régler")}`
     : "Aucun point à régler";
   $("#resume-vitesse").textContent = `${resume}${voir ? `, ${voir} à voir` : ""}. Mesuré à ${heure(v.date)}.`;
+  $("#points-vitesse").innerHTML = pastilles(v.constats);
   $("#liste-vitesse").innerHTML = `${visibles.length ? `<ul class="constats">${visibles.map(constat).join("")}</ul>` : ""}
     ${
       enOrdre.length

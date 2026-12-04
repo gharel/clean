@@ -17,6 +17,7 @@ import {
   tailleDe,
 } from "./etat";
 import { age, date, depuis, duree, echapper, nombre, pluriel, taille } from "./format";
+import { barre, frise, jauge, legende, TONS } from "./graphiques";
 import { I } from "./icones";
 import type { ApercuVue, EmplacementMesure, LigneMesure, RegleVue } from "./types";
 
@@ -130,12 +131,16 @@ function rendreDisque() {
 }
 
 function rendreNiveaux() {
-  $("#niveaux").innerHTML = (Object.entries(NIVEAUX) as [keyof typeof NIVEAUX, (typeof NIVEAUX)[keyof typeof NIVEAUX]][])
-    .map(([id, n]) => {
-      const t = etat.regles.filter((r) => r.niveau === id).reduce((s, r) => s + tailleDe(r.id), 0);
-      return `<button type="button" class="niveau" data-niveau="${id}" aria-pressed="${etat.niveau === id}">
+  const niveaux = Object.entries(NIVEAUX) as [keyof typeof NIVEAUX, (typeof NIVEAUX)[keyof typeof NIVEAUX]][];
+  const tailles = niveaux.map(([id]) => etat.regles.filter((r) => r.niveau === id).reduce((s, r) => s + tailleDe(r.id), 0));
+  const tout = tailles.reduce((s, t) => s + t, 0);
+  // L'explication du niveau passe dans l'info-bulle (et reste dans l'aide des badges) ; la barre dit sa part.
+  $("#niveaux").innerHTML = niveaux
+    .map(([id, n], i) => {
+      const t = tailles[i] ?? 0;
+      return `<button type="button" class="niveau" data-niveau="${id}" aria-pressed="${etat.niveau === id}" title="${echapper(n.texte)}">
       <span class="niveau__titre"><i style="--c:${n.c}"></i>${n.nom}</span>
-      <span class="chiffre">${sansDonnees() ? "…" : taille(t)}</span><p>${n.texte}</p></button>`;
+      <span class="chiffre">${sansDonnees() ? "…" : taille(t)}</span>${barre(tout ? t / tout : 0, n.c)}</button>`;
     })
     .join("");
   const vert = etat.regles.filter((r) => r.niveau === "se-recree").reduce((s, r) => s + tailleDe(r.id), 0);
@@ -222,6 +227,9 @@ function emplacementHTML(r: RegleVue, groupe: EmplacementMesure[]): string {
   </li>`;
 }
 
+/** La plus grosse taille affichée : chaque ligne s'y compare (barre fine à la couleur de sa famille). */
+let plusGros = 0;
+
 function ligneHTML(r: RegleVue): string {
   const mesure = etat.lignes.get(r.id);
   const attente = etat.enAttente.has(r.id);
@@ -265,13 +273,19 @@ function ligneHTML(r: RegleVue): string {
       <p class="ligne__meta">${meta}</p>
       ${deplier}
     </div>
-    <div class="ligne__droite"><span class="chiffre ligne__taille" ${attente ? 'aria-label="En cours de mesure"' : ""}>${tailleTexte}</span></div>
+    <div class="ligne__droite"><span class="chiffre ligne__taille" ${attente ? 'aria-label="En cours de mesure"' : ""}>${tailleTexte}</span>${mesure && mesure.taille > 0 && plusGros ? barre(tailleDe(r.id) / plusGros, `var(--f-${r.famille})`) : ""}</div>
     ${liste}
   </li>`;
 }
 
 function rendreFamilles() {
   const familles = FAMILLES.filter((f) => etat.famille === "tout" || etat.famille === f.id);
+  plusGros = Math.max(
+    0,
+    ...visibles()
+      .filter((r) => familles.some((f) => f.id === r.famille) && (!etat.niveau || r.niveau === etat.niveau))
+      .map((r) => tailleDe(r.id)),
+  );
   const html = familles
     .map((f) => {
       const regles = visibles()
@@ -398,8 +412,19 @@ function rendreApercu(a: ApercuVue) {
   ];
   if (a.corbeille && !a.blocages.length) {
     const c = a.corbeille;
+    const volume = c.volume.replace(/\\$/, "");
+    const lot: keyof typeof TONS = c.occupee + a.taille > c.max ? "attention" : "marque";
     alertes.push(
-      `<p class="ui-note">Corbeille de ${echapper(c.volume.replace(/\\$/, ""))} : ${taille(c.max)} au plus${c.max_par_defaut ? " (valeur par défaut de Windows)" : ""}, ${taille(c.occupee)} déjà dedans.</p>`,
+      `<div class="apercu-corbeille"><p class="ui-note">La corbeille de ${echapper(volume)} garde ${taille(c.max)} au plus${c.max_par_defaut ? " (valeur par défaut de Windows)" : ""}.</p>${jauge({
+        parts: [
+          { part: c.max ? c.occupee / c.max : 0, ton: "doux" },
+          { part: c.max ? a.taille / c.max : 0, ton: lot },
+        ],
+        nom: `Corbeille de ${volume}\u00a0: ${taille(c.occupee)} déjà dedans, ${taille(a.taille)} de ce lot, ${taille(c.max)} au plus`,
+      })}${legende([
+        { nom: "Déjà dedans", couleur: TONS.doux, texte: taille(c.occupee) },
+        { nom: "Ce lot", couleur: TONS[lot], texte: taille(a.taille) },
+      ])}</div>`,
     );
   }
   $("#apercu-alertes").innerHTML = alertes.join("");
@@ -409,10 +434,14 @@ function rendreApercu(a: ApercuVue) {
   valider.dataset.mode = "agir";
 }
 
+/** Le parcours d'un nettoyage : seul le vidage de la corbeille est définitif. */
+const ETAPES = ["Cocher", "Aperçu", "Corbeille", "Vider la corbeille"];
+
 export async function ouvrirApercu(s: Source = source) {
   const dialogue = $<HTMLDialogElement>("#dlg-apercu");
   source = s;
   apercu = null;
+  $("#apercu-frise").innerHTML = frise(ETAPES, 1, "Étapes du nettoyage");
   $("#apercu-titre").textContent = "Préparation de l’aperçu…";
   $("#apercu-groupes").innerHTML = `<p class="ui-note">Clean mesure exactement les fichiers sélectionnés. Rien ne bouge.</p>`;
   $("#apercu-alertes").innerHTML = "";
@@ -467,6 +496,7 @@ async function agir() {
       texte.textContent = a.nom ? `${a.nom}…` : "Terminé.";
     });
     $("#apercu-titre").textContent = `${taille(rapport.deplace)} dans la corbeille`;
+    $("#apercu-frise").innerHTML = frise(ETAPES, 3, "Étapes du nettoyage", false);
     const morceaux: string[] = [];
     if (rapport.definitifs.length) {
       morceaux.push(

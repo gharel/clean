@@ -4,6 +4,7 @@
 import { api } from "./api";
 import { $ } from "./etat";
 import { date, echapper, pluriel, taille } from "./format";
+import { flux, version } from "./graphiques";
 import { I } from "./icones";
 import type { EtapeMiseAJour, LogicielVue, LogicielsVue, Pilote, RecherchePilotes, ResumeMisesAJour } from "./types";
 
@@ -49,7 +50,8 @@ function ligneLogiciel(l: LogicielVue, ecarte: boolean): string {
     : `<button type="button" class="ui-btn ui-btn--ghost ui-btn--sm" data-ecarter="${echapper(l.id)}" aria-label="Ne plus proposer ${echapper(l.nom)}">Ne plus proposer</button>`;
   return `<li class="logiciel" data-id="${echapper(l.id)}">${caseHtml}
     <div class="logiciel__corps"><span class="logiciel__nom">${nom}</span>${notes}
-      <span class="logiciel__meta"><span class="chiffre">${echapper(l.version)} → ${echapper(l.disponible)}</span> · ${echapper(l.source || "winget")} · <span class="mono">${echapper(l.id)}</span></span></div>
+      <span class="logiciel__version">${version(l.version, l.disponible)}</span>
+      <span class="logiciel__meta">${echapper(l.source || "winget")} · <span class="mono">${echapper(l.id)}</span></span></div>
     <div class="logiciel__action">${bouton}</div>
   </li>`;
 }
@@ -170,7 +172,7 @@ function ouvrirApercu(ids: string[]) {
   $("#maj-titre").textContent = `Mettre à jour ${choisis.length} ${pluriel(choisis.length, "programme", "programmes")}\u00a0?`;
   dialogue(
     `<p>${choisis.length} ${pluriel(choisis.length, "installation", "installations, une à une")}&nbsp;: comptez plusieurs minutes.</p>
-    <ul class="dialogue__liste" tabindex="0" aria-label="Programmes mis à jour">${choisis.map((l) => `<li data-maj="${echapper(l.id)}"><span>${echapper(l.nom)}<small>${echapper(l.version)} → ${echapper(l.disponible)}</small></span><span class="maj__etat">En attente</span></li>`).join("")}</ul>
+    <ul class="dialogue__liste" tabindex="0" aria-label="Programmes mis à jour">${choisis.map((l) => `<li data-maj="${echapper(l.id)}"><span>${echapper(l.nom)}<small>${version(l.version, l.disponible)}</small></span><span class="maj__etat">En attente</span></li>`).join("")}</ul>
     ${alerte("Enregistrez votre travail", "Les installateurs peuvent demander les droits administrateur, fermer le programme ou redémarrer le PC.", "info")}
     <label class="case-confirmation"><input type="checkbox" id="accepter-licences">J’accepte les conditions de licence de ces programmes</label>`,
     `<button type="button" class="ui-btn ui-btn--outline" data-fermer>Annuler</button><button type="button" class="ui-btn" id="maj-lancer" disabled>Mettre à jour ${choisis.length} ${pluriel(choisis.length, "programme", "programmes")}</button>`,
@@ -236,14 +238,18 @@ function jour(iso: string | null) {
 }
 
 function lignePilote(p: Pilote): string {
-  const installe = p.installe
-    ? `Installé : ${echapper(p.installe.peripherique)}, ${p.installe.version ? `version ${echapper(p.installe.version)}, ` : ""}du ${jour(p.installe.date)}`
-    : "Installé : inconnu";
+  const appareil = p.installe
+    ? `Sur ${echapper(p.installe.peripherique)}${p.installe.version ? `, version installée ${echapper(p.installe.version)}` : ""}`
+    : "Pilote installé inconnu";
+  const details = [
+    p.version_titre ? `version ${echapper(p.version_titre)} d’après le titre` : "",
+    p.taille ? `${taille(p.taille)} à télécharger` : "",
+  ].filter(Boolean);
   return `<li class="pilote">
     <div class="pilote__corps"><span class="pilote__nom">${echapper(p.classe)}${p.fabricant ? ` · ${echapper(p.fabricant)}` : ""}</span>
       <span class="pilote__meta">${echapper(p.titre)}</span>
-      <span class="pilote__meta">Proposé : du ${jour(p.date)}${p.version_titre ? `, version ${echapper(p.version_titre)} d’après le titre` : ""}${p.taille ? `, ${taille(p.taille)} à télécharger` : ""}</span>
-      <span class="pilote__meta">${installe}</span>
+      <span class="pilote__dates">${version(jour(p.installe?.date ?? null), jour(p.date), { avant: "Installé", apres: "Proposé" })}</span>
+      <span class="pilote__meta">${[appareil, ...details].join(" · ")}</span>
       ${p.avertissement ? `<span class="pilote__avertissement">${I.alerte}${echapper(p.avertissement)}</span>` : ""}</div>
     <span class="ui-badge ui-badge--${p.comparaison === "plus-recent" ? "success" : "secondary"}">${COMPARAISON[p.comparaison]}</span>
   </li>`;
@@ -293,6 +299,14 @@ export async function chercherTout() {
 }
 
 export function brancherMisesAJour(surChangement: () => void) {
+  $("#flux-maj").innerHTML = flux(
+    [
+      { titre: "Clean", detail: "Demande au clic, n’envoie rien", icone: I.clic },
+      { titre: "winget et Windows Update", detail: "Outils de Windows", icone: I.telecharger },
+      { titre: "Microsoft et éditeurs", detail: "Serveurs en ligne", icone: I.globe },
+    ],
+    "Qui se connecte à Internet",
+  );
   auChangement = surChangement;
   document.addEventListener("click", (e) => {
     const b = (e.target as HTMLElement).closest<HTMLElement>("button");

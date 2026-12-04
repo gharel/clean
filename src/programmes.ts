@@ -4,6 +4,7 @@
 import { api } from "./api";
 import { $ } from "./etat";
 import { echapper, nombre, pluriel, taille } from "./format";
+import { barre, frise } from "./graphiques";
 import { I } from "./icones";
 import type { ProgrammeVue, ResteVue } from "./types";
 import { ouvrirApercu } from "./vider";
@@ -47,6 +48,9 @@ function tailleDe(p: ProgrammeVue): { texte: string; valeur: number } {
   return { texte: "", valeur: 0 };
 }
 
+/** La plus grosse taille de la liste affichée : chaque programme s'y compare. */
+let plusGros = 0;
+
 function ligne(p: ProgrammeVue): string {
   const meta = [p.editeur, p.version, p.date ? `${p.date_approximative ? "vers le " : "installé le "}${p.date.split("-").reverse().join("/")}` : null, PORTEE[p.portee]]
     .filter(Boolean)
@@ -63,7 +67,7 @@ function ligne(p: ProgrammeVue): string {
     : `<button type="button" class="ui-btn ui-btn--outline ui-btn--sm" data-desinstaller="${echapper(p.id)}" aria-label="Désinstaller ${echapper(p.nom)}">Désinstaller…</button>`;
   return `<li class="programme" data-id="${echapper(p.id)}">
     <div class="programme__corps"><span class="programme__nom">${echapper(p.nom)}</span>${protection}<span class="programme__meta">${meta}</span></div>
-    <span class="chiffre programme__taille">${t.texte}</span>
+    <div class="programme__taille"><span class="chiffre">${t.texte}</span>${t.valeur && plusGros ? barre(t.valeur / plusGros) : ""}</div>
     <div class="programme__action">${action}</div>
   </li>`;
 }
@@ -77,6 +81,7 @@ function rendre() {
   if (tri === "taille") visibles.sort((a, b) => tailleDe(b).valeur - tailleDe(a).valeur);
   else if (tri === "date") visibles.sort((a, b) => (b.date ?? "").localeCompare(a.date ?? ""));
   else visibles.sort((a, b) => a.nom.localeCompare(b.nom, "fr"));
+  plusGros = Math.max(0, ...visibles.map((p) => tailleDe(p).valeur));
   $("#compte-programmes").textContent = charge
     ? filtre
       ? `${nombre(visibles.length)} sur ${nombre(liste.length)} ${pluriel(liste.length, "programme", "programmes")}.`
@@ -106,11 +111,14 @@ export function chargerProgrammes(): Promise<void> {
       void api
         .mesurerProgrammes((t) => {
           tailles.set(t.id, t.taille);
-          const cellule = document.querySelector(`.programme[data-id="${CSS.escape(t.id)}"] .programme__taille`);
+          const cellule = document.querySelector(`.programme[data-id="${CSS.escape(t.id)}"] .programme__taille .chiffre`);
           if (cellule) cellule.textContent = taille(t.taille);
         })
         .then(() => {
-          if ($<HTMLSelectElement>("#tri-programmes").value === "taille") rendre();
+          // Toutes les tailles sont là : les barres se comparent au plus gros, le tri suit.
+          const actif = (document.activeElement as HTMLElement | null)?.dataset.desinstaller;
+          rendre();
+          if (actif) document.querySelector<HTMLElement>(`[data-desinstaller="${CSS.escape(actif)}"]`)?.focus();
         })
         .catch(() => {});
     } catch (e) {
@@ -126,8 +134,17 @@ export const nombreDeProgrammes = () => (charge ? liste.length : null);
 
 // ---------- Désinstallation ----------
 
-function corps(html: string, pied: string) {
-  $("#desinstaller-corps").innerHTML = html;
+/** Le parcours d'une désinstallation, montré en frise en tête du dialogue. */
+const etapes = (p: ProgrammeVue) => [
+  p.portee === "store" ? "Retrait par Windows" : (p.lanceur ?? "Assistant"),
+  "Vérification",
+  "Fichiers laissés",
+  "Corbeille",
+];
+
+function corps(html: string, pied: string, etape: number | null = null) {
+  const f = etape !== null && courant ? frise(etapes(courant), etape, "Étapes de la désinstallation") : "";
+  $("#desinstaller-corps").innerHTML = f + html;
   $("#desinstaller-pied").innerHTML = pied;
 }
 
@@ -163,8 +180,9 @@ function ouvrirConfirmation(p: ProgrammeVue) {
       ? `<label class="case-confirmation"><input type="checkbox" id="desinstaller-partage">Je sais que d’autres programmes peuvent en avoir besoin.</label>`
       : "";
   corps(
-    `<p>${explication}</p>${p.geste ? `<p class="ui-note">Commande de désinstallation&nbsp;:</p><p class="mono geste">${echapper(p.geste)}</p>` : ""}<p class="ui-note">Ensuite, Clean cherche les fichiers laissés dans votre profil et vous les montre avant de les mettre à la corbeille.</p>${partage}`,
+    `<p>${explication}</p>${p.geste ? `<p class="ui-note">Commande de désinstallation&nbsp;:</p><p class="mono geste">${echapper(p.geste)}</p>` : ""}${partage}`,
     `<button type="button" class="ui-btn ui-btn--outline" data-fermer>Annuler</button><button type="button" class="ui-btn" id="desinstaller-lancer"${partage ? " disabled" : ""}>${store ? "Retirer l’appli" : lanceur ? `Ouvrir ${echapper(lanceur)}` : "Ouvrir l’assistant"}</button>`,
+    0,
   );
   d.showModal();
   $<HTMLButtonElement>("#dlg-desinstaller [data-fermer]").focus();
@@ -177,6 +195,7 @@ async function lancer() {
   corps(
     `<p>En attente de l’assistant de désinstallation…</p><div class="progression progression--indeterminee" aria-hidden="true"><i></i></div><p class="ui-note">Suivez ses étapes. Quand il a fini, Clean le voit tout seul&nbsp;; sinon, cliquez sur «&nbsp;J’ai terminé&nbsp;».</p>`,
     `<button type="button" class="ui-btn" id="desinstaller-fini">J’ai terminé</button>`,
+    0,
   );
   try {
     const r = await api.desinstallerProgramme(p.id);
@@ -221,6 +240,7 @@ async function verifier(clic: boolean) {
     corps(
       `<p>${echapper(p.nom)} est encore installé&nbsp;: l’assistant a peut-être été annulé.</p>`,
       `<button type="button" class="ui-btn ui-btn--outline" id="desinstaller-reverifier">Vérifier de nouveau</button><button type="button" class="ui-btn" data-fermer>Fermer</button>`,
+      1,
     );
   }
 }
@@ -246,6 +266,7 @@ function rendreRestes(p: ProgrammeVue) {
     deplacables.length
       ? `<button type="button" class="ui-btn ui-btn--outline" data-fermer>Laisser ces fichiers</button><button type="button" class="ui-btn" id="restes-apercu">Voir l’aperçu</button>`
       : `<button type="button" class="ui-btn" data-fermer>Fermer</button>`,
+    2,
   );
   majBoutonRestes();
 }
@@ -260,7 +281,7 @@ async function montrerRestes(p: ProgrammeVue, j: number) {
   restesCherches = true;
   arreterAttente();
   $("#desinstaller-titre").textContent = `${p.nom} désinstallé`;
-  corps(`<p class="ui-note">Recherche des fichiers laissés…</p>`, "");
+  corps(`<p class="ui-note">Recherche des fichiers laissés…</p>`, "", 2);
   try {
     const trouves = await api.restesProgramme(p.id);
     if (!encoreActuel(p, j)) return;

@@ -240,7 +240,17 @@ function corbeilleReglee(): CorbeilleReglee {
     choix: [48, 100, 250].map((go) => ({ go, refus: refusTaille(go) })),
   };
 }
-const journal: EntreeJournal[] = [];
+// `?scenario=journal-rempli` : un mois d'usage, pour les colonnes du journal (spec 017).
+const journal: EntreeJournal[] =
+  scenario === "journal-rempli"
+    ? [
+        { horodatage: il_y_a(24), regle: "npm", nom: "Cache npm", action: "corbeille", detail: null, deplace: 2.1e9, saute: 0, libere: 0 },
+        { horodatage: il_y_a(17), regle: "pip", nom: "Cache de pip", action: "corbeille", detail: null, deplace: 1.4e9, saute: 0, libere: 0 },
+        { horodatage: il_y_a(9), regle: "wsl", nom: "Disque de WSL : Ubuntu", action: "compacte", detail: null, deplace: 0, saute: 0, libere: 6.3e9 },
+        { horodatage: il_y_a(3), regle: "temp", nom: "Fichiers temporaires", action: "corbeille", detail: null, deplace: 0.8e9, saute: 1.2e8, libere: 0 },
+        { horodatage: il_y_a(1), regle: "huggingface", nom: "Modèles Hugging Face", action: "corbeille", detail: null, deplace: 12.4e9, saute: 0, libere: 0 },
+      ]
+    : [];
 const apercus = new Map<number, [string, string[]][]>();
 let prochain = 1;
 const jetons = new Set<number>();

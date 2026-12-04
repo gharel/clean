@@ -4,6 +4,7 @@
 import { api } from "./api";
 import { $ } from "./etat";
 import { echapper, pluriel } from "./format";
+import { segments } from "./graphiques";
 import { I } from "./icones";
 import type { DemarrageVue, EntreeDemarrage, NiveauDemarrage, Outil } from "./types";
 
@@ -16,6 +17,13 @@ const GROUPES: { niveau: NiveauDemarrage; titre: string; texte: string }[] = [
   { niveau: "a-vous-de-voir", titre: "À vous de voir", texte: "Clean ne les connaît pas : regardez la commande qu’elles lancent." },
   { niveau: "a-garder", titre: "À laisser actifs", texte: "Sécurité, matériel, synchronisation ou mises à jour." },
 ];
+
+/** Les couleurs des trois groupes dans la barre d'ouverture (la marque, adoucie, puis un gris clair). */
+const COULEURS: Record<NiveauDemarrage, string> = {
+  desactivable: "var(--primary)",
+  "a-vous-de-voir": "color-mix(in oklab, var(--primary) 40%, var(--muted))",
+  "a-garder": "var(--f-autres)",
+};
 
 const SOURCES: Record<EntreeDemarrage["source"], string> = {
   "hkcu-run": "registre, votre compte",
@@ -57,7 +65,7 @@ function ligne(e: EntreeDemarrage): string {
     <div class="entree__corps"><span class="entree__nom">${echapper(e.nom_affiche)}</span>${badges}
       ${e.conseil ? `<span class="entree__conseil">${echapper(e.conseil)}</span>` : ""}
       <span class="entree__meta">${meta}</span>
-      <span class="entree__commande mono">${echapper(e.commande)}</span></div>
+      <details class="entree__commande"${e.niveau === "a-vous-de-voir" ? " open" : ""}><summary>Commande</summary><span class="mono">${echapper(e.commande)}</span></details></div>
     <div class="entree__action">${action}</div>
   </li>`;
 }
@@ -67,6 +75,14 @@ function rendre() {
   const v = vue;
   const coupees = v.entrees.filter((e) => e.etat === "desactivee").length;
   $("#resume-demarrage").textContent = `${v.actives} ${pluriel(v.actives, "programme se lance", "programmes se lancent")} à l’ouverture de session, dont ${v.desactivables} ${pluriel(v.desactivables, "désactivable", "désactivables")} sans rien casser.${coupees ? ` ${coupees} ${pluriel(coupees, "entrée est déjà désactivée", "entrées sont déjà désactivées")}.` : ""}`;
+  $("#groupes-demarrage").innerHTML = segments({
+    nom: "Entrées au démarrage",
+    haute: true,
+    parts: GROUPES.map((g) => {
+      const n = v.entrees.filter((e) => e.niveau === g.niveau).length;
+      return { nom: g.titre, valeur: n, couleur: COULEURS[g.niveau], texte: String(n) };
+    }),
+  });
   $("#liste-demarrage").innerHTML = GROUPES.map((g) => {
     const entrees = v.entrees.filter((e) => e.niveau === g.niveau);
     if (!entrees.length) return "";
