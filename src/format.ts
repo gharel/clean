@@ -38,6 +38,27 @@ export function depuis(secondes: number, maintenant = Date.now()): string {
   return jours === 1 ? "hier" : `il y a ${jours}${NB}jours`;
 }
 
+/**
+ * La date d'une analyse ou d'une recherche, la même partout (spec 026) : « à l’instant »,
+ * « il y a 3 minutes », « il y a 2 heures », « hier », « il y a 4 jours », puis « le 3 déc. ».
+ */
+export function quand(secondes: number, maintenant = Date.now()): string {
+  const ecart = Math.max(0, Math.round(maintenant / 1000 - secondes));
+  if (ecart < 60) return "à l’instant";
+  if (ecart < 3600) {
+    const m = Math.floor(ecart / 60);
+    return `il y a ${m}${NB}${pluriel(m, "minute", "minutes")}`;
+  }
+  if (ecart < 86400) {
+    const h = Math.floor(ecart / 3600);
+    return `il y a ${h}${NB}${pluriel(h, "heure", "heures")}`;
+  }
+  const jours = Math.floor(ecart / 86400);
+  if (jours === 1) return "hier";
+  if (jours < 7) return `il y a ${jours}${NB}jours`;
+  return `le ${date(secondes, new Date(maintenant))}`;
+}
+
 /** « Inutilisé depuis 4 mois » au-delà de 90 jours, sinon rien. */
 export function age(secondes: number, maintenant = Date.now()): string | null {
   const jours = Math.round((maintenant / 1000 - secondes) / 86400);

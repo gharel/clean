@@ -3,7 +3,7 @@
 // recherche réseau sans clic.
 import { api } from "./api";
 import { $, NIVEAUX } from "./etat";
-import { date, depuis, echapper, nombre, pluriel, taille } from "./format";
+import { echapper, nombre, pluriel, taille } from "./format";
 import { jauge, segments } from "./graphiques";
 import { I } from "./icones";
 import { chargerIcones } from "./icones-programmes";
@@ -73,9 +73,7 @@ function rendreVider() {
   if (!bilan) return;
   const b = bilan;
   if (b.recuperable !== null && b.mesure_le !== null) {
-    const quand = [`Mesuré ${depuis(b.mesure_le)}`, b.corbeille ? `corbeille\u00a0: ${taille(b.corbeille)}` : ""]
-      .filter(Boolean)
-      .join(" · ");
+    const quand = b.corbeille ? `Corbeille\u00a0: ${taille(b.corbeille)}` : "";
     $("#bilan-vider").innerHTML = `<span class="chiffre bilan__chiffre">${taille(b.recuperable)}</span> peuvent partir<span class="ui-note bilan__quand">${quand}</span>`;
   } else {
     $("#bilan-vider").textContent = "Analyse en cours…";
@@ -104,7 +102,7 @@ export function rendreMisesAJourBilan() {
   const v = vignettesLogiciels();
   zone.innerHTML = `<div class="bilan-chiffres">${chiffre(r.logiciels, "logiciel à mettre à jour", "logiciels à mettre à jour")}${chiffre(r.pilotes, "pilote proposé par Windows Update", "pilotes proposés par Windows Update")}</div>
     ${pile(v, `${v.length} ${pluriel(v.length, "logiciel à mettre à jour", "logiciels à mettre à jour")}`)}
-    <p class="ui-note">${r.date ? `Cherchées le ${date(r.date)} · ` : ""}<a href="#maj" class="lien">Voir les mises à jour</a></p>`;
+    <p class="ui-note"><a href="#maj" class="lien">Ouvrir Mises à jour</a></p>`;
   chargerIcones(zone);
 }
 

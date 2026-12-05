@@ -1,4 +1,5 @@
 // État partagé de la fenêtre, et petits outils DOM.
+import { ecrire, lire } from "./memoire";
 import type { EmplacementMesure, Espace, EtatCorbeille, Famille, LigneMesure, Niveau, RegleVue } from "./types";
 
 export const $ = <T extends Element = HTMLElement>(s: string, r: ParentNode = document) => r.querySelector(s) as T;
@@ -37,7 +38,7 @@ export const NIVEAUX: Record<Niveau, { nom: string; badge: string; c: string; te
 };
 
 export interface Etat {
-  ecran: "bilan" | "vider" | "disque" | "programmes" | "vitesse" | "demarrage" | "maj" | "journal" | "reglages";
+  ecran: "bilan" | "vider" | "disque" | "doublons" | "programmes" | "vitesse" | "demarrage" | "maj" | "journal" | "reglages";
   regles: RegleVue[];
   lignes: Map<string, LigneMesure>;
   /** Mesure affichée : sa date (secondes) et sa durée. */
@@ -56,6 +57,8 @@ export interface Etat {
   /** Emplacements décochés à la main : un projet dormant n’y est plus coché d’office. */
   decoches: Set<string>;
   ouverts: Set<string>;
+  /** Lignes et emplacements à 0 octet cachés (spec 026, retenu). */
+  masquerVides: boolean;
 }
 
 export const etat: Etat = {
@@ -74,7 +77,13 @@ export const etat: Etat = {
   coches: new Set(),
   decoches: new Set(),
   ouverts: new Set(),
+  masquerVides: lire("clean:masquer-vides", true),
 };
+
+export function reglerMasquerVides(oui: boolean) {
+  etat.masquerVides = oui;
+  ecrire("clean:masquer-vides", oui);
+}
 
 export const regle = (id: string) => etat.regles.find((r) => r.id === id);
 export const tailleDe = (id: string) => etat.lignes.get(id)?.taille ?? 0;
@@ -110,13 +119,67 @@ export function cocher(cle: string, oui: boolean) {
   }
 }
 
-/** Les dossiers de build des projets dormants sont cochés d’office (seule exception, spec 007),
- * sauf ceux qu’on a décochés à la main. */
-export function cocherDormants() {
+// ---------- Sélection retenue d'un lancement à l'autre (spec 026) ----------
+
+interface Selection {
+  coches: string[];
+  decoches: string[];
+}
+const CLE_SELECTION = "clean:selection";
+/** Les cases cochées retenues, y compris celles qui ne correspondent à rien de mesuré aujourd'hui. */
+let retenues = new Set<string>();
+/** La sélection retrouvée à l'ouverture : « Réinitialiser » la reprend. */
+let ouverture: Selection = { coches: [], decoches: [] };
+/** Après une mise à la corbeille, la sélection retenue n'est plus recochée dans cette session. */
+let avecRetenues = true;
+
+export function chargerSelection() {
+  const s = lire<Selection | null>(CLE_SELECTION, null);
+  ouverture = { coches: [...(s?.coches ?? [])].sort(), decoches: [...(s?.decoches ?? [])].sort() };
+  retenues = new Set(ouverture.coches);
+  etat.decoches = new Set(ouverture.decoches);
+}
+
+/**
+ * Retient la sélection : ce qui est coché s'ajoute, ce qui est décoché à la main s'en va. Une case
+ * qui ne correspond à rien de mesuré aujourd'hui reste en mémoire.
+ */
+export function sauverSelection() {
+  retenues = new Set([...retenues, ...etat.coches].filter((k) => !etat.decoches.has(k)));
+  ecrire(CLE_SELECTION, { coches: [...retenues].sort(), decoches: [...etat.decoches].sort() });
+}
+
+/** Vrai si la sélection a changé depuis l'ouverture. */
+export function selectionChangee(): boolean {
+  const memes = (a: string[], b: Set<string>) => a.length === b.size && a.every((k) => b.has(k));
+  return !memes(ouverture.coches, retenues) || !memes(ouverture.decoches, etat.decoches);
+}
+
+/** « Réinitialiser » : la sélection retrouvée à l'ouverture. */
+export function reprendreOuverture() {
+  retenues = new Set(ouverture.coches);
+  etat.decoches = new Set(ouverture.decoches);
+  etat.coches.clear();
+  avecRetenues = true;
+  appliquerSelection();
+  sauverSelection();
+}
+
+/** Après une mise à la corbeille : plus rien de coché à l'écran ; la sélection retenue reste pour la prochaine fois. */
+export function apresNettoyage() {
+  etat.coches.clear();
+  avecRetenues = false;
+}
+
+/**
+ * Coche ce qui était retenu et, d'office, les dossiers de build des projets dormants (spec 007),
+ * sauf ce qu'on a décoché à la main.
+ */
+export function appliquerSelection() {
   for (const r of etat.regles) {
     for (const e of choisissables(r.id)) {
       const cle = cleDe(r.id, e);
-      if (e.dormant && !etat.decoches.has(cle)) etat.coches.add(cle);
+      if ((e.dormant || (avecRetenues && retenues.has(cle))) && !etat.decoches.has(cle)) etat.coches.add(cle);
     }
   }
 }

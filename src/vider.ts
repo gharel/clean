@@ -7,7 +7,8 @@ import {
   choixPourLeCoeur,
   cleDe,
   cocher,
-  cocherDormants,
+  apresNettoyage,
+  appliquerSelection,
   cocherRegle,
   cochesDe,
   etat,
@@ -15,13 +16,18 @@ import {
   NIVEAUX,
   nettoyerCoches,
   regle,
+  reglerMasquerVides,
+  reprendreOuverture,
+  sauverSelection,
+  selectionChangee,
   tailleCochee,
   tailleDe,
 } from "./etat";
-import { age, date, depuis, duree, echapper, nombre, pluriel, taille } from "./format";
+import { age, date, duree, echapper, nombre, pluriel, taille } from "./format";
 import { barre, frise, jauge, legende, TONS } from "./graphiques";
 import { I } from "./icones";
 import { Chrono, demarrer, etapesDe, type Fin } from "./activite";
+import { avancer, commencer, finir, noter } from "./analyses";
 import { regrouperRefus, resumeGroupe } from "./activite-calcul";
 import type { ApercuVue, AvanceeApercu, EmplacementMesure, Fermeture, LigneMesure, RapportVue, RegleVue } from "./types";
 
@@ -35,7 +41,8 @@ export async function chargerDerniereMesure(): Promise<void> {
   etat.lignes = new Map(mesure.lignes.map((l) => [l.id, l]));
   etat.horodatage = mesure.horodatage;
   etat.dureeMs = mesure.duree_ms;
-  cocherDormants();
+  noter("nettoyage", mesure.horodatage);
+  appliquerSelection();
 }
 
 export async function mesurer(): Promise<void> {
@@ -48,22 +55,27 @@ export async function mesurer(): Promise<void> {
   const n = etat.regles.length;
   $("#chrono-vider").hidden = false;
   const chrono = new Chrono(() => document.querySelector<HTMLElement>("#chrono-vider"));
+  commencer("nettoyage");
+  let abouti = false;
   try {
     const mesure = await api.mesurer((ligne: LigneMesure) => {
       etat.lignes.set(ligne.id, ligne);
       etat.enAttente.delete(ligne.id);
       chrono.maj(n - etat.enAttente.size, n);
-      cocherDormants();
+      avancer("nettoyage", n - etat.enAttente.size, n);
+      appliquerSelection();
       rendreVider();
     });
     etat.lignes = new Map(mesure.lignes.map((l) => [l.id, l]));
     etat.horodatage = mesure.horodatage;
     etat.dureeMs = mesure.duree_ms;
     nettoyerCoches();
-    cocherDormants();
+    appliquerSelection();
+    abouti = true;
   } catch (e) {
     etat.erreurMesure = String(e);
   } finally {
+    finir("nettoyage", abouti, etat.horodatage ?? undefined);
     chrono.arreter();
     $("#chrono-vider").hidden = true;
     etat.mesureEnCours = false;
@@ -76,7 +88,10 @@ export async function mesurer(): Promise<void> {
 // Affichage
 // ---------------------------------------------------------------------------------------------
 
-const visibles = () => etat.regles.filter((r) => etat.lignes.has(r.id) || etat.enAttente.has(r.id));
+/** Une ligne mesurée à 0 octet (dont « Absent de ce PC ») : cachée par l'interrupteur (spec 026). */
+const vide = (id: string) => etat.lignes.has(id) && tailleDe(id) === 0;
+const presentes = () => etat.regles.filter((r) => etat.lignes.has(r.id) || etat.enAttente.has(r.id));
+const visibles = () => presentes().filter((r) => !(etat.masquerVides && vide(r.id)));
 const sansDonnees = () => etat.lignes.size === 0;
 
 function rendreNote() {
@@ -86,12 +101,12 @@ function rendreNote() {
   if (etat.mesureEnCours) {
     const faites = n - etat.enAttente.size;
     quand = `analyse en cours, ${faites} sur ${n}`;
-  } else if (etat.horodatage) {
-    quand = `mesuré ${depuis(etat.horodatage)}${etat.dureeMs !== null ? ` en ${duree(etat.dureeMs)}` : ""}`;
+  } else if (etat.horodatage && etat.dureeMs !== null) {
+    quand = `analysés en ${duree(etat.dureeMs)}`;
   } else {
-    quand = "pas encore mesuré";
+    quand = "";
   }
-  $("#note-vider").textContent = `Disque ${volume}, ${n} emplacements connus\u00a0: ${quand}.`;
+  $("#note-vider").textContent = `Disque ${volume}, ${n} emplacements connus${quand ? `, ${quand}` : ""}.`;
   const bouton = $<HTMLButtonElement>('[data-action="relancer"]');
   bouton.disabled = etat.mesureEnCours;
   const statut = $("#statut-vider");
@@ -285,12 +300,12 @@ function ligneHTML(r: RegleVue): string {
     mesure && emplacements.length === 0 ? "<span>Absent de ce PC</span>" : "",
     r.compacter && emplacements.length ? "<span>Se compacte\u00a0: aucune donnée retirée</span>" : "",
   ].join("");
-  const groupes = grouper(emplacements);
+  const groupes = grouper(etat.masquerVides ? emplacements.filter((e) => e.taille > 0) : emplacements);
   const deplier = groupes.length
     ? `<button type="button" class="deplier" data-deplier="${r.id}" aria-expanded="${ouvert}">${I.chevron}${groupes.length} ${pluriel(groupes.length, "emplacement", "emplacements")}</button>`
     : "";
   const liste =
-    ouvert && emplacements.length
+    ouvert && groupes.length
       ? `<ul class="enfants" aria-label="${echapper(r.nom)} : emplacements">${groupes.map((g) => emplacementHTML(r, g)).join("")}</ul>`
       : "";
   const tailleTexte = mesure ? taille(mesure.taille) : "…";
@@ -337,16 +352,24 @@ function rendreFamilles() {
       : actif?.dataset.deplier
         ? `[data-deplier="${actif.dataset.deplier}"]`
         : null;
+  const caches = etat.masquerVides
+    ? presentes().filter((r) => vide(r.id) && familles.some((f) => f.id === r.famille) && (!etat.niveau || r.niveau === etat.niveau)).length
+    : 0;
+  const note = caches
+    ? `<p class="ui-note familles__caches">${caches} ${pluriel(caches, "élément vide masqué", "éléments vides masqués")} (0\u00a0octet).</p>`
+    : "";
   zone.innerHTML =
-    html ||
+    (html ? html + note : "") ||
     (sansDonnees()
       ? `<div class="vide">${I.info}<span>Analyse en cours\u00a0: les emplacements apparaissent dès qu’ils sont mesurés.</span></div>`
-      : `<p class="ui-note">Rien dans cette catégorie.</p>`);
+      : `<p class="ui-note">Rien dans cette catégorie.</p>${note}`);
   for (const c of $$<HTMLInputElement>("input[data-partiel]", zone)) c.indeterminate = true;
   if (cle && zone.contains(actif) === false) $<HTMLElement>(cle, zone)?.focus();
 }
 
 export function rendreAction() {
+  const reinit = $<HTMLButtonElement>('[data-action="reinitialiser"]');
+  if (reinit) reinit.disabled = !selectionChangee();
   const barre = $("#barre-action");
   barre.hidden = etat.ecran !== "vider" || etat.coches.size === 0;
   const total = tailleCochee();
@@ -359,7 +382,23 @@ export function rendreAction() {
   $("#action-texte").innerHTML = `<strong>${taille(total)}</strong> cochés<span class="action__long"> dans ${n} ${pluriel(n, "emplacement", "emplacements")}</span>${doffice ? `<span class="action__raison"><span class="action__long">dont ${doffice} ${pluriel(doffice, "projet dormant coché d’office", "projets dormants cochés d’office")}</span><span class="action__court">dont ${doffice} d’office</span></span>` : ""}`;
 }
 
+/** Les règles affichées par les filtres en cours. */
+const affichees = () =>
+  visibles().filter((r) => (etat.famille === "tout" || r.famille === etat.famille) && (!etat.niveau || r.niveau === etat.niveau));
+
+/** « Préparer le nettoyage » du Bilan : la sélection retenue, sinon les « Se recrée seul ». */
+export function preparerDepuisBilan() {
+  if (etat.coches.size === 0) {
+    for (const r of etat.regles) if (r.niveau === "se-recree") cocherRegle(r.id, true);
+    sauverSelection();
+  }
+  rendreFamilles();
+  rendreAction();
+}
+
 export function rendreVider() {
+  const interrupteur = $<HTMLInputElement>("#masquer-vides");
+  if (interrupteur) interrupteur.checked = etat.masquerVides;
   rendreNote();
   rendreDisque();
   rendreNiveaux();
@@ -404,7 +443,7 @@ export interface Source {
 }
 const sourceCatalogue: Source = {
   preparer: (o) => api.preparer(choixPourLeCoeur(), o.laisser, o.surAvancee),
-  apres: () => etat.coches.clear(),
+  apres: apresNettoyage,
 };
 let source = sourceCatalogue;
 
@@ -753,10 +792,16 @@ export function brancherVider(apresAction: () => Promise<void>) {
   rafraichir = apresAction;
   document.addEventListener("change", (e) => {
     const c = e.target as HTMLInputElement;
+    if (c.id === "masquer-vides") {
+      reglerMasquerVides(c.checked);
+      rendreFamilles();
+      return;
+    }
     if (c.dataset.regle) cocherRegle(c.dataset.regle, c.checked);
     else if (c.dataset.cles !== undefined) {
       for (const cle of c.dataset.cles.split(" ").filter(Boolean)) cocher(cle, c.checked);
     } else return;
+    sauverSelection();
     rendreFamilles();
     rendreAction();
   });
@@ -780,15 +825,14 @@ export function brancherVider(apresAction: () => Promise<void>) {
       else etat.ouverts.add(id);
       rendreFamilles();
       $<HTMLElement>(`[data-deplier="${id}"]`)?.focus();
-    } else if (b.dataset.action === "tout-vert") {
-      for (const r of etat.regles) {
-        if (r.niveau === "se-recree") cocherRegle(r.id, true);
-      }
+    } else if (b.dataset.action === "tout-cocher" || b.dataset.action === "tout-decocher") {
+      // Les emplacements affichés : famille, niveau et interrupteur en cours (spec 026).
+      for (const r of affichees()) cocherRegle(r.id, b.dataset.action === "tout-cocher");
+      sauverSelection();
       rendreFamilles();
       rendreAction();
-    } else if (b.dataset.action === "deselectionner") {
-      for (const cle of etat.coches) etat.decoches.add(cle);
-      etat.coches.clear();
+    } else if (b.dataset.action === "reinitialiser") {
+      reprendreOuverture();
       rendreFamilles();
       rendreAction();
     } else if (b.dataset.action === "apercu") {

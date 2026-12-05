@@ -1,6 +1,7 @@
 // Écran « Démarrage » (spec 011). Clean règle seulement les entrées de votre compte (un
 // interrupteur) ; celles de la machine et les tâches planifiées se règlent dans les outils de
 // Windows, que l'écran ouvre.
+import { suivre } from "./analyses";
 import { api } from "./api";
 import { $ } from "./etat";
 import { echapper, pluriel } from "./format";
@@ -133,7 +134,7 @@ export function chargerDemarrage(): Promise<void> {
   enCours = (async () => {
     if (!vue) statut(`<p class="ui-note">Lecture des programmes lancés au démarrage…</p>`);
     try {
-      vue = await api.demarrage();
+      vue = await suivre("demarrage", api.demarrage());
       statut("");
       rendre();
       auChargement(vue);

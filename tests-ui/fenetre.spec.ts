@@ -16,7 +16,7 @@ const appels = (page: Page) =>
   page.evaluate(() => (window as unknown as { __appels: { commande: string; args: unknown }[] }).__appels);
 
 async function finDeMesure(page: Page) {
-  await expect(page.locator("#note-vider")).toContainText("mesuré à l’instant", { timeout: 10_000 });
+  await expect(page.locator('#ecran-vider [data-quand="nettoyage"]')).toHaveText("Dernière analyse\u00a0: à l’instant", { timeout: 10_000 });
 }
 
 /** Attend la fin des transitions CSS en cours (pas des animations sans fin) : axe lirait sinon une couleur
@@ -41,7 +41,7 @@ async function toutDecocher(page: Page) {
 test("affiche la dernière mesure tout de suite, puis la nouvelle au fil de l’eau", async ({ page }) => {
   const erreurs = erreursConsole(page);
   await page.goto("/#vider");
-  await expect(page.locator("#note-vider")).toContainText(/il y a 3 jours|analyse en cours/);
+  await expect(page.locator('#ecran-vider [data-quand="nettoyage"]')).toContainText(/il y a 3\u00a0jours|Analyse en cours/);
   await expect(page.locator(".ligne").first()).toBeVisible();
   await expect(page.locator("#note-vider")).toContainText("analyse en cours");
   await finDeMesure(page);
@@ -52,9 +52,11 @@ test("affiche la dernière mesure tout de suite, puis la nouvelle au fil de l’
 
 test("premier lancement : l’analyse remplit l’écran", async ({ page }) => {
   await page.goto("/?scenario=premier#vider");
-  await expect(page.locator("#note-vider")).toContainText(/analyse en cours|mesuré à l’instant/);
+  await expect(page.locator("#note-vider")).toContainText(/analyse en cours|analysés en/);
   await finDeMesure(page);
-  await expect(page.locator(".ligne")).toHaveCount(18);
+  // 18 règles, dont une vide (pnpm), masquée par défaut (spec 026).
+  await expect(page.locator(".ligne")).toHaveCount(17);
+  await expect(page.locator(".familles__caches")).toHaveText("1 élément vide masqué (0\u00a0octet).");
 });
 
 test("parcours complet : cocher, voir l’aperçu, corbeille, journal, vidage", async ({ page }) => {
@@ -261,7 +263,7 @@ test("un refus du cœur est dit, et l’aperçu se refait", async ({ page }) => 
   await expect(activite).toBeHidden();
 });
 
-test("seuls les projets dormants sont cochés d’office ; « Cocher tous les « Se recrée seul » » ne coche que le vert", async ({ page }) => {
+test("seuls les projets dormants sont cochés d’office ; « Tout cocher » ne coche que les emplacements affichés", async ({ page }) => {
   await page.goto("/#vider");
   await finDeMesure(page);
   // projet-b (151 jours) et projet-c (210 jours) dépassent les 90 jours par défaut.
@@ -277,10 +279,77 @@ test("seuls les projets dormants sont cochés d’office ; « Cocher tous les «
   await expect(page.getByLabel("Cocher projet-b")).not.toBeChecked();
   await toutDecocher(page);
   await expect(page.locator(".case:checked")).toHaveCount(0);
-  await page.getByRole("button", { name: "Cocher tous les «\u00a0Se recrée seul\u00a0»" }).click();
+  // Filtré sur « Se recrée seul » : « Tout cocher » ne coche que le vert.
+  await page.locator('[data-niveau="se-recree"]').click();
+  await page.getByRole("button", { name: "Tout cocher" }).click();
+  await page.locator('[data-niveau="se-recree"]').click();
   await expect(page.getByLabel("Cocher Modèles Hugging Face")).not.toBeChecked();
   await expect(page.getByLabel("Cocher Cache uv")).toBeChecked();
+  await page.getByRole("switch", { name: "Masquer les éléments vides" }).uncheck();
   await expect(page.getByLabel("Cocher Magasin pnpm")).toBeDisabled();
+});
+
+test.describe("Sélection retenue et éléments vides (spec 026)", () => {
+  test("les cases cochées sont retenues au lancement suivant ; « Réinitialiser » reprend celles de l’ouverture", async ({ page }) => {
+    await page.goto("/#vider");
+    await finDeMesure(page);
+    await toutDecocher(page);
+    await page.getByLabel("Cocher Cache uv").check();
+    await page.reload();
+    await finDeMesure(page);
+    // Le projet dormant décoché le reste ; seule la case cochée revient.
+    await expect(page.getByLabel("Cocher Cache uv")).toBeChecked();
+    await expect(page.locator(".case:checked")).toHaveCount(1);
+    const reinitialiser = page.getByRole("button", { name: "Réinitialiser" });
+    await expect(reinitialiser).toBeDisabled();
+    await page.getByLabel("Cocher Cache uv").uncheck();
+    await page.getByLabel("Cocher Cache npm").check();
+    await expect(reinitialiser).toBeEnabled();
+    await reinitialiser.click();
+    await expect(page.getByLabel("Cocher Cache uv")).toBeChecked();
+    await expect(page.getByLabel("Cocher Cache npm")).not.toBeChecked();
+    await expect(reinitialiser).toBeDisabled();
+  });
+
+  test("« Tout cocher » et « Tout décocher » agissent sur la famille affichée", async ({ page }) => {
+    await page.goto("/#vider");
+    await finDeMesure(page);
+    await toutDecocher(page);
+    await page.locator('[data-famille="ia"]').click();
+    await page.getByRole("button", { name: "Tout cocher" }).click();
+    await page.locator('[data-famille="tout"]').click();
+    await expect(page.getByLabel("Cocher Modèles Hugging Face")).toBeChecked();
+    await expect(page.getByLabel("Cocher Cache uv")).not.toBeChecked();
+    await page.getByRole("button", { name: "Tout décocher" }).click();
+    await expect(page.locator(".case:checked")).toHaveCount(0);
+  });
+
+  test("l’interrupteur des éléments vides est retenu", async ({ page }) => {
+    await page.goto("/#vider");
+    await finDeMesure(page);
+    const interrupteur = page.getByRole("switch", { name: "Masquer les éléments vides" });
+    await expect(interrupteur).toBeChecked();
+    await expect(page.locator('.ligne[data-id="pnpm"]')).toHaveCount(0);
+    await interrupteur.uncheck();
+    await expect(page.locator('.ligne[data-id="pnpm"]')).toContainText("Absent de ce PC");
+    await page.reload();
+    await finDeMesure(page);
+    await expect(interrupteur).not.toBeChecked();
+    await expect(page.locator('.ligne[data-id="pnpm"]')).toBeVisible();
+  });
+
+  test("dernière analyse au Bilan, et barre dans la carte pendant l’analyse", async ({ page }) => {
+    await page.goto("/?scenario=lent#bilan");
+    const carte = page.locator("#bilan-vider").locator("..");
+    await expect(carte.locator('[data-progres="nettoyage"] [role="progressbar"]')).toBeVisible();
+    await expect(carte.locator('[data-quand="nettoyage"]')).toHaveText("Analyse en cours…");
+    await expect(carte.locator('[data-quand="nettoyage"]')).toHaveText("Dernière analyse\u00a0: à l’instant", { timeout: 20_000 });
+    await expect(carte.locator('[data-progres="nettoyage"]')).toBeHidden();
+    await expect(page.locator('#ecran-bilan [data-quand="logiciels"]')).toHaveText("Dernière recherche\u00a0: jamais");
+    // Retenue au lancement suivant.
+    await page.reload();
+    await expect(page.locator('#ecran-bilan [data-quand="doublons"]')).toHaveText("Dernière recherche\u00a0: jamais");
+  });
 });
 
 test("un seul emplacement : la fenêtre envoie une clé opaque, jamais un chemin", async ({ page }) => {
@@ -785,7 +854,15 @@ test.describe("Plus gros fichiers et doublons (spec 009)", () => {
     await page.locator('[data-action="scanner"]').click();
     await expect(page.locator("#vue-disque")).toBeVisible({ timeout: 15_000 });
   }
+  /** Sans recharger la page : l'analyse du disque reste celle de la session. */
+  async function allerA(page: Page, ecran: string) {
+    await page.evaluate((e) => {
+      location.hash = `#${e}`;
+    }, ecran);
+    await expect(page.locator(`#ecran-${ecran}`)).toBeVisible();
+  }
   async function chercher(page: Page) {
+    await allerA(page, "doublons");
     await page.getByRole("button", { name: "Chercher les doublons" }).click();
     await expect(page.locator("#doublons-resultat .doublon").first()).toBeVisible({ timeout: 10_000 });
   }
@@ -871,6 +948,7 @@ test.describe("Plus gros fichiers et doublons (spec 009)", () => {
 
   test("doublons : clavier seul, la case garde le focus ; une nouvelle analyse remet à zéro", async ({ page }) => {
     await analyser(page);
+    await allerA(page, "doublons");
     await page.getByRole("button", { name: "Chercher les doublons" }).focus();
     await page.keyboard.press("Enter");
     await expect(page.locator("#doublons-resultat .doublon")).toHaveCount(3, { timeout: 10_000 });
@@ -881,9 +959,26 @@ test.describe("Plus gros fichiers et doublons (spec 009)", () => {
     await expect(caseVideo).toBeFocused();
     await page.keyboard.press("Space");
     await expect(caseVideo).not.toBeChecked();
+    await allerA(page, "disque");
     await page.locator('[data-action="scanner"]').click();
-    await expect(page.getByRole("button", { name: "Chercher les doublons" })).toBeVisible({ timeout: 15_000 });
+    await expect(page.locator("#vue-disque")).toBeVisible({ timeout: 15_000 });
+    await allerA(page, "doublons");
+    await expect(page.getByRole("button", { name: "Chercher les doublons" })).toBeVisible();
     await expect(page.locator("#doublons-resultat .doublon")).toHaveCount(0);
+  });
+
+  test("écran Doublons sans analyse : le disque d’abord, puis la recherche ; la date est retenue", async ({ page }) => {
+    const erreurs = erreursConsole(page);
+    await page.goto("/#doublons");
+    await expect(page.locator("#doublons-intro")).toContainText("il analyse d’abord C:");
+    await expect(page.locator('#ecran-doublons [data-quand="doublons"]')).toHaveText("Dernière recherche\u00a0: jamais");
+    await page.getByRole("button", { name: "Chercher les doublons" }).click();
+    await expect(page.locator("#doublons-resultat .doublon")).toHaveCount(3, { timeout: 20_000 });
+    await expect(page.locator('#ecran-doublons [data-quand="doublons"]')).toHaveText("Dernière recherche\u00a0: à l’instant");
+    expect((await appels(page)).map((a) => a.commande)).toEqual(expect.arrayContaining(["scanner_disque", "chercher_doublons"]));
+    await page.reload();
+    await expect(page.locator('#ecran-doublons [data-quand="doublons"]')).toHaveText("Dernière recherche\u00a0: à l’instant");
+    expect(erreurs).toEqual([]);
   });
 
   test("doublons : la recherche arrêtée garde les groupes trouvés ; aucun doublon est dit", async ({ page }) => {
@@ -893,6 +988,7 @@ test.describe("Plus gros fichiers et doublons (spec 009)", () => {
     await expect(page.locator("#avancee-texte")).toContainText("fichiers lus");
     await page.locator('[data-action="annuler-disque"]').click();
     await expect(page.locator("#vue-disque")).toBeVisible();
+    await allerA(page, "doublons");
     await page.getByRole("button", { name: "Chercher les doublons" }).click();
     await expect(page.locator("#doublons-avancee")).toBeVisible();
     await expect(page.locator("#doublons-avancee-texte")).toContainText("lus sur");
@@ -902,6 +998,7 @@ test.describe("Plus gros fichiers et doublons (spec 009)", () => {
     await expect(page.locator("#doublons-resultat .doublon")).toHaveCount(1);
 
     await analyser(page, "doublons-vide");
+    await allerA(page, "doublons");
     await page.getByRole("button", { name: "Chercher les doublons" }).click();
     await expect(page.locator("#doublons-resultat")).toContainText("Aucun doublon de plus de 100");
     await expect(page.locator("#doublons-action")).toBeHidden();

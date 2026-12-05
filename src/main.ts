@@ -11,7 +11,8 @@ import {
 } from "./bilan";
 import { brancherDemarrage, chargerDemarrage } from "./demarrage";
 import { brancherVitesse, chargerVitesse, dateVitesse } from "./vitesse";
-import { $, $$, etat } from "./etat";
+import { brancherAnalyses } from "./analyses";
+import { $, $$, chargerSelection, etat } from "./etat";
 import { I } from "./icones";
 import { brancherMisesAJour } from "./majs";
 import { brancherProgrammes, chargerProgrammes } from "./programmes";
@@ -22,15 +23,23 @@ import { brancherJournal, chargerCorbeille, chargerJournal } from "./journal";
 import { brancherReglages, chargerReglages } from "./reglages";
 import { brancherTheme } from "./theme";
 import { brancherVirtuels } from "./virtuels";
-import { brancherVider, chargerDerniereMesure, mesurer, montrerRegle, rendreAction, rendreVider } from "./vider";
+import {
+  brancherVider,
+  chargerDerniereMesure,
+  mesurer,
+  montrerRegle,
+  preparerDepuisBilan,
+  rendreAction,
+  rendreVider,
+} from "./vider";
 import { brancherMajClean, lancerMajClean } from "./maj-clean";
 
 for (const v of $$("[data-version]")) v.textContent = __VERSION__;
 
 // ---------- Navigation ----------
-const ECRANS = ["bilan", "vider", "disque", "programmes", "vitesse", "demarrage", "maj", "journal", "reglages"] as const;
+const ECRANS = ["bilan", "vider", "disque", "doublons", "programmes", "vitesse", "demarrage", "maj", "journal", "reglages"] as const;
 /** Les écrans rangés sous « Plus » dans les onglets du bas. */
-const SOUS_PLUS = ["disque", "vitesse", "demarrage", "journal", "reglages"];
+const SOUS_PLUS = ["disque", "doublons", "vitesse", "demarrage", "journal", "reglages"];
 /** L'écran « Vitesse » remesure à l'ouverture si sa mesure a plus de 5 minutes. */
 const VITESSE_PERIMEE = 5 * 60;
 /** Un réglage a changé la mesure du nettoyage : nouvelle mesure au retour. */
@@ -66,7 +75,7 @@ function aller(ecran: string, focus = true) {
     remesurer = false;
     void mesurer();
   }
-  if (cible === "disque") {
+  if (cible === "disque" || cible === "doublons") {
     rendreDisque();
     void chargerVolumes();
   }
@@ -152,6 +161,8 @@ async function apresVidage() {
 // ---------- Démarrage ----------
 async function demarrer() {
   brancherTheme();
+  brancherAnalyses();
+  chargerSelection();
   brancherVider(apresAction);
   brancherVirtuels(apresAction);
   brancherReglages(() => {
@@ -171,7 +182,7 @@ async function demarrer() {
   brancherMisesAJour(rendreMisesAJourBilan);
   brancherBilan(() => {
     aller("vider");
-    $<HTMLButtonElement>('[data-action="tout-vert"]').click();
+    preparerDepuisBilan();
   });
   brancherMajClean();
   aller(location.hash.slice(1) || "bilan", false);

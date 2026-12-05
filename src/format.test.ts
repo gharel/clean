@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { age, date, depuis, echapper, nombre, taille } from "./format";
+import { age, date, depuis, echapper, nombre, quand, taille } from "./format";
 
 describe("format", () => {
   it("donne les tailles comme le cœur", () => {
@@ -31,5 +31,18 @@ describe("format", () => {
 
   it("échappe le HTML", () => {
     expect(echapper(`<a href="x">'&'</a>`)).toBe("&lt;a href=&quot;x&quot;&gt;&#39;&amp;&#39;&lt;/a&gt;");
+  });
+
+  it("date une analyse de la même façon partout (spec 026)", () => {
+    const m = new Date(2026, 11, 6, 12, 0, 0).getTime();
+    const il = (s: number) => m / 1000 - s;
+    expect(quand(il(20), m)).toBe("à l’instant");
+    expect(quand(il(60), m)).toBe("il y a 1\u00a0minute");
+    expect(quand(il(3 * 60), m)).toBe("il y a 3\u00a0minutes");
+    expect(quand(il(2 * 3600), m)).toBe("il y a 2\u00a0heures");
+    expect(quand(il(30 * 3600), m)).toBe("hier");
+    expect(quand(il(4 * 86400), m)).toBe("il y a 4\u00a0jours");
+    expect(quand(new Date(2026, 10, 28).getTime() / 1000, m)).toBe("le 28\u00a0nov.");
+    expect(quand(new Date(2025, 10, 28).getTime() / 1000, m)).toBe("le 28\u00a0nov.\u00a02025");
   });
 });

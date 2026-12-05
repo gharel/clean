@@ -2,6 +2,10 @@
 
 Ce qui change pour vous, version par version. Les versions sont publiées sur la page [Releases](https://github.com/gharel/clean/releases) du dépôt.
 
+## À venir
+
+- **Retours d'usage n° 3** : le Nettoyage retient vos cases cochées d'un lancement à l'autre, pour nettoyer la même chose la fois suivante ; « Tout cocher » et « Tout décocher » agissent sur ce qui est affiché, « Réinitialiser » reprend la sélection de l'ouverture. Un interrupteur masque les éléments vides (0 octet), activé par défaut. Les doublons ont leur écran, dans la section Nettoyer : sans analyse du disque depuis l'ouverture, Clean l'analyse d'abord, puis compare. Chaque analyse et chaque recherche dit sa date de la même façon (« il y a 3 minutes », « il y a 4 jours », puis la date), retenue d'un lancement à l'autre et reprise au Bilan, où une barre suit l'analyse en cours. Le panneau des activités a les marges des autres blocs, et les libellés suivent une seule règle (« Chercher les mises à jour » pour les logiciels comme pour les pilotes, « Relancer l'analyse », « Arrêter l'analyse »).
+
 ## 0.6.0 (6 décembre 2026)
 
 - **Mises à jour de Clean** : au premier lancement, Clean demande s'il doit vérifier ses mises à jour à chaque ouverture. Si vous acceptez, il demande à GitHub s'il existe une nouvelle version et la propose dans un bandeau qui ne bloque rien, avec ses nouveautés. « Mettre à jour et relancer » télécharge l'installateur, vérifie sa signature, l'installe et relance Clean ; rien ne s'installe sans votre clic. Les Réglages ont l'interrupteur et « Vérifier maintenant ». La version portable ouvre la page de la version. Aucune donnée de Clean n'est envoyée.

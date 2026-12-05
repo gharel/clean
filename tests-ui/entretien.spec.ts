@@ -86,7 +86,7 @@ test.describe("Bilan (spec 014)", () => {
     await page.getByRole("button", { name: "Chercher les mises à jour" }).click();
     await expect(page.locator("#bilan-maj")).toContainText("6 logiciels à mettre à jour", { timeout: 10_000 });
     await expect(page.locator("#bilan-maj")).toContainText("3 pilotes proposés par Windows Update");
-    await page.locator("#bilan-maj").getByRole("link", { name: "Voir les mises à jour" }).click();
+    await page.locator("#bilan-maj").getByRole("link", { name: "Ouvrir Mises à jour" }).click();
     await expect(page.locator("#ecran-maj")).toBeVisible();
     await expect(page.locator("#liste-logiciels .logiciel")).toHaveCount(6);
   });
@@ -127,7 +127,7 @@ test.describe("Navigation", () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto("/#programmes");
     const nav = page.locator(".laterale .nav");
-    await expect(nav.locator("a")).toHaveCount(9);
+    await expect(nav.locator("a")).toHaveCount(10);
     await expect(nav.getByRole("link", { name: "Programmes" })).toHaveAttribute("aria-current", "page");
     await nav.getByRole("link", { name: "Mises à jour" }).click();
     await expect(page.locator("#ecran-maj")).toBeVisible();
@@ -547,7 +547,7 @@ test.describe("Vitesse (spec 015)", () => {
     const erreurs = erreursConsole(page);
     await page.goto("/#vitesse");
     await expect(page.getByRole("heading", { level: 1, name: "Vitesse du PC" })).toBeVisible();
-    await expect(page.locator("#resume-vitesse")).toContainText("2 points à régler, 3 à voir. Mesuré à");
+    await expect(page.locator("#resume-vitesse")).toContainText("2 points à régler, 3 à voir.");
     const constats = page.locator("#liste-vitesse > .constats > .constat");
     await expect(constats).toHaveCount(5);
     await expect(constats.first()).toHaveAttribute("data-constat", "redemarrage");
@@ -589,7 +589,7 @@ test.describe("Vitesse (spec 015)", () => {
 
   test("tout en ordre : une pastille et une ligne repliée (spec 022)", async ({ page }) => {
     await page.goto("/?scenario=vitesse-en-ordre#vitesse");
-    await expect(page.locator("#resume-vitesse")).toContainText("Aucun point à régler. Mesuré à");
+    await expect(page.locator("#resume-vitesse")).toContainText("Aucun point à régler.");
     await expect(page.locator(".constats__en-ordre summary")).toHaveText("19 points en ordre");
     await expect(page.locator(".constats__en-ordre")).not.toHaveAttribute("open", "");
     await expect(page.locator("#points-vitesse .point")).toHaveCount(1);
@@ -610,17 +610,17 @@ test.describe("Vitesse (spec 015)", () => {
     await expect(page.locator('[data-constat="memoire"] .constat__valeur')).toHaveText("Valeur non communiquée par Windows.");
     const mesures = async () => (await commandes(page)).filter((c) => c === "mesurer_vitesse").length;
     const avant = await mesures();
-    await page.locator("#liste-vitesse").getByRole("button", { name: "Mesurer de nouveau" }).click();
+    await page.locator("#liste-vitesse").getByRole("button", { name: "Relancer l’analyse" }).click();
     await expect.poll(mesures).toBe(avant + 1);
     expect(await axe(page, "#ecran-vitesse")).toEqual([]);
   });
 
   test("mesure annulée : c’est dit, et la mesure suivante repart", async ({ page }) => {
     await page.goto("/?scenario=vitesse-lente#vitesse");
-    await page.getByRole("button", { name: "Annuler la mesure" }).click();
-    await expect(page.locator("#statut-vitesse")).toContainText("Mesure annulée.");
+    await page.getByRole("button", { name: "Arrêter l’analyse" }).click();
+    await expect(page.locator("#statut-vitesse")).toContainText("Analyse arrêtée.");
     expect(await commandes(page)).toContain("annuler_vitesse");
-    await expect(page.getByRole("button", { name: "Mesurer de nouveau" })).toBeEnabled();
+    await expect(page.getByRole("button", { name: "Relancer l’analyse" })).toBeEnabled();
   });
 });
 
@@ -652,7 +652,7 @@ test.describe("Vitesse : toutes les solutions (spec 020)", () => {
     await expect(alimentation.locator(".constat__resultat--fait")).toContainText("Plan Équilibré activé.");
     await expect(alimentation.locator("[data-geste]")).toHaveCount(0);
     // La mesure suivante montre le point réglé.
-    await page.getByRole("button", { name: "Mesurer de nouveau" }).click();
+    await page.getByRole("button", { name: "Relancer l’analyse" }).click();
     await expect(page.locator("#resume-vitesse")).toContainText("1 point à régler, 3 à voir.");
     await expect(page.locator('[data-constat="alimentation"]')).toHaveClass(/constat--en-ordre/);
     await page.goto("/#journal");
@@ -830,7 +830,7 @@ test.describe("Visuels (spec 017)", () => {
   test("Aperçu et désinstallation : frises d'étapes et jauge de la corbeille", async ({ page }) => {
     // Les projets dormants, cochés d'office : un lot qui tient dans la corbeille.
     await page.goto("/#vider");
-    await expect(page.locator("#note-vider")).toContainText("mesuré à l’instant", { timeout: 10_000 });
+    await expect(page.locator('#ecran-vider [data-quand="nettoyage"]')).toHaveText("Dernière analyse\u00a0: à l’instant", { timeout: 10_000 });
     await page.locator("#barre-action").getByRole("button", { name: "Voir l’aperçu" }).click();
     await expect(page.locator("#apercu-valider")).toBeEnabled();
     await expect(page.locator('#apercu-frise [aria-current="step"]')).toContainText("Aperçu");
@@ -856,7 +856,7 @@ test.describe("Visuels (spec 017)", () => {
       expect(await deborde(page)).toBe(false);
       expect(await axe(page)).toEqual([]);
       await page.goto("/#vider");
-      await expect(page.locator("#note-vider")).toContainText("mesuré à l’instant", { timeout: 10_000 });
+      await expect(page.locator('#ecran-vider [data-quand="nettoyage"]')).toHaveText("Dernière analyse\u00a0: à l’instant", { timeout: 10_000 });
       await page.locator("#barre-action").getByRole("button", { name: "Voir l’aperçu" }).click();
       await expect(page.locator("#apercu-valider")).toBeEnabled();
       expect(await deborde(page)).toBe(false);

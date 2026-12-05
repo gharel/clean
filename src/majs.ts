@@ -2,6 +2,7 @@
 // par winget, une à une, après un aperçu et la case des licences ; les pilotes sont seulement
 // montrés et comparés : l'installation se fait dans Windows Update.
 import { type Activite, Chrono, demarrer, type Etape, type EtatEtape } from "./activite";
+import { commencer, finir } from "./analyses";
 import { api } from "./api";
 import { $ } from "./etat";
 import { date, echapper, pluriel, taille } from "./format";
@@ -24,10 +25,6 @@ let aReessayer: string[] = [];
 const alerte = (titre: string, texte: string, type: "attention" | "info" = "attention") =>
   `<div class="ui-alert ui-alert--${type}">${type === "attention" ? I.alerte : I.info}<p class="ui-alert__title">${titre}</p>${texte ? `<p class="ui-alert__description">${texte}</p>` : ""}</div>`;
 
-function heure(secondes: number) {
-  const d = new Date(secondes * 1000);
-  return `${date(secondes)} à ${String(d.getHours()).padStart(2, "0")}\u00a0h\u00a0${String(d.getMinutes()).padStart(2, "0")}`;
-}
 
 export const resumeMisesAJour = () => ({
   logiciels: logiciels && !logiciels.conditions && !logiciels.winget_absent ? logiciels.logiciels.length : null,
@@ -74,6 +71,7 @@ function ligneLogiciel(l: LogicielVue, ecarte: boolean): string {
 function rendreLogiciels() {
   // Une fois la liste là, « Mettre à jour » est le bouton principal ; chercher passe en secondaire (spec 022).
   $("#ecran-maj [data-action='chercher-logiciels']").classList.toggle("ui-btn--outline", !!logiciels?.logiciels.length);
+  libelleRecherche("chercher-logiciels", !!logiciels && !logiciels.conditions && !logiciels.winget_absent);
   const zone = $("#liste-logiciels");
   const action = $("#action-logiciels");
   action.hidden = true;
@@ -96,7 +94,6 @@ function rendreLogiciels() {
     return;
   }
   const notes = [
-    `Cherché le ${heure(v.date)}.`,
     "winget ne suit qu’une partie de vos programmes&nbsp;; les autres se mettent à jour par eux-mêmes ou depuis le site de leur éditeur.",
     v.illisibles ? `${v.illisibles} ${pluriel(v.illisibles, "ligne illisible écartée", "lignes illisibles écartées")} (jamais devinées).` : "",
     v.versions_inconnues ? `${v.versions_inconnues} ${pluriel(v.versions_inconnues, "programme dont winget ne connaît pas la version", "programmes dont winget ne connaît pas la version")} (non proposés).` : "",
@@ -135,15 +132,19 @@ export function chercherLogiciels(): Promise<void> {
     annuler.hidden = false;
     $("#statut-logiciels").innerHTML = `<div class="progression progression--indeterminee" aria-hidden="true"><i></i></div><p class="ui-note">winget cherche les mises à jour… (souvent moins d’une minute)</p><p class="ui-note chrono" data-chrono></p>`;
     new Chrono(() => document.querySelector<HTMLElement>("#statut-logiciels [data-chrono]"));
+    commencer("logiciels");
     auChangement();
+    let fin: number | null = null;
     try {
       logiciels = await api.chercherLogiciels(accepterSources);
+      if (!logiciels.conditions && !logiciels.winget_absent && !logiciels.illisible) fin = logiciels.date;
       coches.clear();
       for (const l of logiciels.logiciels) if (l.coche) coches.add(l.id);
       $("#statut-logiciels").innerHTML = "";
     } catch (e) {
       $("#statut-logiciels").innerHTML = alerte("Recherche interrompue", echapper(String(e)));
     } finally {
+      finir("logiciels", fin !== null, fin ?? undefined);
       bouton.disabled = false;
       annuler.hidden = true;
       rechercheLogiciels = null;
@@ -474,7 +475,16 @@ function lignePilote(p: Pilote): string {
   </li>`;
 }
 
+/** Le bouton de recherche d'une carte : « Chercher les mises à jour », puis « Relancer la recherche » (spec 026). */
+function libelleRecherche(action: "chercher-logiciels" | "chercher-pilotes", fait: boolean) {
+  const quoi = action === "chercher-logiciels" ? "logiciels" : "pilotes";
+  const b = $<HTMLButtonElement>(`#ecran-maj .maj__tete [data-action='${action}']`);
+  b.textContent = fait ? "Relancer la recherche" : "Chercher les mises à jour";
+  b.setAttribute("aria-label", fait ? `Relancer la recherche des ${quoi}` : `Chercher les mises à jour des ${quoi}`);
+}
+
 function rendrePilotes() {
+  libelleRecherche("chercher-pilotes", !!pilotes);
   const zone = $("#liste-pilotes");
   if (!pilotes) {
     zone.innerHTML = "";
@@ -506,13 +516,17 @@ export function chercherPilotes(): Promise<void> {
     annuler.hidden = false;
     $("#statut-pilotes").innerHTML = `<div class="progression progression--indeterminee" aria-hidden="true"><i></i></div><p class="ui-note">Windows Update cherche les pilotes… (souvent 30&nbsp;s)</p><p class="ui-note chrono" data-chrono></p>`;
     new Chrono(() => document.querySelector<HTMLElement>("#statut-pilotes [data-chrono]"));
+    commencer("pilotes");
     auChangement();
+    let abouti = false;
     try {
       pilotes = await api.chercherPilotes();
+      abouti = true;
       $("#statut-pilotes").innerHTML = "";
     } catch (e) {
       $("#statut-pilotes").innerHTML = alerte("Recherche interrompue", echapper(String(e)));
     } finally {
+      finir("pilotes", abouti);
       bouton.disabled = false;
       annuler.hidden = true;
       recherchePilotes = null;

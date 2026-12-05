@@ -1,7 +1,10 @@
-// « Espace disque » (spec 009) : les plus gros fichiers (liste virtualisée, lecture seule) et les
-// doublons de plus de 100 Mo (recherche annulable, copies cochées, aperçu de la 002).
+// « Espace disque » (spec 009) : les plus gros fichiers (liste virtualisée, lecture seule) ; écran
+// « Doublons » (spec 026) : doublons de plus de 100 Mo (recherche annulable, copies cochées, aperçu
+// de la 002), après une analyse du disque s'il n'y en a pas dans cette session.
 import { Chrono } from "./activite";
+import { avancer, commencer, estEnCours, finir } from "./analyses";
 import { api } from "./api";
+import { analyserPourDoublons, volumeAnalyse } from "./disque";
 import { $, FAMILLES } from "./etat";
 import { date, duree, echapper, nombre, pluriel, taille } from "./format";
 import { I } from "./icones";
@@ -28,6 +31,8 @@ const x = {
   doublons: null as DoublonsVue | null,
   coches: new Set<string>(),
   enCours: false,
+  /** Pendant la recherche : l'analyse du disque d'abord, puis la comparaison. */
+  phase: null as "disque" | "comparer" | null,
   avancee: null as AvanceeDisque | null,
   /** Des copies ont été retirées depuis la recherche : la liste est celle d’avant. */
   retire: false,
@@ -116,29 +121,48 @@ function proposer(d: DoublonsVue) {
 }
 
 async function chercher() {
-  const r = x.resume;
-  if (!r || x.enCours) return;
+  if (x.enCours) return;
+  if (!x.resume && estEnCours("disque")) {
+    statut(alerte("Analyse du disque en cours", "L’Espace disque analyse déjà le disque\u00a0: cherchez les doublons une fois l’analyse finie.", "info"));
+    return;
+  }
   x.enCours = true;
   x.avancee = null;
   x.retire = false;
+  x.phase = x.resume ? "comparer" : "disque";
   statut("");
   rendreDoublons();
   $<HTMLButtonElement>('[data-action="annuler-doublons"]').focus();
   const chrono = new Chrono(() => document.querySelector<HTMLElement>("#doublons-chrono"));
+  commencer("doublons");
+  let complet = false;
   try {
+    // Pas d'analyse dans cette session : celle de l'Espace disque d'abord, sans droits (spec 026).
+    const r = x.resume ?? (await analyserPourDoublons());
+    if (!r) {
+      statut(alerte("Recherche non lancée", "L’analyse du disque n’a pas abouti ou a été arrêtée\u00a0: aucun fichier n’a été comparé.", "info"));
+      return;
+    }
+    x.resume = r;
+    x.phase = "comparer";
+    rendreDoublons();
     const d = await api.chercherDoublons(r.generation, (a) => {
       x.avancee = a;
       chrono.maj(a.lus, a.a_lire > 0 ? a.a_lire : null);
+      avancer("doublons", a.lus, a.a_lire > 0 ? a.a_lire : null);
       rendreAvancee();
     });
     x.doublons = d;
+    complet = d.complet;
     proposer(d);
     if (!d.complet) statut(alerte("Recherche arrêtée", "Les groupes trouvés avant l’arrêt sont justes\u00a0; les autres fichiers n’ont pas été comparés.", "info"));
   } catch (e) {
     statut(alerte("La recherche des doublons a échoué", echapper(String(e))));
   } finally {
+    finir("doublons", complet);
     chrono.arreter();
     x.enCours = false;
+    x.phase = null;
     rendreDoublons();
     $<HTMLButtonElement>('[data-action="chercher-doublons"]').focus();
   }
@@ -153,6 +177,7 @@ function rendreAvancee() {
       ? `<span class="chiffre">${taille(a.lus)}</span> lus sur <span class="chiffre">${taille(a.a_lire)}</span> à comparer (${pourcent(part)})`
       : "Regroupement des fichiers par taille…"
     : "Regroupement des fichiers par taille…";
+  if (x.resume && !$("#doublons-etape-disque").hidden) $("#doublons-avancee-texte").textContent = "";
   $("#doublons-avancee-chemin").textContent = a?.en_cours ?? "";
 }
 
@@ -183,13 +208,21 @@ function copieHTML(c: CopieVue, g: GroupeDoublons, gi: number): string {
 
 function rendreDoublons() {
   const d = x.doublons;
-  $("#section-doublons").hidden = !x.resume;
+  $("#section-doublons").hidden = !d || x.enCours;
+  $("#doublons-intro").hidden = !!d || x.enCours;
+  const v = volumeAnalyse();
+  $("#doublons-intro-texte").textContent = x.resume
+    ? `Clean compare les fichiers de la dernière analyse de ${v} (Espace disque), sans rien modifier.`
+    : `Clean cherche dans l’analyse de l’Espace disque. Sans analyse depuis l’ouverture de Clean, il analyse d’abord ${v}, sans droits, puis compare les fichiers.`;
   const chercherB = $<HTMLButtonElement>('[data-action="chercher-doublons"]');
   chercherB.hidden = x.enCours;
   chercherB.textContent = d ? "Relancer la recherche" : "Chercher les doublons";
   chercherB.className = `ui-btn ui-btn--sm${d ? " ui-btn--outline" : ""}`;
   $('[data-action="annuler-doublons"]').hidden = !x.enCours;
   $("#doublons-avancee").hidden = !x.enCours;
+  $("#doublons-etape-disque").hidden = x.phase !== "disque";
+  $("#doublons-etape-disque-texte").textContent = `Étape 1 sur 2\u00a0: analyse de ${v}`;
+  $("#doublons-etape-comparer").hidden = x.phase !== "comparer";
   if (x.enCours) rendreAvancee();
   const zone = $("#doublons-resultat");
   if (!d || x.enCours) {
@@ -260,12 +293,17 @@ export function brancherDoublons() {
     const b = (ev.target as HTMLElement).closest<HTMLButtonElement>("button");
     if (!b || b.disabled) return;
     if (b.dataset.action === "chercher-doublons") void chercher();
-    else if (b.dataset.action === "annuler-doublons") void api.annulerDoublons();
+    else if (b.dataset.action === "annuler-doublons") {
+      // Pendant l'analyse du disque, c'est elle qu'on arrête.
+      if (x.phase === "disque") void api.annulerDisque();
+      else void api.annulerDoublons();
+    }
     else if (b.dataset.action === "apercu-doublons") {
       const copies = [...x.coches];
       void ouvrirApercu({ preparer: () => api.preparerDoublons(copies), apres: apresRetrait });
     }
   });
+  rendreDoublons();
   $("#section-doublons").addEventListener("change", (ev) => {
     const c = ev.target as HTMLInputElement;
     if (c.dataset.copie === undefined) return;

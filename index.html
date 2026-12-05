@@ -21,6 +21,7 @@
       <p class="nav__groupe" id="groupe-nettoyer">Nettoyer</p>
       <a href="#vider" data-ecran="vider"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/><path d="M13 6h8"/><path d="M13 12h8"/><path d="M13 18h8"/></svg>Nettoyage<span class="nav__compte" id="nav-recuperable"></span></a>
       <a href="#disque" data-ecran="disque"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/></svg>Espace disque</a>
+      <a href="#doublons" data-ecran="doublons"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>Doublons</a>
       <a href="#programmes" data-ecran="programmes"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z"/><path d="M12 22V12"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="m7.5 4.27 9 5.15"/></svg>Programmes</a>
       <p class="nav__groupe">Accélérer</p>
       <a href="#vitesse" data-ecran="vitesse"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></svg>Vitesse</a>
@@ -64,16 +65,26 @@
           <section class="ui-card bilan__carte" aria-labelledby="titre-bilan-disques">
             <h2 class="ui-card__title" id="titre-bilan-disques"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/></svg>Disques</h2>
             <div id="bilan-disques" class="bilan__disques"></div>
+            <div class="bilan__analyses">
+              <div class="quand-ligne"><p class="ui-note quand"><span class="quand__nom">Espace disque</span><span data-quand="disque"></span></p><div class="progres" data-progres="disque" hidden></div></div>
+              <div class="quand-ligne"><p class="ui-note quand"><span class="quand__nom">Doublons</span><span data-quand="doublons"></span></p><div class="progres" data-progres="doublons" hidden></div></div>
+            </div>
+            <div class="bilan__boutons"><button type="button" class="ui-btn ui-btn--outline" data-aller="disque">Ouvrir Espace disque</button><button type="button" class="ui-btn ui-btn--outline" data-aller="doublons">Ouvrir Doublons</button></div>
           </section>
           <section class="ui-card bilan__carte" aria-labelledby="titre-bilan-vider">
             <h2 class="ui-card__title" id="titre-bilan-vider"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/><path d="M13 6h8"/><path d="M13 12h8"/><path d="M13 18h8"/></svg>Nettoyage</h2>
             <p id="bilan-vider" aria-live="polite"></p>
             <div id="bilan-espace"></div>
+            <div class="bilan__analyses"><div class="quand-ligne"><p class="ui-note quand"><span data-quand="nettoyage"></span></p><div class="progres" data-progres="nettoyage" hidden></div></div></div>
             <div><button type="button" class="ui-btn" data-action="voir-a-vider">Préparer le nettoyage</button></div>
           </section>
           <section class="ui-card bilan__carte" aria-labelledby="titre-bilan-maj">
             <h2 class="ui-card__title" id="titre-bilan-maj"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/></svg>Mises à jour</h2>
             <div id="bilan-maj" aria-live="polite">Pas encore cherchées.</div>
+            <div class="bilan__analyses">
+              <div class="quand-ligne"><p class="ui-note quand"><span class="quand__nom">Logiciels</span><span data-quand="logiciels"></span></p><div class="progres" data-progres="logiciels" hidden></div></div>
+              <div class="quand-ligne"><p class="ui-note quand"><span class="quand__nom">Pilotes</span><span data-quand="pilotes"></span></p><div class="progres" data-progres="pilotes" hidden></div></div>
+            </div>
             <div><button type="button" class="ui-btn ui-btn--outline" data-action="bilan-chercher-maj">Chercher les mises à jour</button></div>
             <p class="ui-note">Au clic seulement, par winget et Windows Update.</p>
           </section>
@@ -82,12 +93,14 @@
             <p id="bilan-vitesse" aria-live="polite">Mesure en cours…</p>
             <div id="bilan-points"></div>
             <p class="ui-note" id="bilan-demarrage">Lecture du démarrage…</p>
+            <div class="bilan__analyses"><div class="quand-ligne"><p class="ui-note quand"><span data-quand="vitesse"></span></p><div class="progres" data-progres="vitesse" hidden></div></div></div>
             <div><button type="button" class="ui-btn ui-btn--outline" data-aller="vitesse">Ouvrir Vitesse</button></div>
           </section>
           <section class="ui-card bilan__carte" aria-labelledby="titre-bilan-programmes">
             <h2 class="ui-card__title" id="titre-bilan-programmes"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z"/><path d="M12 22V12"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="m7.5 4.27 9 5.15"/></svg>Programmes</h2>
             <p id="bilan-programmes" aria-live="polite">Lecture en cours…</p>
-            <div><button type="button" class="ui-btn ui-btn--outline" data-aller="programmes">Voir les programmes</button></div>
+            <div class="bilan__analyses"><div class="quand-ligne"><p class="ui-note quand"><span data-quand="programmes"></span></p><div class="progres" data-progres="programmes" hidden></div></div></div>
+            <div><button type="button" class="ui-btn ui-btn--outline" data-aller="programmes">Ouvrir Programmes</button></div>
           </section>
         </div>
         <p class="bilan__total" id="bilan-total"></p>
@@ -99,6 +112,7 @@
           <div>
             <h1 id="titre-vider">Nettoyage</h1>
             <p class="ui-note" id="note-vider">Emplacements connus du catalogue.</p>
+            <p class="ui-note quand" data-quand="nettoyage"></p>
             <p class="ui-note chrono" id="chrono-vider" hidden></p>
           </div>
           <div class="ecran__actions">
@@ -124,7 +138,15 @@
           <div class="defile">
             <div class="ui-tabs" role="tablist" aria-label="Familles" id="filtre-familles"></div>
           </div>
-          <button type="button" class="ui-btn ui-btn--outline ui-btn--sm" data-action="tout-vert">Cocher tous les «&nbsp;Se recrée seul&nbsp;»</button>
+          <label class="interrupteur"><input type="checkbox" role="switch" class="ui-switch" id="masquer-vides" checked>Masquer les éléments vides</label>
+        </div>
+        <div class="selection">
+          <div class="selection__boutons" role="group" aria-label="Sélection">
+            <button type="button" class="ui-btn ui-btn--outline ui-btn--sm" data-action="tout-cocher" title="Coche les emplacements affichés">Tout cocher</button>
+            <button type="button" class="ui-btn ui-btn--outline ui-btn--sm" data-action="tout-decocher" title="Décoche les emplacements affichés">Tout décocher</button>
+            <button type="button" class="ui-btn ui-btn--outline ui-btn--sm" data-action="reinitialiser" title="Reprend les cases cochées à l’ouverture de Clean" disabled>Réinitialiser</button>
+          </div>
+          <p class="ui-note">Vos cases cochées sont retenues pour la prochaine fois.</p>
         </div>
 
         <div class="familles" id="familles"></div>
@@ -135,6 +157,7 @@
           <div>
             <h1 id="titre-disque-entier">Espace disque</h1>
             <p class="ui-note" id="note-disque">Occupation du disque, dossier par dossier. Rien n’est modifié.</p>
+            <p class="ui-note quand" data-quand="disque"></p>
           </div>
           <div class="ecran__actions">
             <span id="choix-volume-zone" hidden><label class="sr-only" for="choix-volume">Volume</label><select id="choix-volume" class="ui-select ui-select--sm"></select></span>
@@ -180,31 +203,47 @@
             <div class="liste-disque liste-disque--entiere" id="liste-gros"><div class="liste-disque__espace" id="gros-espace" role="list" aria-labelledby="titre-gros"></div></div>
             <button type="button" class="ui-btn ui-btn--outline ui-btn--sm gros__plus" id="gros-plus" hidden>Voir les 100</button>
           </section>
-          <section class="ui-card" id="section-doublons" aria-labelledby="titre-doublons" hidden>
-            <div class="doublons__tete">
-              <div>
-                <h2 class="ui-card__title" id="titre-doublons">Doublons</h2>
-                <p class="ui-card__description">Les fichiers de plus de 100&nbsp;Mo présents en plusieurs exemplaires identiques (même empreinte SHA-256). Clean les lit sans rien modifier&nbsp;; les fichiers synchronisés et ceux des jeux ne sont jamais proposés.</p>
-              </div>
-              <div class="ecran__actions">
-                <button type="button" class="ui-btn ui-btn--sm" data-action="chercher-doublons">Chercher les doublons</button>
-                <button type="button" class="ui-btn ui-btn--outline ui-btn--sm" data-action="annuler-doublons" hidden>Arrêter la recherche</button>
-              </div>
-            </div>
-            <div id="statut-doublons" role="status" aria-live="polite"></div>
-            <div class="doublons__avancee" id="doublons-avancee" hidden>
-              <div class="progression" id="doublons-barre" aria-hidden="true"><i></i></div>
-              <p id="doublons-avancee-texte"></p>
-              <p class="ui-note chrono" id="doublons-chrono"></p>
-              <p class="ui-note mono" id="doublons-avancee-chemin"></p>
-            </div>
-            <div class="doublons" id="doublons-resultat"></div>
-            <div class="doublons__action" id="doublons-action" hidden>
-              <p id="doublons-action-texte" aria-live="polite"></p>
-              <button type="button" class="ui-btn" data-action="apercu-doublons">Voir l’aperçu</button>
-            </div>
-          </section>
         </div>
+      </section>
+
+      <section class="ecran" id="ecran-doublons" aria-labelledby="titre-doublons" hidden>
+        <div class="ecran__tete">
+          <div>
+            <h1 id="titre-doublons">Doublons</h1>
+            <p class="ui-note">Les fichiers de plus de 100&nbsp;Mo présents en plusieurs exemplaires identiques (même empreinte SHA-256). Clean les lit sans rien modifier&nbsp;; les fichiers synchronisés et ceux des jeux ne sont jamais proposés.</p>
+            <p class="ui-note quand" data-quand="doublons"></p>
+          </div>
+          <div class="ecran__actions">
+            <button type="button" class="ui-btn ui-btn--sm" data-action="chercher-doublons">Chercher les doublons</button>
+            <button type="button" class="ui-btn ui-btn--outline ui-btn--sm" data-action="annuler-doublons" hidden>Arrêter la recherche</button>
+          </div>
+        </div>
+        <div id="statut-doublons" role="status" aria-live="polite"></div>
+        <section class="ui-card" id="doublons-intro" aria-labelledby="titre-doublons-intro">
+          <h2 class="ui-card__title" id="titre-doublons-intro">Recherche sur tout le disque</h2>
+          <p class="ui-card__description" id="doublons-intro-texte">Clean cherche dans l’analyse de l’Espace disque. Sans analyse depuis l’ouverture de Clean, il analyse d’abord le disque, sans droits, puis compare les fichiers.</p>
+        </section>
+        <section class="ui-card doublons__avancee" id="doublons-avancee" aria-labelledby="titre-doublons-avancee" hidden>
+          <h2 class="ui-card__title" id="titre-doublons-avancee">Recherche en cours</h2>
+          <div class="doublons__etape" id="doublons-etape-disque" hidden>
+            <p id="doublons-etape-disque-texte">Étape 1 sur 2&nbsp;: analyse du disque</p>
+            <div class="progres" data-progres="disque" hidden></div>
+          </div>
+          <div class="doublons__etape" id="doublons-etape-comparer">
+            <div class="progression" id="doublons-barre" aria-hidden="true"><i></i></div>
+            <p id="doublons-avancee-texte"></p>
+          </div>
+          <p class="ui-note chrono" id="doublons-chrono"></p>
+          <p class="ui-note mono" id="doublons-avancee-chemin"></p>
+        </section>
+        <section class="ui-card" id="section-doublons" aria-labelledby="titre-doublons-resultat" hidden>
+          <h2 class="ui-card__title" id="titre-doublons-resultat">Copies identiques</h2>
+          <div class="doublons" id="doublons-resultat"></div>
+          <div class="doublons__action" id="doublons-action" hidden>
+            <p id="doublons-action-texte" aria-live="polite"></p>
+            <button type="button" class="ui-btn" data-action="apercu-doublons">Voir l’aperçu</button>
+          </div>
+        </section>
       </section>
 
       <section class="ecran" id="ecran-programmes" aria-labelledby="titre-programmes" hidden>
@@ -212,6 +251,7 @@
           <div>
             <h1 id="titre-programmes">Programmes</h1>
             <p class="ui-note">Les programmes installés, comme dans les Paramètres de Windows. Clean lance le programme de désinstallation de l’éditeur&nbsp;; il ne désinstalle jamais lui-même.</p>
+            <p class="ui-note quand" data-quand="programmes"></p>
           </div>
           <div class="ecran__actions">
             <button type="button" class="ui-btn ui-btn--outline ui-btn--sm" data-outil="applis">Ouvrir les Paramètres de Windows</button>
@@ -236,9 +276,10 @@
           <div>
             <h1 id="titre-vitesse">Vitesse du PC</h1>
             <p class="ui-note">Les points mesurés qui ralentissent un PC, et l’outil de Windows où les régler. Clean ne change un réglage que pour trois gestes proposés par la mesure, après votre accord.</p>
+            <p class="ui-note quand" data-quand="vitesse"></p>
           </div>
           <div class="ecran__actions">
-            <button type="button" class="ui-btn ui-btn--outline ui-btn--sm" data-action="mesurer-vitesse"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg>Mesurer de nouveau</button>
+            <button type="button" class="ui-btn ui-btn--outline ui-btn--sm" data-action="mesurer-vitesse"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg>Relancer l’analyse</button>
           </div>
         </div>
         <div id="statut-vitesse" role="status" aria-live="polite"></div>
@@ -338,6 +379,7 @@
           <div>
             <h1 id="titre-demarrage">Démarrage</h1>
             <p class="ui-note">Programmes lancés à l’ouverture de session. Désactiver n’efface rien&nbsp;: le programme reste installé et s’ouvre quand vous le lancez.</p>
+            <p class="ui-note quand" data-quand="demarrage"></p>
           </div>
           <div class="ecran__actions">
             <button type="button" class="ui-btn ui-btn--outline ui-btn--sm" data-outil="gestionnaire">Ouvrir le Gestionnaire des tâches</button>
@@ -362,9 +404,10 @@
             <div>
               <h2 class="ui-card__title" id="titre-logiciels"><span class="tuile-icone" data-tuile="paquet"></span>Logiciels</h2>
               <p class="ui-card__description">Par winget, l’outil de Windows.</p>
+              <p class="ui-note quand" data-quand="logiciels"></p>
             </div>
             <div class="ecran__actions">
-              <button type="button" class="ui-btn ui-btn--sm" data-action="chercher-logiciels">Chercher les mises à jour</button>
+              <button type="button" class="ui-btn ui-btn--sm" data-action="chercher-logiciels" aria-label="Chercher les mises à jour des logiciels">Chercher les mises à jour</button>
               <button type="button" class="ui-btn ui-btn--outline ui-btn--sm" data-action="annuler-logiciels" hidden>Arrêter la recherche</button>
             </div>
           </div>
@@ -380,9 +423,10 @@
             <div>
               <h2 class="ui-card__title" id="titre-pilotes"><span class="tuile-icone" data-tuile="puce"></span>Pilotes</h2>
               <p class="ui-card__description">Par Windows Update. Clean montre et compare&nbsp;; l’installation se fait dans Windows Update.</p>
+              <p class="ui-note quand" data-quand="pilotes"></p>
             </div>
             <div class="ecran__actions">
-              <button type="button" class="ui-btn ui-btn--sm ui-btn--outline" data-action="chercher-pilotes">Chercher les pilotes</button>
+              <button type="button" class="ui-btn ui-btn--sm ui-btn--outline" data-action="chercher-pilotes" aria-label="Chercher les mises à jour des pilotes">Chercher les mises à jour</button>
               <button type="button" class="ui-btn ui-btn--outline ui-btn--sm" data-action="annuler-pilotes" hidden>Arrêter la recherche</button>
               <button type="button" class="ui-btn ui-btn--outline ui-btn--sm" data-outil="windows-update">Ouvrir Windows Update</button>
             </div>
@@ -542,7 +586,6 @@
 
 <div class="action" id="barre-action" role="region" aria-label="Sélection" hidden>
   <p class="action__texte" id="action-texte"></p>
-  <button type="button" class="ui-btn ui-btn--link ui-btn--sm" data-action="deselectionner">Tout décocher</button>
   <button type="button" class="ui-btn" data-action="apercu"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.06 12.35a1 1 0 0 1 0-.7 10.75 10.75 0 0 1 19.88 0 1 1 0 0 1 0 .7 10.75 10.75 0 0 1-19.88 0"/><circle cx="12" cy="12" r="3"/></svg>Voir l’aperçu</button>
 </div>
 
@@ -559,6 +602,7 @@
     <h2 id="plus-titre">Autres écrans</h2>
     <nav class="nav" aria-labelledby="plus-titre">
       <a href="#disque" data-ecran="disque" data-fermer><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/></svg>Espace disque</a>
+      <a href="#doublons" data-ecran="doublons" data-fermer><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>Doublons</a>
       <a href="#vitesse" data-ecran="vitesse" data-fermer><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></svg>Vitesse</a>
       <a href="#demarrage" data-ecran="demarrage" data-fermer><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.77.04"/></svg>Démarrage</a>
       <a href="#journal" data-ecran="journal" data-fermer><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg>Journal et corbeille</a>

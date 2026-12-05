@@ -173,7 +173,12 @@ main { flex: 1; width: 100%; max-width: 1100px; padding: 24px 16px calc(96px + v
 .filtres { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .defile { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
 .defile .ui-tabs__trigger { flex: none; white-space: nowrap; }
-.filtres .ui-btn { margin-left: auto; }
+.interrupteur { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; margin-left: auto; font-size: var(--text-sm); cursor: pointer; }
+/* Sélection du Nettoyage (spec 026) : sur les emplacements affichés, retenue d'un lancement à l'autre. */
+.selection { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-top: -12px; }
+.selection__boutons { display: flex; flex-wrap: wrap; gap: 8px; }
+.selection .ui-note { margin: 0; }
+.familles__caches { margin: 0; }
 
 /* ---------- Familles et lignes ---------- */
 .familles { display: grid; gap: 28px; }
@@ -812,10 +817,11 @@ button.point:focus-visible, .constat:focus-visible { outline: 2px solid var(--ri
 @media (forced-colors: active) { .vignette, .tuile-icone, .g-version__change { forced-color-adjust: auto; border: 1px solid CanvasText; } }
 
 /* Activités (spec 025) : les gestes longs, suivis sur tous les écrans sans bloquer. */
-.activites { position: sticky; top: 64px; z-index: 3; display: grid; gap: 8px; margin: 0 0 12px; max-height: calc(100vh - 140px); overflow-y: auto; }
+/* Mêmes écarts que les autres blocs (spec 026) : l'espace entre les blocs d'un écran, le rayon et le remplissage des cartes. */
+.activites { position: sticky; top: 64px; z-index: 3; display: grid; gap: 16px; margin: 0 0 24px; max-height: calc(100vh - 140px); overflow-y: auto; }
 .activites[hidden] { display: none; }
 .activite__resume { font-size: var(--text-sm); }
-.activite { display: grid; gap: 8px; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--card); box-shadow: var(--shadow-sm, 0 1px 3px rgb(0 0 0 / 0.08)); }
+.activite { display: grid; gap: 12px; padding: var(--card-p); border: 1px solid var(--border); border-radius: var(--radius-xl); background: var(--card); box-shadow: var(--shadow-sm, 0 1px 3px rgb(0 0 0 / 0.08)); }
 .activite[data-etat="fini"] { box-shadow: none; }
 .activite p { margin: 0; }
 .activite__tete { display: flex; align-items: baseline; justify-content: space-between; gap: 8px 12px; }
@@ -846,4 +852,19 @@ button.point:focus-visible, .constat:focus-visible { outline: 2px solid var(--ri
 .activite__bilan details summary { cursor: pointer; }
 .activite__bilan ul { margin: 4px 0 0; padding-left: 18px; overflow-wrap: anywhere; }
 .chrono { font-size: var(--text-xs); font-variant-numeric: tabular-nums; }
+/* Dernière analyse et avancée (spec 026), dans les écrans et les cartes du Bilan. */
+.quand { margin: 0; font-variant-numeric: tabular-nums; }
+.quand__nom { font-weight: 500; color: var(--foreground); }
+.quand__nom::after { content: " · "; font-weight: 400; color: var(--muted-foreground); }
+.quand-ligne { display: grid; gap: 6px; }
+.progres { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px; }
+.progres[hidden] { display: none; }
+.progres .progression { height: 8px; border-radius: 4px; }
+.progres__texte { font-size: var(--text-xs); font-variant-numeric: tabular-nums; color: var(--muted-foreground); }
+.bilan__analyses { display: grid; gap: 8px; padding-top: 12px; border-top: 1px solid var(--border); }
+.bilan__boutons { display: flex; flex-wrap: wrap; gap: 8px; }
+.doublons__etape { display: grid; gap: 8px; }
+.doublons__etape[hidden] { display: none; }
+/* Le temps écoulé est déjà dit sous la barre (chrono) : pas deux fois. */
+.doublons__etape .progres[data-mode="indetermine"] .progres__texte { display: none; }
 .chrono:empty { display: none; }

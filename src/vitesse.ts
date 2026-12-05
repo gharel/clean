@@ -4,6 +4,7 @@
 // au clic, avec les droits administrateur, en lecture seule (ADR 0009).
 // Les mesures passent l'une après l'autre : le bilan (sans le processeur) et l'écran (avec)
 // ne se marchent pas dessus.
+import { commencer, finir } from "./analyses";
 import { api } from "./api";
 import { $ } from "./etat";
 import { duree as rendreDuree, BOUTON_DUREE } from "./duree";
@@ -86,11 +87,6 @@ function enFile(processus: boolean): Promise<VitesseVue> {
   return suivante;
 }
 
-function heure(secondes: number): string {
-  const d = new Date(secondes * 1000);
-  return `${d.getHours()}\u00a0h\u00a0${String(d.getMinutes()).padStart(2, "0")}`;
-}
-
 function statut(html: string) {
   $("#statut-vitesse").innerHTML = html;
 }
@@ -165,9 +161,9 @@ function rendre() {
   // Rien de lu : jamais « Aucun point à régler » ; une alerte, les cartes repliées dessous (spec 022).
   if (v.constats.length && v.constats.every((c) => c.verdict === "non-lu")) {
     const n = v.constats.length;
-    $("#resume-vitesse").textContent = `Mesure impossible\u00a0: Windows n’a communiqué aucun point. Essai à ${heure(v.date)}.`;
+    $("#resume-vitesse").textContent = `Mesure impossible\u00a0: Windows n’a communiqué aucun point.`;
     $("#points-vitesse").innerHTML = "";
-    $("#liste-vitesse").innerHTML = `<div class="ui-alert ui-alert--attention">${I.alerte}<p class="ui-alert__title">Windows n’a rien communiqué</p><div class="ui-alert__description"><p>Les ${n}\u00a0points sont restés illisibles\u00a0: rien n’est jugé en ordre. Une nouvelle mesure suffit souvent, quelques secondes après le démarrage de Windows.</p><button type="button" class="ui-btn ui-btn--sm" data-action="mesurer-vitesse">Mesurer de nouveau</button></div></div>
+    $("#liste-vitesse").innerHTML = `<div class="ui-alert ui-alert--attention">${I.alerte}<p class="ui-alert__title">Windows n’a rien communiqué</p><div class="ui-alert__description"><p>Les ${n}\u00a0points sont restés illisibles\u00a0: rien n’est jugé en ordre. Une nouvelle mesure suffit souvent, quelques secondes après le démarrage de Windows.</p><button type="button" class="ui-btn ui-btn--sm" data-action="mesurer-vitesse">Relancer l’analyse</button></div></div>
       <details class="ui-card constats__en-ordre constats__non-lus"><summary>${n} ${pluriel(n, "point non lu", "points non lus")}</summary><ul class="constats">${v.constats.map(constat).join("")}</ul></details>`;
     return;
   }
@@ -177,7 +173,7 @@ function rendre() {
   const resume = v.a_regler
     ? `${v.a_regler} ${pluriel(v.a_regler, "point à régler", "points à régler")}`
     : "Aucun point à régler";
-  $("#resume-vitesse").textContent = `${resume}${voir ? `, ${voir} à voir` : ""}. Mesuré à ${heure(v.date)}.`;
+  $("#resume-vitesse").textContent = `${resume}${voir ? `, ${voir} à voir` : ""}.`;
   // Comme au bilan : les points en ordre tiennent dans une pastille, leurs cartes restent repliées.
   $("#points-vitesse").innerHTML = pastilles(v.constats, true, true);
   $("#liste-vitesse").innerHTML = `${visibles.length ? `<ul class="constats">${visibles.map(constat).join("")}</ul>` : ""}
@@ -188,7 +184,7 @@ function rendre() {
     }`;
 }
 
-/** Tous les boutons « Mesurer de nouveau » (l'en-tête, et l'alerte quand rien n'est lu). */
+/** Tous les boutons « Relancer l’analyse » (l'en-tête, et l'alerte quand rien n'est lu). */
 function boutonsMesure(desactives: boolean) {
   for (const b of document.querySelectorAll<HTMLButtonElement>('[data-action="mesurer-vitesse"]')) b.disabled = desactives;
 }
@@ -198,11 +194,14 @@ export function chargerVitesse(): Promise<VitesseVue | null> {
   if (enCours) return enCours;
   enCours = (async () => {
     statut(
-      `<div class="vitesse__attente"><p class="ui-note">Mesure de la mémoire, du processeur et des disques (une dizaine de secondes)…</p><button type="button" class="ui-btn ui-btn--outline ui-btn--sm" data-action="annuler-vitesse">Annuler la mesure</button></div>`,
+      `<div class="vitesse__attente"><p class="ui-note">Analyse de la mémoire, du processeur et des disques (une dizaine de secondes)…</p><button type="button" class="ui-btn ui-btn--outline ui-btn--sm" data-action="annuler-vitesse">Arrêter l’analyse</button></div>`,
     );
     boutonsMesure(true);
+    commencer("vitesse");
+    let fin: number | null = null;
     try {
       vue = await enFile(true);
+      fin = vue.date;
       resultats.clear();
       statut("");
       rendre();
@@ -212,11 +211,12 @@ export function chargerVitesse(): Promise<VitesseVue | null> {
       const texte = String(e);
       statut(
         texte.includes("annulée")
-          ? `<p class="ui-note">Mesure annulée. ${vue ? "Les points affichés viennent de la mesure précédente." : ""}</p>`
+          ? `<p class="ui-note">Analyse arrêtée. ${vue ? "Les points affichés viennent de l’analyse précédente." : ""}</p>`
           : `<div class="ui-alert ui-alert--attention">${I.alerte}<p class="ui-alert__title">Mesure impossible</p><p class="ui-alert__description">${echapper(texte)}</p></div>`,
       );
       return null;
     } finally {
+      finir("vitesse", fin !== null, fin ?? undefined);
       boutonsMesure(false);
       enCours = null;
     }
@@ -234,7 +234,15 @@ export async function vitessePourBilan(): Promise<VitesseVue> {
     const v = await enCours;
     if (v) return v;
   }
-  return enFile(false);
+  commencer("vitesse");
+  try {
+    const v = await enFile(false);
+    finir("vitesse", true, v.date);
+    return v;
+  } catch (e) {
+    finir("vitesse", false);
+    throw e;
+  }
 }
 
 // ---------- Gestes (spec 020, lot E) ----------

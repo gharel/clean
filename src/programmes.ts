@@ -1,6 +1,7 @@
 // Écran « Programmes » (spec 010, ADR 0007). La fenêtre ne donne que des identifiants : Clean
 // lance l'assistant de l'éditeur (visible), attend, puis propose les restes, qui passent par
 // l'aperçu et la corbeille comme tout le reste.
+import { suivre } from "./analyses";
 import { api } from "./api";
 import { $ } from "./etat";
 import { echapper, nombre, pluriel, taille } from "./format";
@@ -150,7 +151,7 @@ export function chargerProgrammes(): Promise<void> {
   enCours = (async () => {
     if (!charge) statut(`<p class="ui-note">Lecture des programmes installés…</p>`);
     try {
-      const v = await api.programmes();
+      const v = await suivre("programmes", api.programmes());
       liste = v.programmes;
       erreurStore = v.erreur_store;
       charge = true;

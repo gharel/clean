@@ -1,6 +1,7 @@
 // Écran « Espace disque » (spec 005) : parcours sans droits, carte de l'espace en canvas,
 // classement « Les plus gros » en liste virtualisée. Aucune suppression depuis cet écran.
 import { Chrono } from "./activite";
+import { avancer, commencer, finir } from "./analyses";
 import { api } from "./api";
 import { $, $$, FAMILLES } from "./etat";
 import { carte, type Case, type Rect, sous } from "./carte";
@@ -69,10 +70,17 @@ async function scanner(rapide = false) {
   const chrono = new Chrono(() => document.querySelector<HTMLElement>("#avancee-chrono"));
   const suivre = (a: AvanceeDisque) => {
     d.avancee = a;
-    if (a.a_lire > 0) chrono.maj(a.lus, a.a_lire);
-    else if (!rapide) chrono.maj(Math.min(a.taille, avant ?? 0), avant);
+    if (a.a_lire > 0) {
+      chrono.maj(a.lus, a.a_lire);
+      avancer("disque", a.lus, a.a_lire);
+    } else if (!rapide) {
+      chrono.maj(Math.min(a.taille, avant ?? 0), avant);
+      avancer("disque", Math.min(a.taille, avant ?? 0), avant);
+    }
     rendreAvancee();
   };
+  commencer("disque");
+  let fin: number | null = null;
   try {
     const resume = rapide ? await api.scanRapide(d.volume, suivre) : await api.scannerDisque(d.volume, suivre);
     d.enCours = false;
@@ -89,6 +97,7 @@ async function scanner(rapide = false) {
       return;
     }
     d.resume = resume;
+    if (resume.complet) fin = resume.date;
     await ouvrir(0);
     // Les plus gros fichiers et les doublons (doublons.ts) repartent de ce nouvel arbre.
     document.dispatchEvent(new CustomEvent("arbre-disque", { detail: resume }));
@@ -108,10 +117,21 @@ async function scanner(rapide = false) {
       statut(alerte("L’analyse du disque a échoué", echapper(String(e))));
     }
   } finally {
+    finir("disque", fin !== null, fin ?? undefined);
     d.enCours = false;
     rendreDisque();
   }
 }
+
+/** L'écran « Doublons » sans analyse dans cette session : analyse sans droits du volume système. */
+export async function analyserPourDoublons(): Promise<ResumeDisque | null> {
+  await chargerVolumes();
+  await scanner(false);
+  return d.resume?.complet ? d.resume : null;
+}
+
+/** Le volume que l'analyse lira (pour les libellés de l'écran « Doublons »). */
+export const volumeAnalyse = () => volumeCourt(d.resume?.racine ?? (d.volume || "C:"));
 
 async function ouvrir(noeud: number) {
   if (!d.resume) return;
