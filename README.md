@@ -65,7 +65,7 @@ Get-FileHash .\Clean_0.1.0_x64-setup.exe -Algorithm SHA256
 
 Ne désactivez jamais votre antivirus et n'excluez pas un dossier entier. Si l'empreinte diffère, ne lancez pas le fichier : il ne vient pas de cette page.
 
-**Mises à jour de Clean** : au premier lancement, Clean demande s'il doit vérifier ses mises à jour à chaque ouverture. Si vous acceptez, il demande à GitHub s'il existe une nouvelle version et vous la propose dans un bandeau ; « Mettre à jour et relancer » télécharge l'installateur, vérifie sa signature et relance Clean. Rien ne s'installe sans votre clic, et le réglage se change dans les Réglages. La version portable ouvre la page de la version au lieu de s'installer. (Depuis la version qui suit la 0.5.0.)
+**Mises à jour de Clean** : au premier lancement, Clean demande s'il doit vérifier ses mises à jour à chaque ouverture. Si vous acceptez, il demande à GitHub s'il existe une nouvelle version et vous la propose dans un bandeau ; « Mettre à jour et relancer » télécharge l'installateur, vérifie sa signature et relance Clean. Rien ne s'installe sans votre clic, et le réglage se change dans les Réglages. La version portable ouvre la page de la version au lieu de s'installer. (Depuis la version 0.6.0.)
 
 **Désinstaller** : Paramètres de Windows, Applications, Clean. Le journal est gardé, sauf si vous cochez « Supprimer les données de l'application ».
 
