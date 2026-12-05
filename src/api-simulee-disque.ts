@@ -1,7 +1,7 @@
 // Faux disque pour le mode « essai » (spec 005) : un arbre anonymisé, construit en mémoire.
 // `?scenario=charge` ajoute un dossier de 5 000 éléments (test de charge de la carte et de la
 // liste) ; `?scenario=lent` fait durer l'analyse jusqu'à ce qu'on l'arrête ; `?scenario=uac-refusee`
-// refuse l'invite du scan rapide (spec 006). Doublons (spec 009) : `?scenario=doublons-vide` n'en
+// refuse l'invite du scan rapide (spec 006) ; `?scenario=mft-illisible` le fait échouer (spec 023). Doublons (spec 009) : `?scenario=doublons-vide` n'en
 // trouve aucun ; `?scenario=lent` fait aussi durer leur recherche.
 import type {
   AvanceeDisque,
@@ -283,6 +283,9 @@ export const disqueSimule = {
     if (volume.toUpperCase().startsWith("D")) throw "Le scan rapide n’a pas abouti : D:\\ n’est pas en NTFS.";
     await attendre(150);
     if (scenario === "uac-refusee") return null;
+    if (scenario === "mft-illisible") {
+      throw "la MFT (lecture refusée à l’octet 3221225472 : Paramètre incorrect. (os error 87)) illisible sur C:\ : utilisez l’analyse standard";
+    }
     arreter = false;
     const total = 3_800 * MO;
     for (let i = 1; i <= 5 && !arreter; i++) {

@@ -309,35 +309,132 @@ pub(crate) fn morceaux_donnees(enreg: &[u8]) -> Result<Vec<(u64, Vec<Plage>)>, R
     Ok(morceaux)
 }
 
-/// Enregistrements d'extension qui portent un morceau du flux `$DATA` sans nom (liste
-/// d'attributs résidente d'un enregistrement corrigé).
-pub(crate) fn extensions_donnees(enreg: &[u8], numero: u32) -> Result<Vec<u32>, Rejet> {
-    let mut liste = Vec::new();
+/// La liste d'attributs (`$ATTRIBUTE_LIST`) d'un enregistrement corrigé : sa valeur quand elle
+/// est résidente, sinon ses plages sur le disque et sa taille réelle (MFT très fragmentée).
+pub(crate) enum ListeAttributs<'a> {
+    Residente(&'a [u8]),
+    NonResidente { plages: Vec<Plage>, taille: u64 },
+}
+
+pub(crate) fn liste_attributs(enreg: &[u8]) -> Result<Option<ListeAttributs<'_>>, Rejet> {
     for attr in attributs(enreg)? {
         if attr.genre != A_LISTE {
             continue;
         }
-        if attr.non_resident {
+        if !attr.non_resident {
+            return Ok(Some(ListeAttributs::Residente(attr.valeur().ok_or(Rejet::Structure)?)));
+        }
+        let position = usize::from(u16le(attr.octets, 0x20).ok_or(Rejet::Structure)?);
+        let plages = decoder_plages(attr.octets.get(position..).ok_or(Rejet::Structure)?).ok_or(Rejet::Structure)?;
+        let taille = u64le(attr.octets, 0x30).ok_or(Rejet::Structure)?;
+        return Ok(Some(ListeAttributs::NonResidente { plages, taille }));
+    }
+    Ok(None)
+}
+
+/// Enregistrements d'extension qui portent un morceau du flux `$DATA` sans nom, d'après le
+/// contenu d'une liste d'attributs.
+pub(crate) fn extensions_depuis(v: &[u8], numero: u32) -> Result<Vec<u32>, Rejet> {
+    let mut liste = Vec::new();
+    let mut position = 0usize;
+    while position + 0x1A <= v.len() {
+        let genre = u32le(v, position).ok_or(Rejet::Structure)?;
+        let longueur = usize::from(u16le(v, position + 4).ok_or(Rejet::Structure)?);
+        let nom = v[position + 6];
+        let reference = u64le(v, position + 0x10).ok_or(Rejet::Structure)? & 0xFFFF_FFFF_FFFF;
+        if longueur < 0x1A {
             return Err(Rejet::Structure);
         }
-        let v = attr.valeur().ok_or(Rejet::Structure)?;
-        let mut position = 0usize;
-        while position + 0x1A <= v.len() {
-            let genre = u32le(v, position).ok_or(Rejet::Structure)?;
-            let longueur = usize::from(u16le(v, position + 4).ok_or(Rejet::Structure)?);
-            let nom = v[position + 6];
-            let reference = u64le(v, position + 0x10).ok_or(Rejet::Structure)? & 0xFFFF_FFFF_FFFF;
-            if longueur < 0x1A {
-                return Err(Rejet::Structure);
-            }
-            let reference = u32::try_from(reference).map_err(|_| Rejet::Structure)?;
-            if genre == A_DONNEES && nom == 0 && reference != numero && !liste.contains(&reference) {
-                liste.push(reference);
-            }
-            position += longueur;
+        let reference = u32::try_from(reference).map_err(|_| Rejet::Structure)?;
+        if genre == A_DONNEES && nom == 0 && reference != numero && !liste.contains(&reference) {
+            liste.push(reference);
         }
+        position += longueur;
     }
     Ok(liste)
+}
+
+/// Comme [`extensions_depuis`], pour la liste résidente d'un enregistrement (tests).
+#[cfg(test)]
+pub(crate) fn extensions_donnees(enreg: &[u8], numero: u32) -> Result<Vec<u32>, Rejet> {
+    match liste_attributs(enreg)? {
+        None => Ok(Vec::new()),
+        Some(ListeAttributs::Residente(v)) => extensions_depuis(v, numero),
+        Some(ListeAttributs::NonResidente { .. }) => Err(Rejet::Structure),
+    }
+}
+
+/// Alignement des tampons de lecture : la lecture directe d'un volume exige des adresses
+/// alignées sur son secteur physique (4 Kio au plus sur les disques actuels).
+const ALIGNEMENT: usize = 4096;
+
+/// Un tampon dont la partie utile commence à une adresse alignée sur [`ALIGNEMENT`] (code sûr :
+/// le décalage vient de `align_offset`).
+#[derive(Default)]
+struct Tampon {
+    octets: Vec<u8>,
+    debut: usize,
+    longueur: usize,
+}
+
+impl Tampon {
+    fn preparer(&mut self, longueur: usize) -> &mut [u8] {
+        if self.octets.len() < longueur + ALIGNEMENT {
+            self.octets.resize(longueur + ALIGNEMENT, 0);
+        }
+        self.debut = self.octets.as_ptr().align_offset(ALIGNEMENT).min(ALIGNEMENT);
+        self.longueur = longueur;
+        &mut self.octets[self.debut..self.debut + longueur]
+    }
+
+    fn utile(&self) -> &[u8] {
+        &self.octets[self.debut..self.debut + self.longueur]
+    }
+
+    fn utile_mut(&mut self) -> &mut [u8] {
+        &mut self.octets[self.debut..self.debut + self.longueur]
+    }
+}
+
+/// Tailles de lecture essayées : une lecture refusée est refaite en morceaux plus petits
+/// (certains pilotes refusent les grandes lectures directes).
+const PAS_LECTURE: [usize; 3] = [8 << 20, 1 << 20, 64 << 10];
+
+/// Remplit tout `tampon` à partir de l'octet `octet`. Une lecture refusée est refaite en
+/// morceaux plus petits ; une lecture incomplète est poursuivie.
+fn lire_tout(
+    lire: &mut dyn FnMut(u64, &mut [u8]) -> std::io::Result<usize>,
+    octet: u64,
+    tampon: &mut [u8],
+    secteur: usize,
+) -> std::io::Result<()> {
+    use std::io::{Error, ErrorKind};
+    let mut fait = 0usize;
+    let mut pas = 0usize;
+    while fait < tampon.len() {
+        let morceau = PAS_LECTURE[pas].min(tampon.len() - fait);
+        let position = octet + fait as u64;
+        match lire(position, &mut tampon[fait..fait + morceau]) {
+            Ok(0) => return Err(Error::new(ErrorKind::UnexpectedEof, format!("rien de lu à l’octet {position}"))),
+            Ok(lus) if lus < morceau && lus % secteur.max(1) != 0 => {
+                return Err(Error::new(
+                    ErrorKind::InvalidData,
+                    format!("{lus} octets lus à l’octet {position}, hors secteur"),
+                ));
+            }
+            Ok(lus) => fait += lus.min(morceau),
+            Err(e) => match PAS_LECTURE.iter().position(|&p| p < morceau) {
+                Some(i) => pas = i,
+                None => return Err(e),
+            },
+        }
+    }
+    Ok(())
+}
+
+/// [`lire_tout`] sur un volume ouvert.
+fn lire_volume_tout(vol: &win::volume::Volume, octet: u64, tampon: &mut [u8], secteur: usize) -> std::io::Result<()> {
+    lire_tout(&mut |o, t| win::volume::lire(vol, o, t), octet, tampon, secteur)
 }
 
 /// Ce qu'on garde d'un enregistrement de base : 16 octets.
@@ -589,30 +686,77 @@ fn lire_volume(volume: &str, progression: &Progression) -> Result<Arbre, ErreurD
     }
     let structure =
         |quoi: &str| ErreurDisque::Refuse(format!("{quoi} illisible sur {racine} : utilisez l’analyse standard"));
+    let secteur = geo.octets_par_secteur.max(512) as usize;
 
     // L'enregistrement 0 décrit la MFT elle-même : ses plages, éventuellement continuées dans des
     // enregistrements d'extension.
     let lire_enreg = |plages: &[Plage], numero: u64| -> Result<Vec<u8>, ErreurDisque> {
         let octet = numero * taille_enreg;
-        let (lcn, dans) = position(plages, octet, cluster).ok_or_else(|| structure("la MFT"))?;
+        let (lcn, dans) =
+            position(plages, octet, cluster).ok_or_else(|| structure("la MFT (enregistrement hors de ses plages)"))?;
         let bloc = taille_enreg.max(geo.octets_par_secteur).max(512);
-        let depart = lcn.checked_mul(cluster).and_then(|o| o.checked_add(dans)).ok_or_else(|| structure("la MFT"))?;
+        let depart = lcn
+            .checked_mul(cluster)
+            .and_then(|o| o.checked_add(dans))
+            .ok_or_else(|| structure("la MFT (position hors du volume)"))?;
         let aligne = depart - depart % bloc;
         let longueur = (depart - aligne + taille_enreg).div_ceil(bloc) * bloc;
-        let mut tampon = vec![0u8; longueur as usize];
-        let lus = win::volume::lire(&vol, aligne, &mut tampon).map_err(illisible)?;
+        let mut tampon = Tampon::default();
+        lire_volume_tout(&vol, aligne, tampon.preparer(longueur as usize), secteur).map_err(illisible)?;
         let debut = (depart - aligne) as usize;
-        if lus < debut + taille_enreg as usize {
-            return Err(structure("la MFT"));
-        }
-        let mut enreg = tampon.get(debut..debut + taille_enreg as usize).ok_or_else(|| structure("la MFT"))?.to_vec();
+        let mut enreg = tampon
+            .utile()
+            .get(debut..debut + taille_enreg as usize)
+            .ok_or_else(|| structure("la MFT (lecture incomplète d’un enregistrement)"))?
+            .to_vec();
         corriger(&mut enreg).map_err(|_| structure("l’enregistrement de la MFT"))?;
         Ok(enreg)
     };
     let premiere = [Plage { lcn: Some(geo.debut_mft), longueur: u64::MAX / cluster / 2 }];
     let zero = lire_enreg(&premiere, 0)?;
-    let mut morceaux = morceaux_donnees(&zero).map_err(|_| structure("la MFT"))?;
-    let extensions = extensions_donnees(&zero, 0).map_err(|_| structure("la MFT"))?;
+    let mut morceaux = morceaux_donnees(&zero).map_err(|_| structure("la liste des plages de la MFT"))?;
+    let liste = liste_attributs(&zero).map_err(|_| structure("la liste d’attributs de la MFT"))?;
+    let extensions = match liste {
+        None => Vec::new(),
+        Some(ListeAttributs::Residente(v)) => {
+            extensions_depuis(v, 0).map_err(|_| structure("la liste d’attributs de la MFT"))?
+        }
+        Some(ListeAttributs::NonResidente { plages, taille }) => {
+            const PLAFOND: u64 = 64 << 20;
+            let quoi = "la liste d’attributs non résidente de la MFT";
+            if taille > PLAFOND {
+                return Err(structure(&format!("{quoi} (trop grande)")));
+            }
+            let mut octets = Vec::with_capacity(taille as usize);
+            let mut tampon = Tampon::default();
+            for p in &plages {
+                if octets.len() as u64 >= taille {
+                    break;
+                }
+                let longueur = p
+                    .longueur
+                    .checked_mul(cluster)
+                    .filter(|l| *l <= PLAFOND)
+                    .ok_or_else(|| structure(&format!("{quoi} (plage trop grande)")))?;
+                match p.lcn {
+                    Some(lcn) => {
+                        let depart = lcn
+                            .checked_mul(cluster)
+                            .ok_or_else(|| structure(&format!("{quoi} (position hors du volume)")))?;
+                        lire_volume_tout(&vol, depart, tampon.preparer(longueur as usize), secteur)
+                            .map_err(|e| structure(&format!("{quoi} (lecture refusée : {e})")))?;
+                        octets.extend_from_slice(tampon.utile());
+                    }
+                    None => octets.resize(octets.len() + longueur as usize, 0),
+                }
+            }
+            if (octets.len() as u64) < taille {
+                return Err(structure(&format!("{quoi} (incomplète)")));
+            }
+            octets.truncate(taille as usize);
+            extensions_depuis(&octets, 0).map_err(|_| structure(quoi))?
+        }
+    };
     if !extensions.is_empty() {
         let mut deja: Vec<Plage> = Vec::new();
         morceaux.sort_by_key(|m| m.0);
@@ -621,7 +765,7 @@ fn lire_volume(volume: &str, progression: &Progression) -> Result<Arbre, ErreurD
         }
         for e in extensions {
             let enreg = lire_enreg(&deja, u64::from(e))?;
-            morceaux.extend(morceaux_donnees(&enreg).map_err(|_| structure("la MFT"))?);
+            morceaux.extend(morceaux_donnees(&enreg).map_err(|_| structure("un morceau de la MFT"))?);
         }
     }
     morceaux.sort_by_key(|m| m.0);
@@ -630,15 +774,15 @@ fn lire_volume(volume: &str, progression: &Progression) -> Result<Arbre, ErreurD
     let valide = geo.taille_valide_mft.min(allouee);
     let nombre = (valide / taille_enreg) as usize;
     if nombre <= METADONNEES as usize || nombre > u32::MAX as usize {
-        return Err(structure("la MFT"));
+        return Err(structure("la taille de la MFT"));
     }
     progression.a_lire.store(valide, Ordering::Relaxed);
     progression.decrire(&format!("{racine} (table des fichiers)"));
 
     // Lecture par gros blocs dans un fil, analyse dans un autre.
     const BLOC: u64 = 8 << 20;
-    let (envoi, reception) = std::sync::mpsc::sync_channel::<(u64, Vec<u8>)>(3);
-    let (rendu, recyclage) = std::sync::mpsc::channel::<Vec<u8>>();
+    let (envoi, reception) = std::sync::mpsc::sync_channel::<(u64, Tampon)>(3);
+    let (rendu, recyclage) = std::sync::mpsc::channel::<Tampon>();
     let construction = std::thread::scope(|s| {
         // Possédé par ce bloc : un retour anticipé ferme le canal, et le fil d'analyse s'arrête.
         let envoi = envoi;
@@ -646,7 +790,8 @@ fn lire_volume(volume: &str, progression: &Progression) -> Result<Arbre, ErreurD
             let mut c = Construction::nouvelle(nombre);
             let mut partiel: Vec<u8> = Vec::with_capacity(taille_enreg as usize);
             let mut attendu = 0u64;
-            for (position, mut bloc) in reception {
+            for (position, mut tampon) in reception {
+                let bloc = tampon.utile_mut();
                 let t = taille_enreg as usize;
                 let mut i = 0usize;
                 if position != attendu {
@@ -681,7 +826,7 @@ fn lire_volume(volume: &str, progression: &Progression) -> Result<Arbre, ErreurD
                 attendu = position + bloc.len() as u64;
                 progression.lus.store(attendu.min(valide), Ordering::Relaxed);
                 progression.fichiers.store(c.fichiers, Ordering::Relaxed);
-                let _ = rendu.send(bloc);
+                let _ = rendu.send(tampon);
             }
             c
         });
@@ -696,11 +841,9 @@ fn lire_volume(volume: &str, progression: &Progression) -> Result<Arbre, ErreurD
                     }
                     let morceau = BLOC.min(longueur - fait);
                     let mut tampon = recyclage.try_recv().unwrap_or_default();
-                    tampon.resize(morceau as usize, 0);
                     let octet = lcn.saturating_mul(cluster).saturating_add(fait);
-                    match win::volume::lire(&vol, octet, &mut tampon) {
-                        Ok(lus) if lus as u64 == morceau => {}
-                        _ => return Err(structure("la MFT")),
+                    if let Err(e) = lire_volume_tout(&vol, octet, tampon.preparer(morceau as usize), secteur) {
+                        return Err(structure(&format!("la MFT (lecture refusée à l’octet {octet} : {e})")));
                     }
                     if envoi.send((vcn_octet + fait, tampon)).is_err() {
                         break 'plages;
@@ -714,7 +857,7 @@ fn lire_volume(volume: &str, progression: &Progression) -> Result<Arbre, ErreurD
             }
         }
         drop(envoi);
-        analyse.join().map_err(|_| structure("la MFT"))
+        analyse.join().map_err(|_| structure("la MFT (erreur interne de l’analyse)"))
     })?;
     if progression.annule() {
         return Err(ErreurDisque::Refuse("scan rapide annulé".into()));
@@ -1177,6 +1320,85 @@ mod tests {
     }
 
     #[test]
+    fn liste_d_attributs_non_residente() {
+        let mut liste = non_resident("", 0, &[0x11, 0x01, 0x30], 4096, 0x60, None, 0);
+        liste[0..4].copy_from_slice(&A_LISTE.to_le_bytes());
+        let mut e = enregistrement(1, 0, &[information(0x20, 1), liste]);
+        corriger(&mut e).unwrap();
+        match liste_attributs(&e).unwrap() {
+            Some(ListeAttributs::NonResidente { plages, taille }) => {
+                assert_eq!(plages, vec![Plage { lcn: Some(0x30), longueur: 1 }]);
+                assert_eq!(taille, 0x60);
+            }
+            _ => panic!("liste non résidente attendue"),
+        }
+        assert!(extensions_donnees(&e, 0).is_err(), "la forme résidente seule ne suffit pas");
+        let mut r = enregistrement(1, 0, &[information(0x20, 1)]);
+        corriger(&mut r).unwrap();
+        assert!(liste_attributs(&r).unwrap().is_none());
+    }
+
+    #[test]
+    fn extensions_lues_dans_une_liste() {
+        let entree = |genre: u32, nom: u8, reference: u64| {
+            let mut v = vec![0u8; 0x20];
+            v[0..4].copy_from_slice(&genre.to_le_bytes());
+            v[4..6].copy_from_slice(&0x20u16.to_le_bytes());
+            v[6] = nom;
+            v[0x10..0x18].copy_from_slice(&(reference | (3 << 48)).to_le_bytes());
+            v
+        };
+        let mut liste = Vec::new();
+        for (g, n, r) in [
+            (A_INFORMATION, 0, 0),
+            (A_DONNEES, 0, 31),
+            (A_DONNEES, 0, 31),
+            (A_DONNEES, 0, 0),
+            (A_DONNEES, 4, 40),
+            (A_DONNEES, 0, 77),
+        ] {
+            liste.extend(entree(g, n, r));
+        }
+        assert_eq!(extensions_depuis(&liste, 0).unwrap(), vec![31, 77]);
+        let mut courte = entree(A_DONNEES, 0, 9);
+        courte[4..6].copy_from_slice(&4u16.to_le_bytes());
+        assert!(extensions_depuis(&courte, 0).is_err());
+    }
+
+    #[test]
+    fn lecture_de_repli_et_poursuite() {
+        let source: Vec<u8> = (0..(3 << 20) + 4096).map(|i| (i % 251) as u8).collect();
+        // Refuse toute lecture de plus de 1 Mio et ne rend que 192 Kio à la fois.
+        let mut appels = 0;
+        let mut lire = |o: u64, t: &mut [u8]| -> std::io::Result<usize> {
+            appels += 1;
+            if t.len() > 1 << 20 {
+                return Err(std::io::Error::from_raw_os_error(1450));
+            }
+            let n = t.len().min(192 << 10);
+            t[..n].copy_from_slice(&source[o as usize..o as usize + n]);
+            Ok(n)
+        };
+        let mut tampon = Tampon::default();
+        let t = tampon.preparer(source.len() - 4096);
+        lire_tout(&mut lire, 4096, t, 512).unwrap();
+        assert_eq!(tampon.utile(), &source[4096..]);
+        assert_eq!(tampon.utile().as_ptr() as usize % ALIGNEMENT, 0, "tampon aligné");
+        assert!(appels > 16);
+        // Toujours refusée : l'erreur remonte, après les trois tailles.
+        let mut essais = Vec::new();
+        let mut refus = |_: u64, t: &mut [u8]| -> std::io::Result<usize> {
+            essais.push(t.len());
+            Err(std::io::Error::from_raw_os_error(87))
+        };
+        assert!(lire_tout(&mut refus, 0, &mut vec![0u8; 8 << 20], 512).is_err());
+        assert_eq!(essais, vec![8 << 20, 1 << 20, 64 << 10]);
+        // Rien de lu, ou une lecture hors secteur : erreur, jamais de boucle sans fin.
+        assert!(lire_tout(&mut |_, _| Ok(0), 0, &mut [0u8; 4096], 512).is_err());
+        assert!(lire_tout(&mut |_, _| Ok(100), 0, &mut [0u8; 4096], 512).is_err());
+    }
+
+    #[test]
     fn arbre_recu_incoherent_refuse() {
         let a = volume_factice().finir(PathBuf::from("X:\\"), 1);
         let mut octets = Vec::new();
@@ -1204,6 +1426,8 @@ mod tests {
                 let _ = analyser(&e, &mut Analyse::default());
                 let _ = morceaux_donnees(&e);
                 let _ = extensions_donnees(&e, 0);
+                let _ = liste_attributs(&e);
+                let _ = extensions_depuis(&e, 0);
             }
             let _ = decoder_plages(&e);
         }

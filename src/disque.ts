@@ -90,7 +90,16 @@ async function scanner(rapide = false) {
     }
   } catch (e) {
     d.enCours = false;
-    statut(alerte(rapide ? "Le scan rapide a échoué" : "L’analyse du disque a échoué", echapper(String(e))));
+    if (rapide) {
+      // Spec 023 : la cause précise, et l'analyse sans droits à portée de clic.
+      const v = echapper(volumeCourt(d.volume || "C:"));
+      const cause = String(e).replace(/\s*:\s*utilisez l’analyse standard\.?$/, "");
+      statut(
+        `<div class="ui-alert ui-alert--attention">${I.alerte}<p class="ui-alert__title">Le scan rapide n’a pas abouti</p><div class="ui-alert__description"><p>${echapper(cause.charAt(0).toUpperCase() + cause.slice(1))}.</p><p>L’analyse standard lit le même disque, sans droits, plus lentement.</p><button type="button" class="ui-btn ui-btn--outline ui-btn--sm" data-action="scanner-sans-droits">Analyser ${v} sans droits</button></div></div>`,
+      );
+    } else {
+      statut(alerte("L’analyse du disque a échoué", echapper(String(e))));
+    }
   } finally {
     d.enCours = false;
     rendreDisque();
