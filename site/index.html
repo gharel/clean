@@ -99,6 +99,8 @@
      moments: pinned-chapters dans #apercu (les trois étapes, de la coche à la corbeille).
      4 décembre 2026 (version 0.4) : #entretien (bilan, programmes, vitesse, démarrage, mises à jour) et #refus
      (pratiques refusées) ; vocabulaire de la spec 016 ; captures prises sur le faux cœur anonymisé de l'appli.
+     5 décembre 2026 (version 0.5) : écrans repris sur l'appli 0.5.0 (icônes, visuels, anciennes versions,
+     19 points de vitesse, file des mises à jour), programmes qui bloquent dans l'aperçu, avertissement antivirus.
      Pas d'effet ni de scène : les vrais écrans de Clean portent la page. -->
 <header class="nav">
   <div class="wrap nav__bar">
@@ -231,7 +233,7 @@
           </li>
           <li class="mo-pc__step">
             <h3>Lire l’aperçu de Clean</h3>
-            <p>La liste exacte des fichiers retirés, dossier par dossier, avec le total et la place libre dans la corbeille.</p>
+            <p>La liste exacte des fichiers retirés, dossier par dossier, avec le total. Un programme ouvert les retient&nbsp;? Clean propose de le fermer poliment ou de laisser ces fichiers de côté.</p>
             <figure class="mo-pc__visual"><img src="img/apercu.webp" alt="L’aperçu de Clean : 31,2 Go à mettre à la corbeille, détaillés par dossier" width="2000" height="1344"></figure>
           </li>
           <li class="mo-pc__step">
@@ -316,12 +318,12 @@
       <div class="grid entretien">
         <article class="span-3">
           <h3>Désinstaller, puis retirer les fichiers laissés</h3>
-          <p>L’assistant de l’éditeur désinstalle. Clean montre ensuite les fichiers laissés dans votre profil, et tout passe par la corbeille.</p>
-          <div class="ecran"><img src="img/programmes.webp" alt="L’écran Programmes de Clean : les programmes installés triés par taille, avec Désinstaller" width="2000" height="1344" loading="lazy" data-source="client" data-subject="l’écran Programmes de Clean"></div>
+          <p>L’assistant de l’éditeur désinstalle, puis Clean montre les fichiers laissés, à mettre à la corbeille. Il repère aussi les anciennes versions restées à côté d’une plus récente.</p>
+          <div class="ecran"><img src="img/programmes.webp" alt="L’écran Programmes de Clean : deux anciennes versions installées à côté d’une plus récente, 3,6&nbsp;Go en tout, avec Désinstaller" width="2000" height="1344" loading="lazy" data-source="client" data-subject="l’écran Programmes de Clean"></div>
         </article>
         <article class="span-3">
           <h3>Mesurer la vitesse du PC</h3>
-          <p>Mémoire, processeur, disque, alimentation, antivirus&nbsp;: chaque point a son seuil, écrit en clair. Clean ouvre l’outil de Windows où le régler, sans note.</p>
+          <p>19 points mesurés (mémoire, processeur, disques, alimentation, plantages…), chacun avec son seuil écrit. Clean ouvre l’outil de Windows où le régler, sans note, et lit au clic la durée des démarrages.</p>
           <div class="ecran"><img src="img/vitesse.webp" alt="L’écran Vitesse de Clean : un redémarrage à faire, puis le mode d’alimentation à vérifier, chacun avec son seuil" width="2000" height="1344" loading="lazy" data-source="client" data-subject="l’écran Vitesse de Clean"></div>
         </article>
         <article class="span-3">
@@ -331,8 +333,8 @@
         </article>
         <article class="span-3">
           <h3>Mettre à jour logiciels et pilotes</h3>
-          <p>winget met à jour une à une, après un aperçu. Les pilotes de Windows Update sont comparés aux vôtres et s’installent dans Windows Update.</p>
-          <div class="ecran"><img src="img/maj.webp" alt="L’écran Mises à jour de Clean : les logiciels que winget sait mettre à jour, un programme ouvert décoché" width="2000" height="1344" loading="lazy" data-source="client" data-subject="l’écran Mises à jour de Clean"></div>
+          <p>winget met à jour une à une, et la file se suit dans l’écran sans rien bloquer. Les pilotes de Windows Update sont comparés aux vôtres et s’installent dans Windows Update.</p>
+          <div class="ecran"><img src="img/maj.webp" alt="L’écran Mises à jour de Clean : la file en cours, 1 mise à jour sur 4, 7-Zip en cours et Firefox fait" width="2000" height="1344" loading="lazy" data-source="client" data-subject="l’écran Mises à jour de Clean"></div>
         </article>
       </div>
     </div>
@@ -416,7 +418,7 @@
   <div class="wrap">
     <div class="closing__cta close--word">
       <div class="section-head--split">
-        <div><h2 id="close-h">Télécharger Clean pour Windows&nbsp;11</h2><p class="t-lead">L’installateur ou la version portable, gratuits, sans compte ni télémétrie.</p></div>
+        <div><h2 id="close-h">Télécharger Clean pour Windows&nbsp;11</h2><p class="t-lead">Clean 0.5&nbsp;: l’installateur ou la version portable, gratuits, sans compte ni télémétrie.</p></div>
         <a class="btn btn--primary" href="https://github.com/gharel/clean/releases/latest">Télécharger Clean<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a>
       </div>
       <p class="close__word" aria-hidden="true">Clean</p>
