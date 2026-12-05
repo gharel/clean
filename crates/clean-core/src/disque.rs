@@ -185,6 +185,14 @@ impl Arbre {
         }
     }
 
+    /// Nom brut d'un nœud, sans copie (vide pour la racine) : pour classer tout l'arbre vite.
+    pub fn nom_brut(&self, i: u32) -> &str {
+        match self.noeud(i) {
+            Some(n) if n.parent != AUCUN => self.noms.lire(n.nom, n.nom_long),
+            _ => "",
+        }
+    }
+
     /// Chemin complet, reconstruit en remontant les parents.
     pub fn chemin(&self, i: u32) -> PathBuf {
         let mut morceaux = Vec::new();

@@ -9,6 +9,7 @@ import type {
   DoublonsVue,
   ElementDisque,
   Famille,
+  PartFamille,
   GenreDisque,
   GrosFichier,
   GroupeDoublons,
@@ -32,6 +33,8 @@ interface Faux {
   modifie: number;
   illisible?: boolean;
   regle?: [string, Famille];
+  /** Famille reconnue au nom seul (Windows, fichier d'échange…), sans règle du catalogue (spec 027). */
+  classe?: Famille;
   enfants: Faux[];
 }
 
@@ -42,6 +45,9 @@ function f(nom: string, taille: number, age = 30): Faux {
 }
 function d(nom: string, enfants: Faux[], regle?: [string, Famille]): Faux {
   return { id: 0, parent: -1, nom, genre: "dossier", taille: 0, modifie: 0, enfants, ...(regle ? { regle } : {}) };
+}
+function classe(n: Faux, famille: Famille): Faux {
+  return { ...n, classe: famille };
 }
 function lien(nom: string): Faux {
   return { id: 0, parent: -1, nom, genre: "lien", taille: 0, modifie: jours(900), enfants: [] };
@@ -88,12 +94,12 @@ function construire(): Faux {
       ]),
       d("Public", [f("desktop.ini", 1024, 900)]),
     ]),
-    d("Windows", [d("System32", [f("ntoskrnl.exe", 12 * MO, 30), d("DriverStore", [f("pilotes", 4.1 * GO, 30)])]), d("WinSxS", [f("composants", 9.8 * GO, 30)])]),
+    classe(d("Windows", [d("System32", [f("ntoskrnl.exe", 12 * MO, 30), d("DriverStore", [f("pilotes", 4.1 * GO, 30)])]), d("WinSxS", [f("composants", 9.8 * GO, 30)])]), "systeme"),
     d("Program Files", [d("Appli A", [f("appli.exe", 1.4 * GO, 90)]), d("Appli B", [f("appli.exe", 820 * MO, 300)])]),
-    { ...d("System Volume Information", []), illisible: true },
+    classe({ ...d("System Volume Information", []), illisible: true }, "systeme"),
     lien("Documents and Settings"),
-    f("hiberfil.sys", 25.4 * GO, 0),
-    f("pagefile.sys", 4 * GO, 0),
+    classe(f("hiberfil.sys", 25.4 * GO, 0), "systeme"),
+    classe(f("pagefile.sys", 4 * GO, 0), "systeme"),
   ]);
 }
 
@@ -122,6 +128,30 @@ let arreter = false;
 function couverture(n: Faux): [string, Famille] | null {
   for (let c: Faux | undefined = n; c; c = tous[c.parent]) if (c.regle) return c.regle;
   return null;
+}
+
+/** Famille du nœud ou d'un de ses parents : règle du catalogue, sinon nom connu. */
+function familleDe(n: Faux): Famille | null {
+  for (let c: Faux | undefined = n; c; c = tous[c.parent]) {
+    if (c.regle) return c.regle[1];
+    if (c.classe) return c.classe;
+  }
+  return null;
+}
+
+/** Répartition par famille (spec 027), comme le cœur : les nœuds classés les plus hauts. */
+function parts(n: Faux): PartFamille[] {
+  const f = familleDe(n);
+  if (f) return n.taille ? [{ famille: f, taille: n.taille }] : [];
+  const somme = new Map<Famille, number>();
+  const pile = [...n.enfants];
+  while (pile.length) {
+    const c = pile.pop() as Faux;
+    const g = c.regle?.[1] ?? c.classe;
+    if (g) somme.set(g, (somme.get(g) ?? 0) + c.taille);
+    else pile.push(...c.enfants);
+  }
+  return [...somme].filter(([, t]) => t > 0).map(([famille, taille]) => ({ famille, taille })).sort((x, y) => y.taille - x.taille);
 }
 
 const tries = (n: Faux) => [...n.enfants].sort((a, b) => b.taille - a.taille);
@@ -333,9 +363,10 @@ export const disqueSimule = {
         nombre: e.enfants.length,
         regle: r?.[0] ?? null,
         famille: r?.[1] ?? null,
+        parts: parts(e),
         sous: tries(e)
           .slice(0, 40)
-          .map((s) => ({ nom: s.nom, taille: s.taille, genre: s.genre })),
+          .map((s) => ({ nom: s.nom, taille: s.taille, genre: s.genre, parts: parts(s) })),
       };
     });
     const reste = liste.slice(5000);

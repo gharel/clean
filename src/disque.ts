@@ -7,7 +7,7 @@ import { $, $$, FAMILLES } from "./etat";
 import { carte, type Case, type Rect, sous } from "./carte";
 import { date, duree, echapper, nombre, pluriel, taille } from "./format";
 import { I } from "./icones";
-import type { AvanceeDisque, ElementDisque, NiveauDisque, ResumeDisque, VolumeDisque } from "./types";
+import type { AvanceeDisque, ElementDisque, Famille, NiveauDisque, PartFamille, ResumeDisque, SousElement, VolumeDisque } from "./types";
 
 const HAUTEUR_RANG = 56;
 
@@ -202,6 +202,7 @@ export function rendreDisque() {
     : "Occupation du disque, dossier par dossier. Rien n’est modifié.";
   if (!d.niveau || d.enCours) return;
   rendreFil();
+  rendreLegende();
   dessinerCarte();
   rendreListe();
 }
@@ -239,8 +240,60 @@ function couleurs() {
   return { familles, autres: v("--f-autres"), fond: v("--card"), texte: v("--foreground"), bord: v("--card") };
 }
 
+/** Tranches d'une case, une par famille, le reste en gris : le long du plus grand côté (spec 027). */
+function tranches(r: Rect, parts: PartFamille[], total: number): { famille: Famille | null; r: Rect }[] {
+  const sorties: { famille: Famille | null; r: Rect }[] = [];
+  const large = r.w >= r.h;
+  const longueur = large ? r.w : r.h;
+  let pos = 0;
+  for (const p of parts) {
+    if (total <= 0) break;
+    const l = Math.min(longueur - pos, (longueur * p.taille) / total);
+    if (l <= 0) continue;
+    sorties.push({ famille: p.famille, r: large ? { x: r.x + pos, y: r.y, w: l, h: r.h } : { x: r.x, y: r.y + pos, w: r.w, h: l } });
+    pos += l;
+  }
+  if (longueur - pos > 0.01) {
+    const l = longueur - pos;
+    sorties.push({ famille: null, r: large ? { x: r.x + pos, y: r.y, w: l, h: r.h } : { x: r.x, y: r.y + pos, w: r.w, h: l } });
+  }
+  return sorties;
+}
+
+/** Les familles présentes dans le niveau affiché, avec leur taille ; le reste en « Autres ». */
+function familles(n: NiveauDisque): { famille: Famille | null; nom: string; taille: number }[] {
+  const somme = new Map<Famille, number>();
+  for (const e of n.elements) for (const p of e.parts) somme.set(p.famille, (somme.get(p.famille) ?? 0) + p.taille);
+  const liste = FAMILLES.filter((f) => somme.get(f.id)).map((f) => ({ famille: f.id as Famille | null, nom: f.court, taille: somme.get(f.id) ?? 0 }));
+  liste.sort((a, b) => b.taille - a.taille);
+  const reste = n.taille - liste.reduce((s, x) => s + x.taille, 0);
+  if (reste > 0) liste.push({ famille: null, nom: "Autres", taille: reste });
+  return liste;
+}
+
+function rendreLegende() {
+  const n = d.niveau;
+  if (!n) return;
+  const liste = familles(n);
+  const l = $("#legende-carte");
+  l.hidden = !liste.some((x) => x.famille);
+  l.innerHTML = liste
+    .map(
+      (x) =>
+        `<li><span class="pastille" style="--c:var(--f-${x.famille ?? "autres"})"></span>${echapper(x.nom)} <span class="chiffre">${taille(x.taille)}</span></li>`,
+    )
+    .join("");
+}
+
+const nomFamille = (f: Famille) => FAMILLES.find((x) => x.id === f)?.court ?? f;
+
+/** « IA 39 Go, Développement 3 Go » : les familles d'un élément, en mots (la couleur ne suffit pas). */
+function texteParts(parts: PartFamille[]): string {
+  return parts.map((p) => `${nomFamille(p.famille)} ${taille(p.taille)}`).join(", ");
+}
+
 /** Disposition gardée tant que le niveau et la taille ne changent pas. */
-let disposition: { niveau: NiveauDisque | null; w: number; h: number; sous: Rect[][] } = { niveau: null, w: 0, h: 0, sous: [] };
+let disposition: { niveau: NiveauDisque | null; w: number; h: number; sous: Case<SousElement>[][] } = { niveau: null, w: 0, h: 0, sous: [] };
 
 function disposer(largeur: number, hauteur: number) {
   const n = d.niveau;
@@ -280,19 +333,25 @@ export function dessinerCarte(): number {
   ctx.fillStyle = c.fond;
   ctx.fillRect(0, 0, largeur, hauteur);
   const traces = new Map<string, { dossiers: Path2D; fichiers: Path2D; sous: Path2D }>();
-  const bords = new Path2D();
-  for (const [i, k] of cases.entries()) {
-    if (k.w < 0.5 || k.h < 0.5) continue;
-    const e = k.element;
-    const teinte = e.famille ? (c.familles[e.famille] ?? c.autres) : c.autres;
+  const trace = (f: Famille | null) => {
+    const teinte = f ? (c.familles[f] ?? c.autres) : c.autres;
     let t = traces.get(teinte);
     if (!t) {
       t = { dossiers: new Path2D(), fichiers: new Path2D(), sous: new Path2D() };
       traces.set(teinte, t);
     }
-    (e.genre === "dossier" ? t.dossiers : t.fichiers).rect(k.x, k.y, k.w, k.h);
+    return t;
+  };
+  const bords = new Path2D();
+  for (const [i, k] of cases.entries()) {
+    if (k.w < 0.5 || k.h < 0.5) continue;
+    const e = k.element;
+    // Une teinte par famille, en tranches proportionnelles ; le reste en gris (spec 027).
+    for (const x of tranches(k, e.parts, e.taille)) (e.genre === "dossier" ? trace(x.famille).dossiers : trace(x.famille).fichiers).rect(x.r.x, x.r.y, x.r.w, x.r.h);
     for (const s of disposition.sous[i] ?? []) {
-      if (s.w >= 1 && s.h >= 1) t.sous.rect(s.x + 0.5, s.y + 0.5, s.w - 1, s.h - 1);
+      if (s.w < 1 || s.h < 1) continue;
+      const se = s.element;
+      for (const x of tranches({ x: s.x + 0.5, y: s.y + 0.5, w: s.w - 1, h: s.h - 1 }, se.parts, se.taille)) trace(x.famille).sous.rect(x.r.x, x.r.y, x.r.w, x.r.h);
     }
     if (k.w >= 2 && k.h >= 2) bords.rect(k.x + 0.5, k.y + 0.5, k.w - 1, k.h - 1);
   }
@@ -349,7 +408,8 @@ function bulle(e: ElementDisque | null, x = 0, y = 0) {
     b.hidden = true;
     return;
   }
-  b.innerHTML = `<strong>${echapper(e.nom)}</strong><span class="chiffre">${taille(e.taille)}</span><span>${pourcent(part(e.taille, d.niveau.taille))} de ${echapper(d.niveau.fil[d.niveau.fil.length - 1]?.nom ?? "")}</span>`;
+  const familles = e.parts.length ? `<span class="bulle__parts">${e.parts.map((p) => `<span><span class="pastille" style="--c:var(--f-${p.famille})"></span>${echapper(nomFamille(p.famille))} <span class="chiffre">${taille(p.taille)}</span></span>`).join("")}</span>` : "";
+  b.innerHTML = `<strong>${echapper(e.nom)}</strong><span class="chiffre">${taille(e.taille)}</span><span>${pourcent(part(e.taille, d.niveau.taille))} de ${echapper(d.niveau.fil[d.niveau.fil.length - 1]?.nom ?? "")}</span>${familles}`;
   b.hidden = false;
   const zone = (b.parentElement as HTMLElement).getBoundingClientRect();
   const l = b.offsetWidth;
@@ -371,14 +431,19 @@ function rangHTML(e: ElementDisque, i: number, total: number): string {
     e.exclu ? "Exclu par les réglages, jamais lu" : "",
     e.genre === "dossier" && !e.illisible && !e.exclu ? `${nombre(e.nombre)} ${pluriel(e.nombre, "élément", "éléments")}` : "",
     e.modifie ? `modifié le ${date(e.modifie)}` : "",
+    e.famille ? "" : e.parts.length === 1 && e.parts[0]?.taille === e.taille ? nomFamille(e.parts[0].famille) : e.parts.length ? `dont ${texteParts(e.parts)}` : "",
   ]
     .filter(Boolean)
     .join(" · ");
   const nom = `${ICONES[e.genre]}<span class="rang__texte"><span class="rang__nom">${echapper(e.nom)}</span><span class="rang__meta">${meta}</span></span>`;
-  const couleur = e.famille ? `--c:var(--f-${e.famille});` : "";
+  // La barre de part montre aussi la répartition par famille (spec 027).
+  const barres = e.parts.length
+    ? e.parts.map((x) => `<i style="--c:var(--f-${x.famille});width:${(p * x.taille) / Math.max(1, e.taille)}%"></i>`).join("") +
+      `<i style="width:${Math.max(0, p - e.parts.reduce((s, x) => s + (p * x.taille) / Math.max(1, e.taille), 0))}%"></i>`
+    : `<i style="${e.famille ? `--c:var(--f-${e.famille});` : ""}width:${p}%"></i>`;
   return `<div class="rang" role="listitem" aria-posinset="${i + 1}" aria-setsize="${total}" data-index="${i}" style="top:${i * HAUTEUR_RANG}px">
     ${entrer ? `<button type="button" class="rang__principal" data-entrer="${e.noeud}">${nom}</button>` : `<span class="rang__principal" tabindex="0">${nom}</span>`}
-    <span class="rang__part" aria-hidden="true"><i style="${couleur}width:${p}%"></i></span>
+    <span class="rang__part" aria-hidden="true">${barres}</span>
     <span class="rang__taille"><span class="chiffre">${taille(e.taille)}</span><span class="rang__pourcent">${pourcent(p)}</span></span>
     <span class="rang__actions">
       ${e.regle ? `<button type="button" class="ui-btn ui-btn--ghost ui-btn--icon" data-voir-regle="${echapper(e.regle)}" aria-label="Voir ${echapper(e.nom)} dans Nettoyage" title="Voir dans Nettoyage">${ICONES.vider}</button>` : ""}

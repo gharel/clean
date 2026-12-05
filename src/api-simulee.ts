@@ -267,6 +267,9 @@ const journal: EntreeJournal[] =
         { horodatage: il_y_a(9), regle: "wsl", nom: "Disque de WSL : Ubuntu", action: "compacte", detail: null, deplace: 0, saute: 0, libere: 6.3e9 },
         { horodatage: il_y_a(3), regle: "temp", nom: "Fichiers temporaires", action: "corbeille", detail: null, deplace: 0.8e9, saute: 1.2e8, libere: 0 },
         { horodatage: il_y_a(1), regle: "huggingface", nom: "Modèles Hugging Face", action: "corbeille", detail: null, deplace: 12.4e9, saute: 0, libere: 0 },
+        // Spec 027 : un long détail reste sous le nom, le résultat tient sur une ligne.
+        { horodatage: il_y_a(0.5), regle: "majs", nom: "Appli d’exemple", action: "mis-a-jour", detail: "2.7.3.0 → 3.0.5 : échec, droits administrateur requis : mettez-la à jour depuis le Microsoft Store ou le site de l’éditeur, puis relancez la recherche.", deplace: 0, saute: 0, libere: 0 },
+        { horodatage: il_y_a(0.4), regle: "programmes", nom: "Outil B", action: "desinstalle", detail: "Assistant de l’éditeur terminé.", deplace: 0, saute: 0, libere: 0 },
       ]
     : [];
 const apercus = new Map<number, [string, string[]][]>();

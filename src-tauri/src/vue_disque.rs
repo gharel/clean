@@ -22,11 +22,16 @@ use crate::service::Service;
 pub const ELEMENTS_MAX: usize = 5000;
 pub const SOUS_ELEMENTS_MAX: usize = 40;
 
+/// Nœuds classés à leur nom, partagés entre les appels d'une même génération.
+type Classes = Arc<Vec<(u32, Famille)>>;
+
 #[derive(Default)]
 pub struct EtatDisque {
     arbre: Mutex<Option<Arc<Arbre>>>,
     generation: AtomicU32,
     en_cours: Mutex<Option<Arc<Progression>>>,
+    /// Les dossiers et fichiers reconnus à leur nom (spec 027), classés une fois par génération.
+    noms: Mutex<Option<(u32, Classes)>>,
 }
 
 /// Ce qu'on parcourt : un volume (la fenêtre) ou un dossier (les tests).
@@ -71,6 +76,15 @@ pub struct SousElement {
     pub nom: String,
     pub taille: u64,
     pub genre: Genre,
+    /// Répartition par famille (spec 027), de la plus grosse à la plus petite.
+    pub parts: Vec<PartFamille>,
+}
+
+/// La place d'une famille dans un élément : emplacements du catalogue et noms connus (spec 027).
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+pub struct PartFamille {
+    pub famille: Famille,
+    pub taille: u64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -88,6 +102,8 @@ pub struct ElementDisque {
     /// Règle du catalogue qui couvre cet élément, et sa famille (couleur de la carte).
     pub regle: Option<String>,
     pub famille: Option<Famille>,
+    /// Répartition par famille (spec 027), de la plus grosse à la plus petite.
+    pub parts: Vec<PartFamille>,
     /// Les plus gros enfants (dossier), pour la carte.
     pub sous: Vec<SousElement>,
 }
@@ -128,6 +144,106 @@ impl Couverture {
             c.truncate(coupe);
         }
     }
+}
+
+/// Dossiers reconnus à leur nom, à toute profondeur (spec 027). Comparés sans tenir compte de la casse.
+const DOSSIERS: &[(&str, Famille)] = &[
+    ("node_modules", Famille::Dev),
+    (".git", Famille::Dev),
+    (".cargo", Famille::Dev),
+    (".rustup", Famille::Dev),
+    (".npm", Famille::Dev),
+    (".pnpm-store", Famille::Dev),
+    (".gradle", Famille::Dev),
+    (".m2", Famille::Dev),
+    (".nuget", Famille::Dev),
+    (".venv", Famille::Dev),
+    ("__pycache__", Famille::Dev),
+    (".ollama", Famille::Ia),
+    ("huggingface", Famille::Ia),
+    (".lmstudio", Famille::Ia),
+    ("steamapps", Famille::Jeux),
+    ("steamlibrary", Famille::Jeux),
+    ("epic games", Famille::Jeux),
+    ("riot games", Famille::Jeux),
+    ("gog galaxy", Famille::Jeux),
+    ("xboxgames", Famille::Jeux),
+    ("onedrive", Famille::Sync),
+    ("dropbox", Famille::Sync),
+    ("google drive", Famille::Sync),
+    ("icloud drive", Famille::Sync),
+];
+
+/// À la racine d'un volume seulement : Windows et ses fichiers.
+const RACINE: &[(&str, Famille)] = &[
+    ("windows", Famille::Systeme),
+    ("windows.old", Famille::Systeme),
+    ("system volume information", Famille::Systeme),
+    ("recovery", Famille::Systeme),
+    ("$recycle.bin", Famille::Systeme),
+    ("$windows.~bt", Famille::Systeme),
+    ("$winreagent", Famille::Systeme),
+    ("pagefile.sys", Famille::Systeme),
+    ("hiberfil.sys", Famille::Systeme),
+    ("swapfile.sys", Famille::Systeme),
+];
+
+/// Fichiers reconnus à leur extension : modèles d'IA, disques virtuels (WSL, Docker).
+const EXTENSIONS: &[(&str, Famille)] = &[
+    ("gguf", Famille::Ia),
+    ("safetensors", Famille::Ia),
+    ("ckpt", Famille::Ia),
+    ("onnx", Famille::Ia),
+    ("vhdx", Famille::Dev),
+];
+
+/// La famille d'un nœud d'après son nom seul, ou `None`.
+pub fn famille_par_nom(nom: &str, genre: Genre, a_la_racine: bool) -> Option<Famille> {
+    let cherche =
+        |liste: &[(&str, Famille)], n: &str| liste.iter().find(|(m, _)| n.eq_ignore_ascii_case(m)).map(|x| x.1);
+    if let Some(f) = cherche(RACINE, nom).filter(|_| a_la_racine) {
+        return Some(f);
+    }
+    match genre {
+        Genre::Dossier => cherche(DOSSIERS, nom).or_else(|| {
+            // « OneDrive - Entreprise » est aussi un dossier OneDrive.
+            let n = nom.get(..8)?;
+            n.eq_ignore_ascii_case("onedrive").then_some(Famille::Sync)
+        }),
+        Genre::Fichier => cherche(EXTENSIONS, nom.rsplit_once('.')?.1),
+        _ => None,
+    }
+}
+
+/// Les nœuds reconnus à leur nom, les plus hauts seulement (on ne descend pas dans un dossier reconnu).
+fn classer_noms(arbre: &Arbre) -> Vec<(u32, Famille)> {
+    let mut trouves = Vec::new();
+    let mut pile = vec![0u32];
+    while let Some(i) = pile.pop() {
+        for e in arbre.enfants(i) {
+            let Some(n) = arbre.noeud(e) else { continue };
+            if let Some(f) = famille_par_nom(arbre.nom_brut(e), n.genre, i == 0) {
+                trouves.push((e, f));
+            } else if n.genre == Genre::Dossier && n.nombre > 0 {
+                pile.push(e);
+            }
+        }
+    }
+    trouves
+}
+
+/// Ajoute une part à une répartition.
+fn ajouter(parts: &mut Vec<PartFamille>, famille: Famille, taille: u64) {
+    match parts.iter_mut().find(|p| p.famille == famille) {
+        Some(p) => p.taille += taille,
+        None => parts.push(PartFamille { famille, taille }),
+    }
+}
+
+fn trier(mut parts: Vec<PartFamille>) -> Vec<PartFamille> {
+    parts.retain(|p| p.taille > 0);
+    parts.sort_by_key(|p| std::cmp::Reverse(p.taille));
+    parts
 }
 
 fn verrou<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -266,6 +382,89 @@ impl Service {
         Couverture { regles: self.regles_par_chemin(), racine: sans_prefixe(&arbre.racine).to_lowercase() }
     }
 
+    /// Les nœuds classés pour cet arbre : noms connus (une fois par génération), puis emplacements
+    /// de la dernière mesure du catalogue, qui l'emportent.
+    fn classes(&self, generation: u32, arbre: &Arbre) -> HashMap<u32, Famille> {
+        let noms = {
+            let mut cache = verrou(&self.disque.noms);
+            match cache.as_ref() {
+                Some((g, v)) if *g == generation => Arc::clone(v),
+                _ => {
+                    let v = Arc::new(classer_noms(arbre));
+                    *cache = Some((generation, Arc::clone(&v)));
+                    v
+                }
+            }
+        };
+        let mut classes: HashMap<u32, Famille> = noms.iter().copied().collect();
+        let racine = sans_prefixe(&arbre.racine).to_lowercase();
+        for (chemin, (_, famille)) in self.regles_par_chemin() {
+            let Some(relatif) = chemin.strip_prefix(racine.as_str()) else { continue };
+            let relatif = relatif.trim_start_matches('\\');
+            if relatif.is_empty() {
+                continue;
+            }
+            if let Some(n) = arbre.trouver(&arbre.racine.join(relatif)) {
+                classes.insert(n, famille);
+            }
+        }
+        classes
+    }
+
+    /// Répartition par famille des éléments du niveau `noeud` et de leurs enfants (spec 027) :
+    /// chaque nœud classé compte dans l'élément et le sous-élément qui le contiennent, sauf s'il
+    /// est déjà dans un nœud classé plus haut. Rend aussi la famille du niveau entier s'il est
+    /// lui-même dans un nœud classé.
+    fn repartition(
+        &self,
+        generation: u32,
+        arbre: &Arbre,
+        noeud: u32,
+    ) -> (Option<Famille>, HashMap<u32, Vec<PartFamille>>) {
+        let classes = self.classes(generation, arbre);
+        let mut c = noeud;
+        loop {
+            if let Some(&f) = classes.get(&c) {
+                return (Some(f), HashMap::new());
+            }
+            match arbre.noeud(c) {
+                Some(n) if n.parent != disque::AUCUN => c = n.parent,
+                _ => break,
+            }
+        }
+        let mut parts: HashMap<u32, Vec<PartFamille>> = HashMap::new();
+        let mut chaine = Vec::new();
+        for (&n, &famille) in &classes {
+            let Some(taille) = arbre.noeud(n).map(|x| x.taille) else { continue };
+            chaine.clear();
+            chaine.push(n);
+            let mut c = n;
+            let mut garde = false;
+            while let Some(x) = arbre.noeud(c) {
+                if x.parent == disque::AUCUN {
+                    break;
+                }
+                c = x.parent;
+                if c == noeud {
+                    garde = true;
+                    break;
+                }
+                if classes.contains_key(&c) {
+                    break;
+                }
+                chaine.push(c);
+            }
+            if !garde {
+                continue;
+            }
+            // chaine = [n, …, élément] : l'élément est le dernier, son enfant l'avant-dernier.
+            for &x in chaine.iter().rev().take(2) {
+                ajouter(parts.entry(x).or_default(), famille, taille);
+            }
+        }
+        (None, parts.into_iter().map(|(k, v)| (k, trier(v))).collect())
+    }
+
     /// Un dossier de l'arbre : ses éléments du plus gros au plus petit (avec un niveau d'avance
     /// pour la carte), le fil d'Ariane, et la règle du catalogue de chacun s'il y en a une.
     pub fn niveau_disque(&self, generation: u32, noeud: u32) -> Result<NiveauDisque, String> {
@@ -275,6 +474,11 @@ impl Service {
             return Err("Cet élément n’est pas un dossier.".into());
         }
         let couverture = self.couverture(&arbre);
+        let (tout, mut parts) = self.repartition(generation, &arbre, noeud);
+        let mut parts_de = |i: u32, taille: u64| match tout {
+            Some(f) => trier(vec![PartFamille { famille: f, taille }]),
+            None => parts.remove(&i).unwrap_or_default(),
+        };
         let tries = arbre.enfants_tries(noeud);
         let elements: Vec<ElementDisque> = tries
             .iter()
@@ -289,7 +493,12 @@ impl Service {
                         .take(SOUS_ELEMENTS_MAX)
                         .filter_map(|s| {
                             let x = arbre.noeud(s)?;
-                            Some(SousElement { nom: arbre.nom(s), taille: x.taille, genre: x.genre })
+                            Some(SousElement {
+                                nom: arbre.nom(s),
+                                taille: x.taille,
+                                genre: x.genre,
+                                parts: parts_de(s, x.taille),
+                            })
                         })
                         .collect()
                 } else {
@@ -306,6 +515,7 @@ impl Service {
                     nombre: m.nombre,
                     famille: regle.as_ref().map(|r| r.1),
                     regle: regle.map(|r| r.0),
+                    parts: parts_de(e, m.taille),
                     sous,
                 })
             })

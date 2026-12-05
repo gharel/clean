@@ -251,6 +251,9 @@ main { flex: 1; width: 100%; max-width: 1100px; padding: 24px 16px calc(96px + v
 .tableau th, .tableau td { padding: 10px 12px; text-align: left; border-top: 1px solid var(--border); vertical-align: top; }
 .tableau th { color: var(--muted-foreground); font-weight: 500; border-top: 0; }
 .tableau td:last-child, .tableau th:last-child { text-align: right; white-space: nowrap; }
+/* « Quoi » prend la place et revient à la ligne : un long détail n’écrase plus le résultat (spec 027). */
+.tableau__quoi { width: 100%; min-width: 7em; overflow-wrap: anywhere; }
+@media (max-width: 480px) { .tableau th, .tableau td { padding: 8px 6px; } }
 .defile-tableau { overflow-x: auto; margin: 0 calc(var(--card-p) * -1); padding: 0 var(--card-p); }
 .corbeille-carte { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; }
 .corbeille-carte .chiffre { font-size: var(--text-3xl); }
@@ -431,6 +434,9 @@ dialog.dialogue[open] { display: flex; flex-direction: column; }
 .carte-zone canvas { display: block; width: 100%; }
 #carte-survol { position: absolute; inset: 0 auto auto 0; pointer-events: none; }
 .bulle { position: absolute; z-index: 2; display: grid; gap: 2px; max-width: 260px; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--popover, var(--card)); color: var(--popover-foreground, var(--foreground)); box-shadow: var(--shadow-md); font-size: var(--text-xs); pointer-events: none; }
+.bulle__parts { display: grid; gap: 2px; margin-top: 4px; }
+.bulle__parts > span { display: inline-flex; align-items: center; gap: 6px; }
+.legende-carte { margin-top: -4px; }
 .bulle strong { font-size: var(--text-sm); font-weight: 600; overflow-wrap: anywhere; }
 .liste-disque { position: relative; max-height: min(560px, 60dvh); overflow-y: auto; margin: 0 calc(var(--card-p) * -1); border-top: 1px solid var(--border); }
 .liste-disque__espace { position: relative; }
@@ -443,7 +449,8 @@ button.rang__principal:hover .rang__nom { text-decoration: underline; }
 .rang__nom { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
 .rang__meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-xs); color: var(--muted-foreground); }
 .rang__part { height: 6px; border-radius: 3px; background: var(--muted); overflow: hidden; }
-.rang__part i { display: block; height: 100%; background: var(--c, var(--muted-foreground)); }
+.rang__part { display: flex; }
+.rang__part i { display: block; flex: none; height: 100%; background: var(--c, var(--muted-foreground)); }
 .rang__taille { display: grid; justify-items: end; white-space: nowrap; }
 .rang__pourcent { font-size: var(--text-xs); color: var(--muted-foreground); }
 /* Largeur fixe : la taille et sa barre gardent leur colonne, avec un ou deux boutons (spec 022). */
@@ -500,8 +507,10 @@ label.copie__texte { cursor: pointer; }
 
 /* Bilan */
 /* Chaque carte garde sa hauteur : une carte courte ne s'étire pas sur sa voisine (spec 022). */
-.bilan { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); align-items: start; }
-.bilan__carte { gap: 12px; }
+/* En colonnes (spec 027) : une carte courte ne laisse pas de trou sous elle ; l'ordre de lecture
+   descend la première colonne, puis la suivante. */
+.bilan { columns: 3 320px; column-gap: 16px; }
+.bilan__carte { gap: 12px; break-inside: avoid; margin: 0 0 16px; }
 .bilan__carte p { margin: 0; }
 .bilan__carte .ui-card__title { display: flex; align-items: center; gap: 8px; }
 .bilan__carte .ui-card__title .ico { color: var(--muted-foreground); }

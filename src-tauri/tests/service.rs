@@ -497,6 +497,11 @@ fn tout_le_disque_niveau_par_niveau() {
     assert_eq!(n0.fil.len(), 1);
     let appdata = &n0.elements[0];
     assert_eq!(appdata.sous[0].nom, "Local", "un niveau d’avance pour la carte");
+    // Spec 027 : la répartition par famille vient des emplacements du catalogue (npm, Temp).
+    assert!(!appdata.parts.is_empty(), "{appdata:?}");
+    assert!(appdata.parts.iter().map(|p| p.taille).sum::<u64>() <= appdata.taille);
+    assert!(appdata.parts.windows(2).all(|w| w[0].taille >= w[1].taille), "triées");
+    assert_eq!(appdata.sous[0].parts, appdata.parts, "tout est dans Local");
     let local = m.service.niveau_disque(resume.generation, appdata.noeud).unwrap();
     let local = m.service.niveau_disque(resume.generation, local.elements[0].noeud).unwrap();
     assert_eq!(local.fil.len(), 3);
@@ -521,6 +526,22 @@ fn tout_le_disque_niveau_par_niveau() {
     assert!(m.service.niveau_disque(second.generation, 0).is_ok());
     // Un volume qui n'en est pas un est refusé.
     assert!(m.service.scanner_disque(Cible::Volume(r"C:\Windows".into()), &|_| {}).is_err());
+}
+
+/// Spec 027 : les noms connus donnent une famille, sans lire aucun fichier.
+#[test]
+fn familles_par_nom() {
+    use clean_app::vue_disque::famille_par_nom;
+    use clean_core::catalogue::Famille;
+    use clean_core::disque::Genre;
+    assert_eq!(famille_par_nom("node_modules", Genre::Dossier, false), Some(Famille::Dev));
+    assert_eq!(famille_par_nom("SteamApps", Genre::Dossier, false), Some(Famille::Jeux));
+    assert_eq!(famille_par_nom("OneDrive - Exemple", Genre::Dossier, false), Some(Famille::Sync));
+    assert_eq!(famille_par_nom("modele.GGUF", Genre::Fichier, false), Some(Famille::Ia));
+    assert_eq!(famille_par_nom("Windows", Genre::Dossier, true), Some(Famille::Systeme));
+    assert_eq!(famille_par_nom("Windows", Genre::Dossier, false), None, "ailleurs qu’à la racine");
+    assert_eq!(famille_par_nom("node_modules", Genre::Fichier, false), None);
+    assert_eq!(famille_par_nom("photos", Genre::Dossier, false), None);
 }
 
 /// L'aide du scan rapide, lancée pour de vrai (sans l'invite : `eleve` à faux). Sans droits, elle

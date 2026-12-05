@@ -525,6 +525,12 @@ test.describe("Espace disque", () => {
     await expect(page.locator("#bulle-carte")).toBeVisible();
     await expect(page.locator("#bulle-carte")).toContainText("Users");
     await expect(page.locator("#bulle-carte")).toContainText("%");
+    // Spec 027 : familles en mots dans la bulle et la légende, pas seulement en couleur.
+    await expect(page.locator("#bulle-carte")).toContainText("IA");
+    await expect(page.locator("#legende-carte")).toBeVisible();
+    await expect(page.locator("#legende-carte")).toContainText("Système");
+    await expect(page.locator("#legende-carte")).toContainText("Autres");
+    await expect(page.locator("#liste-disque")).toContainText("dont Synchronisation");
     await page.mouse.click(boite.x + 20, boite.y + 20);
     await expect(page.locator("#fil-disque li")).toHaveCount(2);
   });
@@ -774,7 +780,7 @@ test.describe("Disques virtuels (WSL, Docker)", () => {
 
     // Le journal garde une ligne « compacté », à part.
     await page.getByRole("link", { name: "Journal" }).first().click();
-    await expect(page.locator("#historique")).toContainText("compacté, aucune donnée retirée");
+    await expect(page.locator("#historique")).toContainText("Compacté, aucune donnée retirée");
     await expect(page.locator("#total-libere")).toContainText("rendus à Windows");
     expect(erreurs).toEqual([]);
   });
@@ -1145,5 +1151,31 @@ test.describe("Mises à jour de Clean (spec 024)", () => {
     expect(await verifications(page)).toEqual([{ ouverture: false }]);
     await carte.getByRole("switch").check();
     expect((await appels(page)).find((a) => a.commande === "regler_verif_maj_clean")?.args).toEqual({ actif: true });
+  });
+});
+
+test.describe("Retours d'usage n° 4 (spec 027)", () => {
+  test("journal : long détail sous le nom, résultat court et visible à 320 px", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 800 });
+    await page.goto("/?scenario=journal-rempli#journal");
+    const ligne = page.locator("#historique tr", { hasText: "Appli d’exemple" });
+    await expect(ligne.locator("td").nth(1)).toContainText("droits administrateur requis");
+    await expect(ligne.locator("td").nth(2)).toHaveText("Échec");
+    await expect(page.locator("#historique tr", { hasText: "Outil B" }).locator("td").nth(2)).toHaveText("Désinstallé");
+    const zone = page.locator("#historique .defile-tableau");
+    const [vue, contenu] = await zone.evaluate((z) => [z.clientWidth, z.scrollWidth]);
+    expect(contenu).toBeLessThanOrEqual(vue + 1);
+  });
+
+  test("Bilan en colonnes : pas de trou sous une carte courte", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto("/#bilan");
+    const cartes = page.locator(".bilan > .bilan__carte");
+    await expect(cartes).toHaveCount(5);
+    const boites = await cartes.evaluateAll((l) => l.map((c) => c.getBoundingClientRect()).map((r) => ({ x: Math.round(r.x), y: r.y, b: r.bottom })));
+    const colonnes = new Map<number, { y: number; b: number }[]>();
+    for (const r of boites) colonnes.set(r.x, [...(colonnes.get(r.x) ?? []), r]);
+    expect(colonnes.size).toBe(2);
+    for (const col of colonnes.values()) for (let i = 1; i < col.length; i++) expect(col[i]!.y - col[i - 1]!.b).toBeLessThan(20);
   });
 });

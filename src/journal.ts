@@ -59,11 +59,39 @@ function heure(secondes: number) {
   return `${date(secondes)}, ${String(d.getHours()).padStart(2, "0")}\u00a0h\u00a0${String(d.getMinutes()).padStart(2, "0")}`;
 }
 
-function resultat(e: EntreeJournal): string {
-  if (e.detail) return `<small class="ui-note">${echapper(e.detail)}</small>`;
-  if (e.action === "compacte") return `${taille(e.libere)}<br><small class="ui-note">compacté, aucune donnée retirée</small>`;
-  if (e.action === "definitif") return `${taille(e.libere)}<br><small class="ui-note">retiré par Docker, définitif</small>`;
-  return taille(e.deplace);
+/** Résultat court, une ligne : le détail long va sous le nom, dans « Quoi » (spec 027). */
+export function resultat(e: EntreeJournal): string {
+  const d = e.detail ?? "";
+  switch (e.action) {
+    case "compacte":
+    case "definitif":
+      return taille(e.libere);
+    case "desinstalle":
+      return "Désinstallé";
+    case "demarrage-desactive":
+      return "Désactivé";
+    case "demarrage-reactive":
+      return "Réactivé";
+    case "fermeture":
+      return "Fermés";
+    case "mis-a-jour":
+      return /échec/i.test(d) ? "Échec" : /redémarrage/i.test(d) ? "Au redémarrage" : "Mis à jour";
+    case "geste":
+      return /^échec/i.test(d) ? "Échec" : "Fait";
+    default:
+      return taille(e.deplace);
+  }
+}
+
+/** Ce qui s'est passé, sous le nom : le détail, la note de compactage, les fichiers laissés. */
+function precisions(e: EntreeJournal): string {
+  const notes = [
+    e.detail ?? "",
+    e.action === "compacte" ? "Compacté, aucune donnée retirée." : "",
+    e.action === "definitif" ? "Retiré par Docker, définitif." : "",
+    e.saute ? `${taille(e.saute)} laissés\u00a0: fichiers en cours d’utilisation` : "",
+  ].filter(Boolean);
+  return notes.map((n) => `<br><small class="ui-note">${echapper(n)}</small>`).join("");
 }
 
 function colonnesJournal(): string {
@@ -85,7 +113,7 @@ export function rendreJournal() {
     ? `<div class="defile-tableau" tabindex="0" role="region" aria-label="Tableau de l’historique"><table class="tableau"><thead><tr><th scope="col">Quand</th><th scope="col">Quoi</th><th scope="col">Résultat</th></tr></thead><tbody>${entrees
         .map(
           (e) =>
-            `<tr><td>${heure(e.horodatage)}</td><td>${echapper(e.nom)}${e.saute ? `<br><small class="ui-note">${taille(e.saute)} laissés\u00a0: fichiers en cours d’utilisation</small>` : ""}</td><td class="chiffre">${resultat(e)}</td></tr>`,
+            `<tr><td>${heure(e.horodatage)}</td><td class="tableau__quoi">${echapper(e.nom)}${precisions(e)}</td><td class="chiffre">${resultat(e)}</td></tr>`,
         )
         .join("")}</tbody></table></div>`
     : `<div class="vide">${I.historique}<span>Aucun nettoyage pour l’instant. Cochez des emplacements dans «\u00a0Nettoyage\u00a0».</span></div>`;

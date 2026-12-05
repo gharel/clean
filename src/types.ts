@@ -258,10 +258,18 @@ export interface ResumeDisque {
   rejetes: number;
 }
 
+/** La place d'une famille dans un élément du disque (spec 027). */
+export interface PartFamille {
+  famille: Famille;
+  taille: number;
+}
+
 export interface SousElement {
   nom: string;
   taille: number;
   genre: GenreDisque;
+  /** Répartition par famille, de la plus grosse à la plus petite (spec 027). */
+  parts: PartFamille[];
 }
 
 export interface ElementDisque {
@@ -276,6 +284,8 @@ export interface ElementDisque {
   nombre: number;
   regle: string | null;
   famille: Famille | null;
+  /** Répartition par famille, de la plus grosse à la plus petite (spec 027). */
+  parts: PartFamille[];
   sous: SousElement[];
 }
 
