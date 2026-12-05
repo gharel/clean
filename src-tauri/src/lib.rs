@@ -2,7 +2,9 @@
 //! colle : chaque commande appelle le [`service::Service`], testé sans fenêtre.
 
 #![forbid(unsafe_code)]
+#![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
+pub mod mise_a_jour;
 pub mod service;
 pub mod systeme;
 pub mod vue_bilan;
@@ -27,6 +29,7 @@ use clean_core::corbeille::{CorbeilleWindows, EtatCorbeille};
 use clean_core::journal::Journal;
 use clean_core::vitesse::Geste;
 
+use mise_a_jour::NouvelleVersion;
 use service::{
     ApercuVue, DemandeVidage, EntreeJournal, Espace, MesureSauvee, RapportVue, RegleVue, Service, dossier_donnees,
 };
@@ -469,6 +472,41 @@ async fn ouvrir_outil(outil: String) -> Result<(), String> {
     std::process::Command::new(&l.programme).args(&l.arguments).spawn().map(|_| ()).map_err(|e| e.to_string())
 }
 
+/// Mises à jour de Clean (spec 024) : à l'ouverture, seulement si vous l'avez accepté ;
+/// « Vérifier maintenant » (`ouverture: false`) à votre clic.
+#[tauri::command]
+async fn verifier_mise_a_jour_clean(
+    ouverture: bool,
+    app: AppHandle,
+    etat: State<'_, Etat>,
+) -> Result<Option<NouvelleVersion>, String> {
+    if ouverture && !etat.0.verification_permise_a_l_ouverture() {
+        return Ok(None);
+    }
+    mise_a_jour::verifier(&app).await
+}
+
+/// Installe la version trouvée par la dernière vérification, puis relance Clean.
+#[tauri::command]
+async fn installer_mise_a_jour_clean(app: AppHandle) -> Result<(), String> {
+    mise_a_jour::installer(&app).await
+}
+
+/// Version portable : la page de la dernière version, dans le navigateur (adresse fixe).
+#[tauri::command]
+async fn ouvrir_page_version() -> Result<(), String> {
+    std::process::Command::new("explorer.exe")
+        .arg(mise_a_jour::PAGE_VERSION)
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn regler_verif_maj_clean(actif: bool, etat: State<'_, Etat>) -> Result<(), String> {
+    a_part(&etat, move |s| s.regler_verif_maj_clean(actif)).await
+}
+
 fn service() -> Result<Service, String> {
     let interdits = Interdits::du_systeme();
     let catalogue = Catalogue::integre(&interdits).map_err(|e| e.to_string())?;
@@ -495,6 +533,8 @@ pub fn lancer() {
         }
     };
     let resultat = tauri::Builder::default()
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(mise_a_jour::EnAttente::default())
         .manage(Etat(Arc::new(service)))
         .invoke_handler(tauri::generate_handler![
             catalogue,
@@ -554,7 +594,11 @@ pub fn lancer() {
             annuler_vitesse,
             faire_geste_vitesse,
             lire_duree_demarrage,
-            ouvrir_outil
+            ouvrir_outil,
+            verifier_mise_a_jour_clean,
+            installer_mise_a_jour_clean,
+            ouvrir_page_version,
+            regler_verif_maj_clean
         ])
         .run(tauri::generate_context!());
     if let Err(e) = resultat {

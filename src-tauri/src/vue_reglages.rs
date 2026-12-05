@@ -56,6 +56,10 @@ pub struct ReglagesVue {
     /// `None` si l'état de la corbeille n'a pas pu être lu.
     pub corbeille: Option<CorbeilleReglee>,
     pub version: String,
+    /// Mises à jour de Clean (spec 024) : `None` tant que la question n'a pas eu de réponse.
+    pub verifier_maj_clean: Option<bool>,
+    /// `false` pour la version portable, qui ne s'installe pas elle-même.
+    pub installe: bool,
 }
 
 fn affichable(chemin: &Path) -> String {
@@ -118,6 +122,8 @@ impl Service {
             ne_plus_proposer: r.ne_plus_proposer,
             corbeille: self.corbeille_reglee(),
             version: env!("CARGO_PKG_VERSION").to_string(),
+            verifier_maj_clean: r.verifier_maj_clean,
+            installe: crate::mise_a_jour::installe(),
         }
     }
 
@@ -192,6 +198,19 @@ impl Service {
             r.dormant_jours = jours;
             Ok(())
         })
+    }
+
+    /// Votre réponse à « Vérifier les mises à jour de Clean à chaque ouverture ? » (spec 024).
+    pub fn regler_verif_maj_clean(&self, actif: bool) -> Result<(), String> {
+        self.changer_reglages(|r| {
+            r.verifier_maj_clean = Some(actif);
+            Ok(())
+        })
+    }
+
+    /// Garde-fou de l'ADR 0012 : à l'ouverture, Clean ne contacte GitHub qu'avec votre accord.
+    pub fn verification_permise_a_l_ouverture(&self) -> bool {
+        self.lire_reglages().verifier_maj_clean == Some(true)
     }
 
     pub fn regler_scan_ouverture(&self, actif: bool) -> Result<(), String> {

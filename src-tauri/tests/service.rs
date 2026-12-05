@@ -353,6 +353,8 @@ fn aucune_commande_ne_prend_de_chemin() {
                 || parametre == "fenetre: WebviewWindow"
                 || parametre == "jours: u32"
                 || parametre == "actif: bool"
+                // Spec 024 : vérification à l'ouverture (revérifiée par le cœur) ou au clic.
+                || parametre == "ouverture: bool"
                 || parametre == "go: u32"
                 // Disques virtuels (spec 008) : `wsl:{GUID}` ou `docker`, vérifié par
                 // clean_core::virtuels::id_valide puis retrouvé dans le catalogue.
@@ -389,7 +391,10 @@ fn aucune_commande_ne_prend_de_chemin() {
 fn aucune_permission_dangereuse() {
     let racine = env!("CARGO_MANIFEST_DIR");
     let cargo = fs::read_to_string(format!("{racine}/Cargo.toml")).unwrap();
-    assert!(!cargo.contains("tauri-plugin-"), "aucun greffon Tauri dans cette version");
+    // Un seul greffon : la mise à jour de Clean (ADR 0012), appelée par le cœur, jamais par la fenêtre.
+    let greffons: Vec<&str> =
+        cargo.lines().filter(|l| l.starts_with("tauri-plugin-")).map(|l| l.split(' ').next().unwrap()).collect();
+    assert_eq!(greffons, ["tauri-plugin-updater"]);
     let conf = fs::read_to_string(format!("{racine}/tauri.conf.json")).unwrap();
     let conf: serde_json::Value = serde_json::from_str(&conf).unwrap();
     let csp = conf["app"]["security"]["csp"].as_str().unwrap();
@@ -613,6 +618,20 @@ fn dossiers_de_projets_et_choix_fermes() {
     assert_eq!(m.service.reglages().dormant_jours, 30);
     m.service.regler_scan_ouverture(true).unwrap();
     assert!(m.service.reglages().scan_rapide_ouverture);
+}
+
+/// Spec 024, ADR 0012 : sans votre réponse, ou après « Ne pas vérifier », rien ne part à l'ouverture.
+#[test]
+fn mise_a_jour_de_clean_seulement_avec_votre_accord() {
+    let m = monde("maj-clean");
+    assert_eq!(m.service.reglages().verifier_maj_clean, None);
+    assert!(!m.service.verification_permise_a_l_ouverture());
+    m.service.regler_verif_maj_clean(false).unwrap();
+    assert_eq!(m.service.reglages().verifier_maj_clean, Some(false));
+    assert!(!m.service.verification_permise_a_l_ouverture());
+    m.service.regler_verif_maj_clean(true).unwrap();
+    assert!(m.service.verification_permise_a_l_ouverture());
+    assert_eq!(clean_core::reglages::Reglages::lire(&m.service.fichier_reglages).verifier_maj_clean, Some(true));
 }
 
 /// Spec 007 : un fichier de réglages corrompu donne les valeurs par défaut sans planter, et il est

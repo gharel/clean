@@ -23,6 +23,7 @@ import { brancherReglages, chargerReglages } from "./reglages";
 import { brancherTheme } from "./theme";
 import { brancherVirtuels } from "./virtuels";
 import { brancherVider, chargerDerniereMesure, mesurer, montrerRegle, rendreAction, rendreVider } from "./vider";
+import { brancherMajClean, lancerMajClean } from "./maj-clean";
 
 for (const v of $$("[data-version]")) v.textContent = __VERSION__;
 
@@ -172,7 +173,10 @@ async function demarrer() {
     aller("vider");
     $<HTMLButtonElement>('[data-action="tout-vert"]').click();
   });
+  brancherMajClean();
   aller(location.hash.slice(1) || "bilan", false);
+  // Mises à jour de Clean (spec 024) : la question du premier lancement, ou la vérification acceptée.
+  void lancerMajClean();
   // Le bilan compte les programmes et le démarrage : lectures locales, sans réseau.
   void chargerProgrammes();
   void chargerDemarrage();

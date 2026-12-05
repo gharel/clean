@@ -6,6 +6,7 @@ import type {
   Api,
   ApercuVue,
   AvanceeApercu,
+  AvanceeMiseAJourClean,
   AvanceeDisque,
   Avancement,
   DesinstallationVue,
@@ -62,6 +63,11 @@ export const api: Api = {
   retirerDossier: (liste, index) => invoke("retirer_dossier", { liste, index }),
   reglerDelai: (jours) => invoke("regler_delai", { jours }),
   reglerScanOuverture: (actif) => invoke("regler_scan_ouverture", { actif }),
+  verifierMiseAJourClean: (ouverture) => invoke("verifier_mise_a_jour_clean", { ouverture }),
+  installerMiseAJourClean: (surAvancee) =>
+    avecEvenement<void, AvanceeMiseAJourClean>("maj-clean-avancee", surAvancee, () => invoke("installer_mise_a_jour_clean")),
+  ouvrirPageVersion: () => invoke("ouvrir_page_version"),
+  reglerVerifMajClean: (actif) => invoke("regler_verif_maj_clean", { actif }),
   agrandirCorbeille: (go) => invoke("agrandir_corbeille", { go }),
   preparerCompactage: (disque) => invoke("preparer_compactage", { disque }),
   compacter: (id, surEtape) =>

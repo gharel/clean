@@ -81,4 +81,5 @@ jobs:
           npm run test:ui
       - name: Installateur
         timeout-minutes: 20
-        run: npm run tauri build
+        # Sans la clé de mise à jour (secret du seul flux de version) : pas de signature ici (spec 024).
+        run: npm run tauri build -- --config src-tauri/tauri.essai.conf.json

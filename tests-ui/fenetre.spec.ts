@@ -587,8 +587,9 @@ test.describe("Réglages", () => {
     await expect(propos).toContainText("licence MIT");
     await expect(propos).toContainText("github.com/gharel/clean");
     await expect(propos.locator("a")).toHaveCount(0);
-    await expect(propos).toContainText("Clean n’envoie rien.");
+    await expect(propos).toContainText("Clean n’envoie aucune donnée.");
     await expect(propos).toContainText("seulement quand vous cliquez");
+    await expect(propos).toContainText("Si vous l’avez accepté, il demande aussi à GitHub");
   });
 
   for (const largeur of [320, 390, 820, 1440]) {
@@ -923,4 +924,83 @@ test("clavier : « Aller au contenu » en tête, et le focus va au titre de l’
   expect(new URL(page.url()).hash).toBe("#programmes");
   await page.locator('.laterale [data-ecran="journal"], .onglets-bas [data-ecran="journal"]').first().click();
   await expect(page.locator("#ecran-journal h1")).toBeFocused();
+});
+
+test.describe("Mises à jour de Clean (spec 024)", () => {
+  const verifications = async (page: Page) =>
+    (await appels(page)).filter((a) => a.commande === "verifier_mise_a_jour_clean").map((a) => a.args);
+
+  test("premier lancement : la question, rien ne part avant la réponse", async ({ page }) => {
+    const erreurs = erreursConsole(page);
+    await page.goto("/?scenario=maj-clean-question");
+    const d = page.locator("#dlg-maj-clean");
+    await expect(d).toBeVisible();
+    await expect(d).toContainText("Aucune donnée de Clean ne part");
+    await expect(d.getByRole("button", { name: "Vérifier à chaque ouverture" })).toBeFocused();
+    expect((await new AxeBuilder({ page }).include("#dlg-maj-clean").analyze()).violations).toEqual([]);
+    expect(await verifications(page)).toEqual([]);
+    await d.getByRole("button", { name: "Ne pas vérifier" }).click();
+    await expect(d).toBeHidden();
+    expect((await appels(page)).find((a) => a.commande === "regler_verif_maj_clean")?.args).toEqual({ actif: false });
+    expect(await verifications(page)).toEqual([]);
+    // Une autre adresse : la page se recharge et le faux cœur repart de zéro (question sans réponse).
+    await page.goto("/?scenario=maj-clean-question&n=2#reglages");
+    await expect(page.locator("#dlg-maj-clean")).toBeVisible();
+    await page.getByRole("button", { name: "Vérifier à chaque ouverture" }).click();
+    await expect(page.locator("#verif-maj-clean")).toBeChecked();
+    await expect.poll(() => verifications(page)).toEqual([{ ouverture: true }]);
+    expect(erreurs).toEqual([]);
+  });
+
+  test("sans accord, aucune vérification à l’ouverture", async ({ page }) => {
+    await page.goto("/");
+    await expect(page.locator("#dlg-maj-clean")).toBeHidden();
+    await page.waitForTimeout(600);
+    expect(await verifications(page)).toEqual([]);
+    await expect(page.locator("#maj-clean")).toBeHidden();
+  });
+
+  test("nouvelle version : bandeau, nouveautés, téléchargement suivi", async ({ page }) => {
+    const erreurs = erreursConsole(page);
+    await page.goto("/?scenario=maj-clean");
+    const bandeau = page.locator("#maj-clean");
+    await expect(bandeau).toContainText("Clean 9.9.0 est disponible");
+    // Le bandeau ne bloque rien : la navigation reste utilisable.
+    await page.locator('[data-ecran="programmes"]').first().click();
+    await expect(page.locator("#ecran-programmes")).toBeVisible();
+    await expect(bandeau).toBeVisible();
+    await bandeau.getByText("Voir les nouveautés").click();
+    await expect(bandeau.locator(".maj-clean__notes li")).toHaveCount(2);
+    expect((await new AxeBuilder({ page }).include("#maj-clean").analyze()).violations).toEqual([]);
+    await bandeau.getByRole("button", { name: "Mettre à jour et relancer" }).click();
+    const barre = bandeau.getByRole("progressbar");
+    await expect(barre).toBeVisible();
+    await expect(bandeau).toContainText("Installation… Clean va se relancer.", { timeout: 10_000 });
+    await expect(barre).toHaveAttribute("aria-valuenow", "100");
+    expect((await appels(page)).filter((a) => a.commande === "installer_mise_a_jour_clean")).toHaveLength(1);
+    expect(erreurs).toEqual([]);
+  });
+
+  test("« Plus tard » referme le bandeau ; version portable : la page de la version", async ({ page }) => {
+    await page.goto("/?scenario=maj-clean");
+    await page.locator("#maj-clean").getByRole("button", { name: "Plus tard" }).click();
+    await expect(page.locator("#maj-clean")).toBeHidden();
+    await page.goto("/?scenario=maj-clean-portable");
+    const bandeau = page.locator("#maj-clean");
+    await expect(bandeau).toContainText("version portable");
+    await expect(bandeau.getByRole("button", { name: "Mettre à jour et relancer" })).toHaveCount(0);
+    await bandeau.getByRole("button", { name: "Ouvrir la page de la version" }).click();
+    expect((await appels(page)).some((a) => a.commande === "ouvrir_page_version")).toBe(true);
+  });
+
+  test("Réglages : interrupteur et « Vérifier maintenant »", async ({ page }) => {
+    await page.goto("/#reglages");
+    const carte = page.locator('section[aria-labelledby="titre-maj-clean"]');
+    await expect(carte.getByRole("switch", { name: "Vérifier à chaque ouverture" })).not.toBeChecked();
+    await carte.getByRole("button", { name: "Vérifier maintenant" }).click();
+    await expect(page.locator("#statut-maj-clean")).toContainText("est à jour");
+    expect(await verifications(page)).toEqual([{ ouverture: false }]);
+    await carte.getByRole("switch").check();
+    expect((await appels(page)).find((a) => a.commande === "regler_verif_maj_clean")?.args).toEqual({ actif: true });
+  });
 });

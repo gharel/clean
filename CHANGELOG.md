@@ -2,6 +2,10 @@
 
 Ce qui change pour vous, version par version. Les versions sont publiées sur la page [Releases](https://github.com/gharel/clean/releases) du dépôt.
 
+## À venir
+
+- **Mises à jour de Clean** : au premier lancement, Clean demande s'il doit vérifier ses mises à jour à chaque ouverture. Si vous acceptez, il demande à GitHub s'il existe une nouvelle version et la propose dans un bandeau qui ne bloque rien, avec ses nouveautés. « Mettre à jour et relancer » télécharge l'installateur, vérifie sa signature, l'installe et relance Clean ; rien ne s'installe sans votre clic. Les Réglages ont l'interrupteur et « Vérifier maintenant ». La version portable ouvre la page de la version. Aucune donnée de Clean n'est envoyée.
+
 ## 0.5.0 (5 décembre 2026)
 
 - **Retours d'usage** : la préparation de l'aperçu montre une barre, un pourcentage et les fichiers déjà mesurés. Quand des programmes ouverts bloquent, l'aperçu dit ce que chacun retient et propose de les fermer (Clean leur demande de se fermer, comme un clic sur leur croix, sans jamais forcer) ou de laisser de côté ce qu'ils utilisent. Le scan rapide lit les MFT très fragmentées et dit la cause précise d'un échec. Programmes ouvre le dossier d'un programme dans l'Explorateur. Les mises à jour se suivent dans l'écran, sans dialogue bloquant : barre globale, programme en cours, état de chaque ligne, pastille « 2/5 » dans la navigation ; le reste de Clean reste utilisable. Le README, la page et les notes de version disent quoi faire si Microsoft Defender prend Clean pour un cheval de Troie.

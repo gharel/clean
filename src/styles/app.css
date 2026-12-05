@@ -390,6 +390,17 @@ dialog.dialogue[open] { display: flex; flex-direction: column; }
 .apercu-preparation__texte { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin: 0; color: var(--muted-foreground); font-size: var(--text-sm); }
 .apercu-preparation__texte strong { color: var(--foreground); font-size: var(--text-lg); }
 /* Programmes qui bloquent l'aperçu (spec 023). */
+/* Mises à jour de Clean (spec 024) : un bandeau en tête, qui ne bloque rien. */
+.maj-clean { display: grid; gap: 10px; margin-bottom: 16px; padding: 16px; border-color: color-mix(in oklab, var(--marque) 45%, var(--border)); }
+.maj-clean__tete { display: flex; align-items: center; gap: 12px; }
+.maj-clean__titre { margin: 0; display: grid; gap: 2px; }
+.maj-clean__details summary { cursor: pointer; font-size: var(--text-sm); }
+.maj-clean__notes { margin: 8px 0 0; padding-left: 20px; display: grid; gap: 4px; font-size: var(--text-sm); }
+.maj-clean__actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.maj-clean__avancee { display: grid; gap: 6px; }
+.maj-clean__avancee .ui-note { margin: 0; }
+.reglage-action { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 12px; }
+.reglage-action .ui-note svg { width: 14px; height: 14px; vertical-align: -2px; margin-right: 4px; color: var(--success, currentColor); }
 .bloquants__liste { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 8px; }
 .bloquants__liste li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px; }
 .bloquants__liste small { display: block; font-size: var(--text-xs); }

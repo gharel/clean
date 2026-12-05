@@ -4,16 +4,12 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { basename } from "node:path";
+import { nouveautesDe } from "./changelog.mjs";
 
 const [version, ...fichiers] = process.argv.slice(2);
 if (!version || !fichiers.length) throw new Error("usage : notes-de-version.mjs <version> <fichier>…");
 
-const journal = readFileSync("CHANGELOG.md", "utf8").replace(/\r\n/g, "\n");
-const debut = journal.indexOf(`\n## ${version} `);
-if (debut < 0) throw new Error(`CHANGELOG.md n'a pas de section « ## ${version} ».`);
-const suite = journal.indexOf("\n## ", debut + 1);
-const section = journal.slice(debut + 1, suite < 0 ? undefined : suite).trim();
-const corps = section.split("\n").slice(1).join("\n").trim();
+const corps = nouveautesDe(version);
 
 const avecLigneDeCommande = fichiers.some((f) => basename(f) === "clean.exe");
 const lignes = fichiers.map((f) => {
@@ -26,8 +22,10 @@ process.stdout.write(`${corps}
 ## Installer
 
 - **Installateur** (\`Clean_${version}_x64-setup.exe\`) : s'installe pour votre compte seulement, sans droits administrateur.
-- **Exécutable portable** (\`Clean_${version}_x64.exe\`) : se lance sans installation.
+- **Exécutable portable** (\`Clean_${version}_x64.exe\`) : se lance sans installation ; il ne se met pas à jour lui-même.
 ${avecLigneDeCommande ? "- **Ligne de commande** (`clean.exe`) : pour un terminal ou un script, `clean --help` décrit chaque commande.\n" : ""}
+**Mise à jour** : si vous l'avez accepté au premier lancement, Clean installé vérifie à l'ouverture s'il existe une nouvelle version et vous la propose ; rien ne s'installe sans votre clic.
+
 Clean n'est pas encore signé : au premier lancement, Windows SmartScreen affiche « Windows a protégé votre ordinateur ». Cliquez sur **Informations complémentaires**, puis **Exécuter quand même**. Vérifiez d'abord l'empreinte du fichier téléchargé, dans PowerShell :
 
 \`\`\`powershell

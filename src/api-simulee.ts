@@ -44,8 +44,19 @@ const reglages: ReglagesVue = {
   scan_rapide_ouverture: scenario === "rapide-ouverture",
   rappel: false,
   corbeille: null,
-  version: "0.4.1",
+  version: __VERSION__,
   ne_plus_proposer: [],
+  // Spec 024 : `?scenario=maj-clean-question` pose la question du premier lancement ; `maj-clean`
+  // trouve la 9.9.0 (installable) et `maj-clean-portable` la trouve depuis la version portable.
+  verifier_maj_clean: scenario === "maj-clean-question" ? null : scenario.startsWith("maj-clean"),
+  installe: scenario !== "maj-clean-portable",
+};
+
+const NOUVELLE_VERSION = {
+  version: "9.9.0",
+  actuelle: __VERSION__,
+  notes:
+    "- **Nouveauté d’exemple** : une phrase qui décrit ce qui change pour vous.\n- **Correction** : un défaut corrigé, dit simplement.",
 };
 /** Ce que rend le faux sélecteur de dossiers, à tour de rôle. */
 const FAUX_DOSSIERS = {
@@ -560,6 +571,32 @@ export const api: Api = {
   async reglerScanOuverture(actif) {
     noter("regler_scan_ouverture", { actif });
     reglages.scan_rapide_ouverture = actif;
+  },
+  async verifierMiseAJourClean(ouverture) {
+    // Comme le cœur : à l'ouverture, rien sans votre accord.
+    if (ouverture && reglages.verifier_maj_clean !== true) return null;
+    noter("verifier_mise_a_jour_clean", { ouverture });
+    await attendre(300);
+    if (!scenario.startsWith("maj-clean")) return null;
+    return { ...NOUVELLE_VERSION, installable: reglages.installe };
+  },
+  async installerMiseAJourClean(surAvancee) {
+    noter("installer_mise_a_jour_clean");
+    if (!reglages.installe) throw "Cette copie de Clean est la version portable : téléchargez la nouvelle version depuis sa page.";
+    const total = 4 * MO;
+    for (let recu = 0; recu <= total; recu += MO / 2) {
+      surAvancee({ recu, total });
+      await attendre(250);
+    }
+    // Le vrai cœur relance Clean ici ; le faux cœur s'arrête là.
+    await new Promise(() => {});
+  },
+  async ouvrirPageVersion() {
+    noter("ouvrir_page_version");
+  },
+  async reglerVerifMajClean(actif) {
+    noter("regler_verif_maj_clean", { actif });
+    reglages.verifier_maj_clean = actif;
   },
   async agrandirCorbeille(go) {
     noter("agrandir_corbeille", { go });

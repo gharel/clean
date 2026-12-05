@@ -24,6 +24,8 @@ rayon.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tauri = { version = "2.11", features = [] }
+# Mise à jour de Clean par GitHub, avec votre accord (ADR 0012) : seul code réseau de l'application.
+tauri-plugin-updater = "2"
 
 [lints]
 workspace = true

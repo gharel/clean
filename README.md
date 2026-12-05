@@ -25,7 +25,7 @@ Windows 11 x64. Licence MIT. Présentation : [gharel.github.io/clean](https://gh
 - **Supprimer sans passer par la corbeille.** Chaque fichier retiré par Clean se restaure depuis la corbeille de Windows. Si elle est trop petite, Clean le dit au lieu de laisser Windows supprimer en silence. Le seul geste définitif, « Vider la corbeille », se confirme à part.
 - **Toucher aux dossiers de synchronisation** : Google Drive, OneDrive et Dropbox sont montrés, jamais vidés (un fichier pas encore envoyé serait perdu).
 - **Toucher aux jeux, au système ou à vos documents** : un jeu se désinstalle avec son lanceur (Clean ouvre Steam pour vous) ; `Windows`, `Program Files` et vos dossiers personnels sont interdits, vérifiés juste avant chaque déplacement.
-- **Envoyer quoi que ce soit** : **Clean n'envoie rien.** Pour chercher des mises à jour, il demande à Windows (winget, Windows Update), qui se connecte à Internet, seulement quand vous cliquez. Aucune télémétrie ; le journal reste dans `%LOCALAPPDATA%\Clean`.
+- **Envoyer vos données** : **Clean n'envoie aucune donnée.** Pour chercher les mises à jour de vos logiciels, il demande à Windows (winget, Windows Update), qui se connecte à Internet, seulement quand vous cliquez. Si vous l'avez accepté au premier lancement, il demande aussi à GitHub, à l'ouverture, s'il existe une nouvelle version de Clean. Aucune télémétrie ; le journal reste dans `%LOCALAPPDATA%\Clean`.
 - **Fermer un programme de force** : les fichiers en cours d'utilisation sont laissés en place, et comptés ; un programme ouvert n'est pas mis à jour.
 - **Supprimer une entrée de démarrage ou une clé du registre** : désactiver se fait comme le Gestionnaire des tâches, et se défait.
 
@@ -64,6 +64,8 @@ Get-FileHash .\Clean_0.1.0_x64-setup.exe -Algorithm SHA256
 3. signalez le faux positif à Microsoft sur [microsoft.com/wdsi/filesubmission](https://www.microsoft.com/wdsi/filesubmission), pour que la détection soit retirée pour tout le monde.
 
 Ne désactivez jamais votre antivirus et n'excluez pas un dossier entier. Si l'empreinte diffère, ne lancez pas le fichier : il ne vient pas de cette page.
+
+**Mises à jour de Clean** : au premier lancement, Clean demande s'il doit vérifier ses mises à jour à chaque ouverture. Si vous acceptez, il demande à GitHub s'il existe une nouvelle version et vous la propose dans un bandeau ; « Mettre à jour et relancer » télécharge l'installateur, vérifie sa signature et relance Clean. Rien ne s'installe sans votre clic, et le réglage se change dans les Réglages. La version portable ouvre la page de la version au lieu de s'installer. (Depuis la version qui suit la 0.5.0.)
 
 **Désinstaller** : Paramètres de Windows, Applications, Clean. Le journal est gardé, sauf si vous cochez « Supprimer les données de l'application ».
 

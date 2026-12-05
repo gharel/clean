@@ -34,6 +34,9 @@ pub struct Reglages {
     /// Identifiants winget que Clean ne propose plus de mettre à jour (spec 012). Clean ne touche
     /// pas aux épingles de winget.
     pub ne_plus_proposer: Vec<String>,
+    /// Vérifier les mises à jour de Clean à l'ouverture (spec 024, ADR 0012) : `None` tant que
+    /// vous n'avez pas répondu à la question du premier lancement. Rien ne part sans `Some(true)`.
+    pub verifier_maj_clean: Option<bool>,
 }
 
 impl Default for Reglages {
@@ -46,6 +49,7 @@ impl Default for Reglages {
             scan_rapide_ouverture: false,
             rappel: false,
             ne_plus_proposer: Vec::new(),
+            verifier_maj_clean: None,
         }
     }
 }
@@ -145,6 +149,8 @@ mod tests {
         assert_eq!(r.projets, vec![r"D:\Projets".to_string()]);
         assert_eq!(r.exclus, vec![r"C:\Vidéos".to_string()]);
         assert!(r.scan_rapide_ouverture);
+        // Un fichier d'avant la spec 024 : la question du premier lancement sera posée.
+        assert_eq!(r.verifier_maj_clean, None);
         let _ = fs::remove_dir_all(&d);
     }
 

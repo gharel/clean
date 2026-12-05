@@ -51,6 +51,7 @@
     </header>
 
     <main id="contenu-principal">
+      <section class="ui-card maj-clean" id="maj-clean" aria-labelledby="maj-clean-titre" hidden></section>
       <section class="ecran" id="ecran-bilan" aria-labelledby="titre-bilan" hidden>
         <div class="ecran__tete">
           <div>
@@ -483,11 +484,22 @@
               </div>
             </fieldset>
           </section>
+          <section class="ui-card" aria-labelledby="titre-maj-clean">
+            <div class="ui-card__header"><h2 class="ui-card__title" id="titre-maj-clean">Mises à jour de Clean</h2></div>
+            <div class="reglage">
+              <div><label class="ui-label" for="verif-maj-clean">Vérifier à chaque ouverture</label><p class="ui-note">Clean demande à GitHub, où il est publié, s’il existe une nouvelle version, sans rien envoyer d’autre. Rien ne s’installe sans votre clic.</p></div>
+              <input type="checkbox" role="switch" class="ui-switch" id="verif-maj-clean">
+            </div>
+            <div class="reglage-action">
+              <button type="button" class="ui-btn ui-btn--outline ui-btn--sm" id="verifier-maj-clean">Vérifier maintenant</button>
+              <div id="statut-maj-clean" role="status"></div>
+            </div>
+          </section>
           <section class="ui-card" aria-labelledby="titre-a-propos">
             <div class="ui-card__header"><h2 class="ui-card__title" id="titre-a-propos">À propos</h2></div>
             <p>Clean <span data-version></span>, logiciel libre sous licence MIT.</p>
             <p>Code source&nbsp;: <span class="mono">github.com/gharel/clean</span></p>
-            <p class="ui-note"><strong>Clean n’envoie rien.</strong> Pour chercher des mises à jour, il demande à Windows (winget, Windows Update), qui se connecte à Internet, seulement quand vous cliquez. Aucune mesure, aucun nom de fichier ne quitte ce PC.</p>
+            <p class="ui-note"><strong>Clean n’envoie aucune donnée.</strong> Pour chercher les mises à jour de vos logiciels, il demande à Windows (winget, Windows Update), qui se connecte à Internet, seulement quand vous cliquez. Si vous l’avez accepté, il demande aussi à GitHub, à l’ouverture, s’il existe une nouvelle version de Clean. Aucune mesure, aucun nom de fichier ne quitte ce PC.</p>
           </section>
           <section class="ui-card" id="ne-fait-pas" aria-labelledby="titre-ne-fait-pas" tabindex="-1">
             <div class="ui-card__header">
@@ -599,6 +611,18 @@
     <div id="maj-corps" style="display:grid;gap:16px"></div>
   </div>
   <div class="dialogue__pied" id="maj-pied"></div>
+</dialog>
+
+<dialog class="dialogue" id="dlg-maj-clean" aria-labelledby="maj-clean-question">
+  <div class="dialogue__corps">
+    <h2 id="maj-clean-question">Vérifier les mises à jour de Clean à chaque ouverture&nbsp;?</h2>
+    <p>Clean demandera à GitHub, où il est publié, s’il existe une nouvelle version, et vous la proposera. Rien ne s’installe sans votre clic.</p>
+    <p class="ui-note">Aucune donnée de Clean ne part&nbsp;: ni mesure, ni nom de fichier. GitHub voit seulement votre adresse IP, comme pour toute page web. Vous pourrez changer d’avis dans les Réglages.</p>
+  </div>
+  <div class="dialogue__pied">
+    <button type="button" class="ui-btn ui-btn--outline" data-maj-clean-reponse="non">Ne pas vérifier</button>
+    <button type="button" class="ui-btn" data-maj-clean-reponse="oui">Vérifier à chaque ouverture</button>
+  </div>
 </dialog>
 
 <dialog class="dialogue" id="dlg-geste" aria-labelledby="geste-titre">

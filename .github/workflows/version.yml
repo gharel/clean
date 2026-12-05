@@ -50,6 +50,10 @@ jobs:
         run: node scripts/verifier-publication.mjs reseau
       - name: Construire (sans chemin de la machine dans les binaires)
         shell: pwsh
+        env:
+          # Signature de la mise à jour de Clean (ADR 0012) : la clé privée n'existe qu'ici.
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
           $env:RUSTFLAGS = "--remap-path-prefix=$env:USERPROFILE=~ --remap-path-prefix=$PWD=clean"
           npm run tauri build
@@ -63,10 +67,14 @@ jobs:
           Copy-Item target/release/clean.exe publication/clean.exe
           node scripts/notes-de-version.mjs $env:VERSION (Get-ChildItem publication).FullName > notes.md
           Get-Content notes.md
+          # Manifeste de la mise à jour de Clean (spec 024), lu par les copies installées.
+          New-Item -ItemType Directory -Force maj | Out-Null
+          node scripts/manifeste-mise-a-jour.mjs $env:VERSION "target/release/bundle/nsis/Clean_${env:VERSION}_x64-setup.exe.sig" | Out-File -Encoding utf8NoBOM maj/latest.json
+          Get-Content maj/latest.json
       - name: Contrôler (taille, droits, données personnelles)
         shell: pwsh
         run: |
-          node scripts/verifier-publication.mjs fichiers "publication/Clean_${env:VERSION}_x64-setup.exe" "publication/Clean_${env:VERSION}_x64.exe" publication/clean.exe notes.md
+          node scripts/verifier-publication.mjs fichiers "publication/Clean_${env:VERSION}_x64-setup.exe" "publication/Clean_${env:VERSION}_x64.exe" publication/clean.exe notes.md maj/latest.json
           # La ligne de commande publiée se lance et parle français.
           $aide = & publication/clean.exe --help
           if ($LASTEXITCODE -ne 0 -or -not ($aide -match 'doublons')) { throw "clean.exe --help : sortie inattendue" }
@@ -78,4 +86,4 @@ jobs:
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create $env:GITHUB_REF_NAME --draft --verify-tag --title "Clean $env:VERSION" --notes-file notes.md (Get-ChildItem publication).FullName
+        run: gh release create $env:GITHUB_REF_NAME --draft --verify-tag --title "Clean $env:VERSION" --notes-file notes.md (Get-ChildItem publication).FullName maj/latest.json

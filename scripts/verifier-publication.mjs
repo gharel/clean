@@ -2,7 +2,8 @@
 //   node scripts/verifier-publication.mjs reseau
 //   node scripts/verifier-publication.mjs fichiers <installateur> <portable> [autres fichiers publiés…]
 // Échoue (code 1) au premier problème : aucune version ne sort avec une donnée personnelle,
-// un installateur qui demande les droits administrateur, ou une bibliothèque réseau.
+// un installateur qui demande les droits administrateur, ou une bibliothèque réseau autre que
+// celle du greffon de mise à jour de Clean (ADR 0012), qui ne lit qu'une adresse fixe.
 import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
@@ -32,15 +33,34 @@ function confidentialite(chemin) {
   if (trouves.size) echec(`${chemin} : chemins personnels trouvés (${[...trouves].join(", ")})`);
 }
 
+/** Adresse unique du manifeste de mise à jour (ADR 0012). */
+const MANIFESTE = "https://github.com/gharel/clean/releases/latest/download/latest.json";
+const RESEAU = ["reqwest", "hyper", "ureq", "native-tls", "rustls", "curl"];
+
+const arbre = (args) =>
+  execFileSync("cargo", ["tree", "-e", "normal", "--prefix", "none", ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] })
+    .split("\n")
+    .map((l) => l.trim().split(" ")[0])
+    .filter(Boolean);
+
 function reseau() {
-  const arbre = execFileSync("cargo", ["tree", "-p", "clean-app", "-e", "normal", "--prefix", "none"], { encoding: "utf8" });
-  const interdites = ["reqwest", "hyper", "ureq", "native-tls", "rustls", "curl", "tauri-plugin-updater", "tauri-plugin-http", "tauri-plugin-websocket"];
-  for (const ligne of arbre.split("\n")) {
-    const nom = ligne.trim().split(" ")[0];
-    if (interdites.includes(nom)) echec(`bibliothèque réseau dans l'application : ${nom}`);
+  // Le cœur et la ligne de commande : aucune bibliothèque réseau.
+  for (const paquet of ["clean-core", "clean-cli"]) {
+    for (const nom of arbre(["-p", paquet])) if (RESEAU.includes(nom)) echec(`bibliothèque réseau dans ${paquet} : ${nom}`);
+  }
+  // L'application : le réseau seulement par le greffon de mise à jour ; ni http, ni websocket, ni shell.
+  for (const nom of arbre(["-p", "clean-app"])) {
+    if (["tauri-plugin-http", "tauri-plugin-websocket", "tauri-plugin-shell", "tauri-plugin-opener"].includes(nom)) echec(`greffon interdit : ${nom}`);
+  }
+  // L'arbre de l'application sans le greffon de mise à jour ne contient aucune bibliothèque réseau.
+  for (const nom of arbre(["-p", "clean-app", "--prune", "tauri-plugin-updater"])) {
+    if (RESEAU.includes(nom)) echec(`bibliothèque réseau hors du greffon de mise à jour : ${nom}`);
   }
   const conf = JSON.parse(readFileSync("src-tauri/tauri.conf.json", "utf8"));
-  if (conf.plugins?.updater) echec("greffon de mise à jour automatique configuré");
+  const maj = conf.plugins?.updater;
+  if (!maj?.pubkey) echec("greffon de mise à jour sans clé publique");
+  if (JSON.stringify(maj?.endpoints) !== JSON.stringify([MANIFESTE])) echec(`adresse de mise à jour inattendue : ${JSON.stringify(maj?.endpoints)}`);
+  if (Object.keys(conf.plugins ?? {}).join() !== "updater") echec(`greffons configurés : ${Object.keys(conf.plugins ?? {}).join(", ")}`);
   const csp = conf.app?.security?.csp ?? "";
   if (/https?:\/\/(?!ipc\.localhost)/.test(csp)) echec(`la politique de contenu autorise le réseau : ${csp}`);
 

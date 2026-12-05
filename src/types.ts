@@ -315,6 +315,24 @@ export interface ReglagesVue {
   ne_plus_proposer: string[];
   corbeille: CorbeilleReglee | null;
   version: string;
+  /** Mises à jour de Clean (spec 024) : `null` tant que la question du premier lancement n’a pas eu de réponse. */
+  verifier_maj_clean: boolean | null;
+  /** `false` pour la version portable. */
+  installe: boolean;
+}
+
+/** Une version de Clean plus récente, trouvée sur GitHub (spec 024). */
+export interface NouvelleVersion {
+  version: string;
+  actuelle: string;
+  /** Les nouveautés du CHANGELOG, en Markdown simple. */
+  notes: string;
+  installable: boolean;
+}
+
+export interface AvanceeMiseAJourClean {
+  recu: number;
+  total: number | null;
 }
 
 // ---------- Doublons et plus gros fichiers (spec 009) ----------
@@ -714,6 +732,11 @@ export interface Api {
   retirerDossier(liste: ListeDossiers, index: number): Promise<void>;
   reglerDelai(jours: number): Promise<void>;
   reglerScanOuverture(actif: boolean): Promise<void>;
+  /** Spec 024 : à l’ouverture, le cœur ne contacte GitHub qu’avec votre accord. */
+  verifierMiseAJourClean(ouverture: boolean): Promise<NouvelleVersion | null>;
+  installerMiseAJourClean(surAvancee: (a: AvanceeMiseAJourClean) => void): Promise<void>;
+  ouvrirPageVersion(): Promise<void>;
+  reglerVerifMajClean(actif: boolean): Promise<void>;
   /** Une taille proposée (48, 100 ou 250 Go), bornée par le cœur. */
   agrandirCorbeille(go: number): Promise<CorbeilleReglee>;
   /** Aperçu du compactage d’un disque virtuel (`wsl:{GUID}` ou `docker`) ; n’arrête rien. */
