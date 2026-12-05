@@ -32,6 +32,8 @@ const scenario = new URLSearchParams(location.search).get("scenario") ?? "normal
 const attendre = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** Aperçus dont un programme bloquant peut être fermé, et l'éditeur fictif une fois fermé. */
 const fermables = new Set<number>();
+/** Choix de chaque aperçu simulé, pour laisser de côté sans remesurer (spec 025). */
+const choixDe = new Map<number, string[]>();
 let editeurFerme = false;
 const maintenant = () => Math.floor(Date.now() / 1000);
 
@@ -231,7 +233,7 @@ let derniere: MesureSauvee | null =
 const corbeille: EtatCorbeille = {
   volume: "C:\\",
   max: scenario === "trop-gros" ? 1 * GO : 48.2 * GO,
-  occupee: 0,
+  occupee: scenario === "vidage-lent" ? 2.4 * GO : 0,
   desactivee: false,
   max_par_defaut: true,
 };
@@ -325,6 +327,67 @@ const entretien = entretienSimule({
 });
 const { restes: restesSimules, ...entretienApi } = entretien;
 
+/** L’aperçu simulé de ces choix, une fois « mesuré » ; `laisser` laisse de côté ce qui est retenu. */
+function construireApercu(choix: string[], laisser: boolean): ApercuVue {
+  const retenus = choisir(choix);
+  // `?scenario=programme` : node.exe utilise un dossier de npx (sans fenêtre) et un éditeur
+  // de code fictif tient la règle de son cache (avec fenêtre, fermable).
+  const bloque = scenario === "programme";
+  const editeurOuvert = bloque && !editeurFerme;
+  const groupes = retenus.flatMap(([regle, liste]) =>
+    liste.map((e) => {
+      const nom = e.libelle ? `${regle.nom} : ${e.libelle}` : regle.nom;
+      if (laisser && editeurOuvert && regle.id === "npm") {
+        return { regle: regle.id, nom, emplacement: e.chemin, elements: [], laisses: [], taille: 0, refus: "laissé de côté : Editeur.exe est ouvert" };
+      }
+      const elements = [
+        { chemin: `${e.chemin}\\_cacache`, taille: Math.floor(e.taille * 0.8), fichiers: Math.floor(e.fichiers * 0.8), dossier: true },
+        { chemin: `${e.chemin}\\journal.log`, taille: e.taille - Math.floor(e.taille * 0.8), fichiers: 1, dossier: false },
+      ];
+      const laisses = regle.id === "temp" ? [{ chemin: `${e.chemin}\\claude`, raison: "exclu par la règle" }] : [];
+      if (laisser && bloque && regle.id === "npx") {
+        const [utilise] = elements.splice(0, 1);
+        laisses.push({ chemin: utilise.chemin, raison: "utilisé par node.exe" });
+      }
+      return { regle: regle.id, nom, emplacement: e.chemin, elements, laisses, taille: elements.reduce((s, x) => s + x.taille, 0), refus: null };
+    }),
+  );
+  const taille = groupes.reduce((s, g) => s + g.taille, 0);
+  const bloquants: BloquantVue[] = [];
+  if (bloque && !laisser) {
+    const npx = groupes.find((g) => g.regle === "npx");
+    if (npx) bloquants.push({ nom: "node.exe", exemplaires: 18, regles: [npx.nom], elements: 1, taille: npx.elements[0]?.taille ?? 0, fermable: false });
+    const npm = groupes.filter((g) => g.regle === "npm");
+    if (editeurOuvert && npm.length) {
+      bloquants.push({ nom: "Editeur.exe", exemplaires: 1, regles: [npm[0].nom], elements: npm.reduce((s, g) => s + g.elements.length, 0), taille: npm.reduce((s, g) => s + g.taille, 0), fermable: true });
+    }
+    if (!bloquants.length) bloquants.push({ nom: "node.exe", exemplaires: 18, regles: [], elements: 1, taille: 0, fermable: false });
+  }
+  const programmes = bloquants.map((b) => (b.exemplaires > 1 ? `${b.nom} (${b.exemplaires} fois)` : b.nom));
+  const blocages: string[] = [];
+  if (programmes.length) blocages.push(`Fermez d’abord : ${programmes.join(", ")}.`);
+  if (taille > corbeille.max) blocages.push("Tout ne tient pas dans la corbeille : 1,0 Go au plus. Agrandissez-la ou cochez moins à la fois.");
+  const id = prochain++;
+  apercus.set(id, retenus.map(([regle, liste]) => [regle.id, liste.map((e) => e.cle)]));
+  const vue: ApercuVue = {
+    id,
+    groupes,
+    taille,
+    fichiers: groupes.reduce((s, g) => s + g.elements.reduce((t, e) => t + e.fichiers, 0), 0),
+    elements: groupes.reduce((s, g) => s + g.elements.length, 0),
+    programmes,
+    corbeille: { ...corbeille },
+    agrandir: taille > corbeille.max ? tailleSuffisante(taille) : null,
+    blocages,
+    bloquants,
+    laisser,
+    avertissements: taille + corbeille.occupee > corbeille.max && !blocages.length ? ["Pour faire de la place, Windows retirera de la corbeille ses éléments les plus anciens."] : [],
+  };
+  if (bloquants.some((b) => b.fermable)) fermables.add(id);
+  if (!laisser) choixDe.set(id, choix);
+  return vue;
+}
+
 export const api: Api = {
   ...entretienApi,
   async catalogue() {
@@ -369,61 +432,18 @@ export const api: Api = {
       fait += t.poids;
     }
     surAvancee({ fait: total, total, fichiers: total, nom: "" });
-    // `?scenario=programme` : node.exe utilise un dossier de npx (sans fenêtre) et un éditeur
-    // de code fictif tient la règle de son cache (avec fenêtre, fermable).
-    const bloque = scenario === "programme";
-    const editeurOuvert = bloque && !editeurFerme;
-    const groupes = retenus.flatMap(([regle, liste]) =>
-      liste.map((e) => {
-        const nom = e.libelle ? `${regle.nom} : ${e.libelle}` : regle.nom;
-        if (laisser && editeurOuvert && regle.id === "npm") {
-          return { regle: regle.id, nom, emplacement: e.chemin, elements: [], laisses: [], taille: 0, refus: "laissé de côté : Editeur.exe est ouvert" };
-        }
-        const elements = [
-          { chemin: `${e.chemin}\\_cacache`, taille: Math.floor(e.taille * 0.8), fichiers: Math.floor(e.fichiers * 0.8), dossier: true },
-          { chemin: `${e.chemin}\\journal.log`, taille: e.taille - Math.floor(e.taille * 0.8), fichiers: 1, dossier: false },
-        ];
-        const laisses = regle.id === "temp" ? [{ chemin: `${e.chemin}\\claude`, raison: "exclu par la règle" }] : [];
-        if (laisser && bloque && regle.id === "npx") {
-          const [utilise] = elements.splice(0, 1);
-          laisses.push({ chemin: utilise.chemin, raison: "utilisé par node.exe" });
-        }
-        return { regle: regle.id, nom, emplacement: e.chemin, elements, laisses, taille: elements.reduce((s, x) => s + x.taille, 0), refus: null };
-      }),
-    );
-    const taille = groupes.reduce((s, g) => s + g.taille, 0);
-    const bloquants: BloquantVue[] = [];
-    if (bloque && !laisser) {
-      const npx = groupes.find((g) => g.regle === "npx");
-      if (npx) bloquants.push({ nom: "node.exe", exemplaires: 18, regles: [npx.nom], elements: 1, taille: npx.elements[0]?.taille ?? 0, fermable: false });
-      const npm = groupes.filter((g) => g.regle === "npm");
-      if (editeurOuvert && npm.length) {
-        bloquants.push({ nom: "Editeur.exe", exemplaires: 1, regles: [npm[0].nom], elements: npm.reduce((s, g) => s + g.elements.length, 0), taille: npm.reduce((s, g) => s + g.taille, 0), fermable: true });
-      }
-      if (!bloquants.length) bloquants.push({ nom: "node.exe", exemplaires: 18, regles: [], elements: 1, taille: 0, fermable: false });
-    }
-    const programmes = bloquants.map((b) => (b.exemplaires > 1 ? `${b.nom} (${b.exemplaires} fois)` : b.nom));
-    const blocages: string[] = [];
-    if (programmes.length) blocages.push(`Fermez d’abord : ${programmes.join(", ")}.`);
-    if (taille > corbeille.max) blocages.push("Tout ne tient pas dans la corbeille : 1,0 Go au plus. Agrandissez-la ou cochez moins à la fois.");
-    const id = prochain++;
-    apercus.set(id, retenus.map(([regle, liste]) => [regle.id, liste.map((e) => e.cle)]));
-    const vue: ApercuVue = {
-      id,
-      groupes,
-      taille,
-      fichiers: groupes.reduce((s, g) => s + g.elements.reduce((t, e) => t + e.fichiers, 0), 0),
-      elements: groupes.reduce((s, g) => s + g.elements.length, 0),
-      programmes,
-      corbeille: { ...corbeille },
-      agrandir: taille > corbeille.max ? tailleSuffisante(taille) : null,
-      blocages,
-      bloquants,
-      laisser,
-      avertissements: taille + corbeille.occupee > corbeille.max && !blocages.length ? ["Pour faire de la place, Windows retirera de la corbeille ses éléments les plus anciens."] : [],
-    };
-    if (bloquants.some((b) => b.fermable)) fermables.add(id);
-    return vue;
+    return construireApercu(choix, laisser);
+  },
+  async laisserDeCote(id) {
+    noter("laisser_de_cote", { id });
+    const choix = choixDe.get(id);
+    if (!choix) throw "Cet aperçu n’existe pas ou a déjà servi. Revoyez l’aperçu.";
+    choixDe.delete(id);
+    apercus.delete(id);
+    fermables.delete(id);
+    // Sans remesurer (spec 025) : seulement un court délai.
+    await attendre(80);
+    return construireApercu(choix, true);
   },
   async fermerBloquants(id) {
     noter("fermer_bloquants", { id });
@@ -442,7 +462,7 @@ export const api: Api = {
     apercus.delete(id);
     if (!choix) throw "Cet aperçu n’existe pas ou a déjà servi. Revoyez l’aperçu.";
     if (scenario === "refus") throw "Rien n’a été déplacé : fermez d’abord node.exe.";
-    const rapport: RapportVue = { deplace: 0, deplaces: 0, saute: 0, sautes: [], definitifs: [], erreurs: [] };
+    const rapport: RapportVue = { deplace: 0, deplaces: 0, saute: 0, sautes: [], definitifs: [], erreurs: [], disparus: 0 };
     for (const [i, [regleId, cles]] of choix.entries()) {
       if (regleId.startsWith("restes:")) {
         surAvancement({ fait: i, total: choix.length, nom: "Fichiers laissés" });
@@ -487,7 +507,12 @@ export const api: Api = {
       rapport.deplaces += 2 * cles.length;
       if (saute) {
         rapport.saute += saute;
-        rapport.sautes.push({ chemin: String.raw`${L}\Temp\verrou.tmp`, taille: saute, raison: "fichier en cours d’utilisation" });
+        // Spec 025 : deux fichiers ouverts (regroupés), un fichier déjà parti (compté à part).
+        rapport.sautes.push(
+          { chemin: String.raw`${L}\Temp\verrou.tmp`, taille: saute - 2 * MO, raison: "fichier en cours d’utilisation" },
+          { chemin: String.raw`${L}\Temp\miniatures.db`, taille: 2 * MO, raison: "fichier en cours d’utilisation" },
+        );
+        rapport.disparus += 1;
       }
       journal.push({ horodatage: maintenant(), regle: regleId, nom: regle.nom, action: "corbeille", deplace, saute, libere: 0 });
       corbeille.occupee += deplace;
@@ -505,10 +530,16 @@ export const api: Api = {
     jetons.add(jeton);
     return { jeton, volume: "C:\\", taille: corbeille.occupee };
   },
-  async viderCorbeille(jeton) {
+  async viderCorbeille(jeton, surAvancee = () => {}) {
     noter("vider_corbeille", { jeton });
     if (!jetons.delete(jeton)) throw "Confirmation absente ou déjà utilisée : rien n’a été vidé.";
     const avant = corbeille.occupee;
+    // Progression simulée (spec 025) : plus lente avec `?scenario=vidage-lent`.
+    const pas = scenario === "vidage-lent" ? 10 : 3;
+    for (let i = 0; i <= pas; i++) {
+      surAvancee({ fait: Math.floor((avant * i) / pas), total: avant });
+      await attendre(scenario === "vidage-lent" ? 600 : 40);
+    }
     corbeille.occupee = 0;
     return avant;
   },

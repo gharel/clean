@@ -189,6 +189,13 @@ pub struct AvanceeApercu {
     pub nom: String,
 }
 
+/// Avancée du vidage de la corbeille (spec 025) : la place libérée sur la place occupée avant.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub struct AvanceeVidage {
+    pub fait: u64,
+    pub total: u64,
+}
+
 /// Part faite : les emplacements finis, plus les fichiers comptés dans celui en cours, sans
 /// atteindre son poids avant qu'il soit fini.
 pub(crate) fn part_faite(faits: u64, courant: u64, comptes: u64) -> u64 {
@@ -211,6 +218,8 @@ pub struct RapportVue {
     /// Supprimés définitivement par Windows malgré tout : alerte.
     pub definitifs: Vec<String>,
     pub erreurs: Vec<String>,
+    /// Déjà supprimés par leur programme avant le clic (spec 025) : ni retirés, ni refusés.
+    pub disparus: usize,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -257,9 +266,28 @@ struct ApercuGarde {
     cibles: Vec<Cible>,
     /// Doublons (spec 009) : revérifiés juste avant de déplacer quoi que ce soit.
     controles: Vec<crate::vue_doublons::Controle>,
+    /// Les mesures de l'aperçu, pour laisser de côté sans tout remesurer (spec 025).
+    brut: Option<Brut>,
+}
+
+/// Une ligne de l'aperçu : l'indice de sa mesure, ou le refus de l'emplacement.
+#[derive(Clone)]
+enum Ligne {
+    Apercu(usize),
+    Refus(String),
+}
+
+/// Les mesures d'un aperçu avant de laisser quoi que ce soit de côté (spec 025).
+#[derive(Clone)]
+struct Brut {
+    choix: Vec<Choix>,
+    lignes: Vec<(usize, PathBuf, Ligne)>,
+    tous: Vec<Apercu>,
+    programmes_de: Vec<Vec<String>>,
 }
 
 /// Ce qu'un aperçu doit préparer : une règle (ou les doublons), et ses emplacements.
+#[derive(Clone)]
 pub(crate) struct Choix {
     pub regle: String,
     pub nom: String,
@@ -619,10 +647,6 @@ impl Service {
         laisser: bool,
         avancement: &(dyn Fn(AvanceeApercu) + Sync),
     ) -> Result<ApercuVue, String> {
-        enum Ligne {
-            Apercu(usize),
-            Refus(String),
-        }
         let mut lignes: Vec<(usize, PathBuf, Ligne)> = Vec::new();
         let mut tous: Vec<Apercu> = Vec::new();
         let mut programmes_de: Vec<Vec<String>> = Vec::new();
@@ -636,6 +660,39 @@ impl Service {
                 Err(refus) => lignes.push((i, emplacement.chemin.clone(), Ligne::Refus(refus.to_string()))),
             }
         }
+        self.assembler(Brut { choix, lignes, tous, programmes_de }, controles, laisser)
+    }
+
+    /// Laisse de côté ce que retiennent les programmes ouverts dans l'aperçu `id`, sans
+    /// remesurer (spec 025) : l'aperçu est consommé et remplacé par un nouveau.
+    pub fn laisser_de_cote(&self, id: u64) -> Result<ApercuVue, String> {
+        let garde = {
+            let mut table = self.apercus.lock().map_err(|_| erreur("État interne illisible."))?;
+            match table.get(&id) {
+                None => return Err(erreur("Cet aperçu n’existe pas ou a déjà servi. Revoyez l’aperçu.")),
+                // Déjà laissé de côté : l'aperçu reste valable tel quel.
+                Some(g) if g.brut.is_none() => return Err(erreur("Ces éléments sont déjà laissés de côté.")),
+                Some(_) => table.remove(&id),
+            }
+        }
+        .ok_or_else(|| erreur("Cet aperçu n’existe pas ou a déjà servi. Revoyez l’aperçu."))?;
+        if garde.cree.elapsed() >= VALIDITE_APERCU {
+            return Err(erreur("Cet aperçu a plus de dix minutes. Revoyez l’aperçu."));
+        }
+        let brut = garde.brut.ok_or_else(|| erreur("Cet aperçu ne peut plus changer. Revoyez l’aperçu."))?;
+        self.assembler(brut, garde.controles, true)
+    }
+
+    /// Construit l'aperçu à partir de ses mesures ; `laisser` laisse de côté ce que retiennent
+    /// les programmes ouverts (relus à chaque fois).
+    fn assembler(
+        &self,
+        brut: Brut,
+        controles: Vec<crate::vue_doublons::Controle>,
+        laisser: bool,
+    ) -> Result<ApercuVue, String> {
+        let garde_brut = (!laisser).then(|| brut.clone());
+        let Brut { choix, lignes, mut tous, programmes_de } = brut;
         let processus = apercu::en_cours();
         let mut trouves = apercu::bloquants(&tous, &programmes_de, &processus);
         let mut sautes: Vec<(usize, String)> = Vec::new();
@@ -789,7 +846,10 @@ impl Service {
         let id = self.prochain_id();
         if let Ok(mut table) = self.apercus.lock() {
             table.retain(|_, g| g.cree.elapsed() < VALIDITE_APERCU);
-            table.insert(id, ApercuGarde { cree: Instant::now(), regles: gardes, programmes, cibles, controles });
+            table.insert(
+                id,
+                ApercuGarde { cree: Instant::now(), regles: gardes, programmes, cibles, controles, brut: garde_brut },
+            );
         }
         Ok(ApercuVue {
             id,
@@ -873,6 +933,7 @@ impl Service {
                         raison: s.raison.clone(),
                     }));
                     rapport.definitifs.extend(r.definitifs.iter().map(|c| affichable(c)));
+                    rapport.disparus += r.disparus.len();
                     if !r.definitifs.is_empty() {
                         // Windows a supprimé sans corbeille : on s'arrête aussitôt.
                         break;
@@ -993,6 +1054,12 @@ impl Service {
 
     /// Seconde moitié : vide la corbeille, seulement avec un jeton valide, une fois.
     pub fn vider_corbeille(&self, jeton: u64) -> Result<u64, String> {
+        self.vider_corbeille_avec(jeton, &|_| {})
+    }
+
+    /// Comme [`Service::vider_corbeille`] ; `avancement` reçoit la place libérée, relue dans la
+    /// corbeille toutes les 300 ms pendant que Windows la vide (spec 025).
+    pub fn vider_corbeille_avec(&self, jeton: u64, avancement: &(dyn Fn(AvanceeVidage) + Sync)) -> Result<u64, String> {
         let cree = self
             .jetons
             .lock()
@@ -1003,7 +1070,26 @@ impl Service {
             return Err(erreur("Confirmation trop ancienne : rien n’a été vidé."));
         }
         let avant = self.etat_corbeille()?.occupee;
-        self.corbeille.vider(&self.volume).map_err(|e| format!("La corbeille n’a pas été vidée : {e}"))?;
+        avancement(AvanceeVidage { fait: 0, total: avant });
+        let fini = AtomicBool::new(false);
+        let resultat = std::thread::scope(|s| {
+            s.spawn(|| {
+                while !fini.load(Ordering::Relaxed) {
+                    std::thread::sleep(Duration::from_millis(300));
+                    if fini.load(Ordering::Relaxed) {
+                        break;
+                    }
+                    if let Ok(e) = self.corbeille.etat(&self.volume) {
+                        avancement(AvanceeVidage { fait: avant.saturating_sub(e.occupee).min(avant), total: avant });
+                    }
+                }
+            });
+            let r = self.corbeille.vider(&self.volume);
+            fini.store(true, Ordering::Relaxed);
+            r
+        });
+        resultat.map_err(|e| format!("La corbeille n’a pas été vidée : {e}"))?;
+        avancement(AvanceeVidage { fait: avant, total: avant });
         Ok(avant)
     }
 }

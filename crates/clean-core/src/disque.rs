@@ -34,6 +34,9 @@ pub const LIEN_PHYSIQUE: u8 = 4;
 pub const INACHEVE: u8 = 8;
 /// Dossier exclu par les réglages (spec 007) : montré, jamais lu.
 pub const EXCLU: u8 = 16;
+/// Fichier interne de NTFS (`$MFT`, `$LogFile`…, spec 025) : montré dans « Métadonnées de NTFS »,
+/// jamais parmi les plus gros fichiers ni les doublons (rien à mettre à la corbeille).
+pub const SYSTEME: u8 = 32;
 
 const DOSSIER: u32 = 0x10;
 const ATTR_EN_LIGNE: u32 = win::ATTR_HORS_LIGNE | win::ATTR_RAPPEL_OUVERTURE | win::ATTR_RAPPEL_LECTURE;

@@ -101,6 +101,12 @@ async fn preparer(
     .await
 }
 
+/// Laisse de côté ce que retiennent les programmes ouverts, sans remesurer (spec 025).
+#[tauri::command]
+async fn laisser_de_cote(id: u64, etat: State<'_, Etat>) -> Result<ApercuVue, String> {
+    a_part(&etat, move |s| s.laisser_de_cote(id)).await
+}
+
 /// Demande aux programmes qui bloquaient l'aperçu `id` de se fermer (ADR 0011).
 #[tauri::command]
 async fn fermer_bloquants(id: u64, etat: State<'_, Etat>) -> Result<clean_core::fermeture::Fermeture, String> {
@@ -128,9 +134,15 @@ async fn demander_vidage(etat: State<'_, Etat>) -> Result<DemandeVidage, String>
     a_part(&etat, |s| s.demander_vidage()).await
 }
 
+/// Vide la corbeille ; la progression arrive par l'événement `vidage-avancee` (spec 025).
 #[tauri::command]
-async fn vider_corbeille(jeton: u64, etat: State<'_, Etat>) -> Result<u64, String> {
-    a_part(&etat, move |s| s.vider_corbeille(jeton)).await
+async fn vider_corbeille(jeton: u64, app: AppHandle, etat: State<'_, Etat>) -> Result<u64, String> {
+    a_part(&etat, move |s| {
+        s.vider_corbeille_avec(jeton, &|a| {
+            let _ = app.emit("vidage-avancee", a);
+        })
+    })
+    .await
 }
 
 /// Ouvre la corbeille de Windows dans l'Explorateur (pour restaurer).
@@ -544,6 +556,7 @@ pub fn lancer() {
             etat_corbeille,
             preparer,
             fermer_bloquants,
+            laisser_de_cote,
             ouvrir_dossier_programme,
             executer,
             journal,

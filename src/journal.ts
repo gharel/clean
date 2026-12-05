@@ -1,5 +1,6 @@
 // Écran « Journal et corbeille », rappel de la corbeille et son vidage (seul geste définitif).
 import { api } from "./api";
+import { demarrer } from "./activite";
 import { $, $$, etat } from "./etat";
 import { date, echapper, taille } from "./format";
 import { colonnes, jauge } from "./graphiques";
@@ -108,20 +109,29 @@ async function ouvrirVidage() {
   $<HTMLButtonElement>("#dlg-vider [data-fermer]").focus();
 }
 
+/** Vide la corbeille. Le dialogue ne sert qu'à confirmer : le vidage se suit dans le panneau
+ * des activités, sans bloquer la navigation (spec 025). */
 async function vider() {
   if (jeton === null) return;
   const j = jeton;
   jeton = null;
-  const valider = $<HTMLButtonElement>("#vider-valider");
-  valider.disabled = true;
+  $<HTMLDialogElement>("#dlg-vider").close();
+  const boutons = $$<HTMLButtonElement>('[data-action="vider-corbeille"]');
+  for (const b of boutons) b.disabled = true;
+  const activite = demarrer("vidage", "Vidage de la corbeille");
+  activite.avancer({ action: "Windows supprime les fichiers de la corbeille…" });
   let message: string;
   try {
-    const recupere = await api.viderCorbeille(j);
+    const recupere = await api.viderCorbeille(j, (a) =>
+      activite.avancer({ fait: a.fait, total: a.total, action: a.total ? `${taille(a.fait)} sur ${taille(a.total)}` : "" }),
+    );
+    activite.terminer({ titre: `${taille(recupere)} récupérés`, resume: "La corbeille est vide." });
     message = `<div class="ui-alert ui-alert--info">${I.coche}<p class="ui-alert__title">${taille(recupere)} récupérés</p><p class="ui-alert__description">La corbeille est vide.</p></div>`;
   } catch (e) {
+    activite.terminer({ titre: "Corbeille non vidée", ton: "erreur", resume: String(e) });
     message = `<div class="ui-alert ui-alert--attention">${I.alerte}<p class="ui-alert__title">Corbeille non vidée</p><p class="ui-alert__description">${echapper(String(e))}</p></div>`;
   }
-  $<HTMLDialogElement>("#dlg-vider").close();
+  for (const b of boutons) b.disabled = false;
   const zone = etat.ecran === "journal" ? $("#statut-journal") : $("#statut-vider");
   zone.innerHTML = message;
   zone.dataset.message = "1";

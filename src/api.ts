@@ -3,11 +3,12 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type {
-  Api,
   ApercuVue,
+  Api,
   AvanceeApercu,
-  AvanceeMiseAJourClean,
   AvanceeDisque,
+  AvanceeMiseAJourClean,
+  AvanceeVidage,
   Avancement,
   DesinstallationVue,
   DoublonsVue,
@@ -43,11 +44,13 @@ export const api: Api = {
       invoke("preparer", { regles: choix, laisser }),
     ),
   fermerBloquants: (id) => invoke("fermer_bloquants", { id }),
+  laisserDeCote: (id) => invoke("laisser_de_cote", { id }),
   executer: (id, surAvancement) =>
     avecEvenement<RapportVue, Avancement>("avancement", surAvancement, () => invoke("executer", { id })),
   journal: () => invoke("journal"),
   demanderVidage: () => invoke("demander_vidage"),
-  viderCorbeille: (jeton) => invoke("vider_corbeille", { jeton }),
+  viderCorbeille: (jeton, surAvancee = () => {}) =>
+    avecEvenement<number, AvanceeVidage>("vidage-avancee", surAvancee, () => invoke("vider_corbeille", { jeton })),
   ouvrirCorbeille: () => invoke("ouvrir_corbeille"),
   ouvrirLien: (regle, cle) => invoke("ouvrir_lien", { regle, cle }),
   volumes: () => invoke("volumes"),

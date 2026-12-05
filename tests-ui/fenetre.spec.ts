@@ -76,12 +76,28 @@ test("parcours complet : cocher, voir l’aperçu, corbeille, journal, vidage", 
   const valider = dialogue.locator("#apercu-valider");
   await expect(valider).toBeEnabled();
   await valider.click();
-  await expect(dialogue.locator("#apercu-titre")).toContainText("dans la corbeille");
-  await expect(dialogue).toContainText("312 Mo non retirés");
-  await expect(valider).toHaveText("Fermer");
-  await expect(dialogue.locator("[data-fermer]")).toBeHidden();
-  await valider.click();
+  // Spec 025 : le dialogue se ferme, la mise à la corbeille se suit dans le panneau des activités.
   await expect(dialogue).toBeHidden();
+  const activite = page.locator('[data-activite="corbeille"]');
+  await expect(activite.locator(".activite__titre strong")).toContainText("dans la corbeille");
+  await expect(activite.locator("[data-resume]")).toHaveText("4 éléments mis à la corbeille, 312\u00a0Mo non retirés.");
+  // Le détail est replié : un clic le déplie.
+  await activite.getByRole("button", { name: "Voir le détail" }).click();
+  await expect(activite).toContainText("312\u00a0Mo non retirés");
+  // Refus regroupés par raison, expliqués, à déplier ; le fichier déjà parti est compté à part.
+  await expect(activite.locator("details summary")).toHaveText("Fichier en cours d’utilisation\u00a0: 2 éléments, 312\u00a0Mo");
+  await expect(activite).toContainText("une fois ces programmes fermés");
+  await expect(activite).toContainText("1 élément était déjà supprimé par son programme");
+  await activite.locator("details summary").click();
+  await expect(activite.locator("details li")).toHaveCount(2);
+  await expect(activite.locator('.activite__etapes [data-etat="fait"]')).toHaveCount(2);
+  for (const theme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme: theme });
+    await finDesTransitions(page);
+    expect((await new AxeBuilder({ page }).include("#activites").analyze()).violations).toEqual([]);
+  }
+  await activite.getByRole("button", { name: "Fermer" }).click();
+  await expect(page.locator("#activites")).toBeHidden();
   await expect(page.locator("#barre-action")).toBeHidden();
 
   // La fenêtre n'a envoyé que des noms de règles et un identifiant d'aperçu.
@@ -106,6 +122,29 @@ test("parcours complet : cocher, voir l’aperçu, corbeille, journal, vidage", 
   // Corbeille vide : dit en clair, plutôt qu'un bouton grisé (spec 022).
   await expect(vider).toBeHidden();
   await expect(page.locator("#corbeille-vide")).toHaveText("Corbeille vide");
+  expect(erreurs).toEqual([]);
+});
+
+test("vider la corbeille : progression dans le panneau, navigation libre (spec 025)", async ({ page }) => {
+  const erreurs = erreursConsole(page);
+  await page.goto("/?scenario=vidage-lent#journal");
+  const vider = page.locator('#ecran-journal [data-action="vider-corbeille"]');
+  await expect(vider).toBeEnabled();
+  await vider.click();
+  await page.locator("#vider-valider").click();
+  await expect(page.locator("#dlg-vider")).toBeHidden();
+  const activite = page.locator('[data-activite="vidage"]');
+  await expect(activite.getByRole("progressbar")).toBeVisible();
+  await expect(activite.locator(".activite__pourcent")).toHaveText(/^\d+ %$/);
+  await expect(activite.locator(".activite__temps")).toContainText("Écoulé");
+  await expect(activite.locator(".activite__temps")).toContainText("Reste");
+  // La navigation reste libre : aucun dialogue modal ouvert.
+  await page.locator('.laterale [data-ecran="vider"]').click();
+  await expect(page.locator("#ecran-vider")).toBeVisible();
+  await expect(activite).toBeVisible();
+  expect(await page.locator("dialog[open]").count()).toBe(0);
+  await expect(activite.locator(".activite__titre strong")).toContainText("récupérés", { timeout: 20_000 });
+  expect((await new AxeBuilder({ page }).include("#activites").analyze()).violations).toEqual([]);
   expect(erreurs).toEqual([]);
 });
 
@@ -155,7 +194,10 @@ test("programmes qui bloquent : fermer poliment celui qui a une fenêtre, laisse
   await expect(page.locator("#apercu-groupes")).toContainText("utilisé par node.exe");
   await expect(page.locator("#apercu-valider")).toBeEnabled();
   const preparations = (await appels(page)).filter((a) => a.commande === "preparer").map((a) => (a.args as { laisser: boolean }).laisser);
-  expect(preparations).toEqual([false, false, true]);
+  // Spec 025 : laisser de côté ne remesure pas ; il reprend l'aperçu par son numéro.
+  expect(preparations).toEqual([false, false]);
+  const laisse = (await appels(page)).find((a) => a.commande === "laisser_de_cote")?.args as { id: number };
+  expect(typeof laisse.id).toBe("number");
   expect(erreurs).toEqual([]);
 });
 
@@ -210,8 +252,13 @@ test("un refus du cœur est dit, et l’aperçu se refait", async ({ page }) => 
   await page.getByLabel("Cocher Cache npm").check();
   await page.getByRole("button", { name: "Voir l’aperçu" }).click();
   await page.locator("#apercu-valider").click();
-  await expect(page.locator("#apercu-alertes")).toContainText("Rien n’a été déplacé");
-  await expect(page.locator("#apercu-valider")).toHaveText("Revoir l’aperçu");
+  // Spec 025 : le refus est dit dans le panneau des activités, qui propose de revoir l’aperçu.
+  const activite = page.locator('[data-activite="corbeille"]');
+  await expect(activite.locator(".activite__titre strong")).toHaveText("Rien n’a été déplacé");
+  await expect(activite).toContainText("fermez d’abord node.exe");
+  await activite.getByRole("button", { name: "Revoir l’aperçu" }).click();
+  await expect(page.locator("#dlg-apercu")).toBeVisible();
+  await expect(activite).toBeHidden();
 });
 
 test("seuls les projets dormants sont cochés d’office ; « Cocher tous les « Se recrée seul » » ne coche que le vert", async ({ page }) => {
@@ -803,9 +850,8 @@ test.describe("Plus gros fichiers et doublons (spec 009)", () => {
     await expect(dlg).toContainText("Doublons : export-final.mp4");
     await expect(page.locator("#apercu-valider")).toBeEnabled();
     await page.locator("#apercu-valider").click();
-    await expect(page.locator("#apercu-titre")).toContainText("dans la corbeille");
-    await page.getByRole("button", { name: "Fermer" }).click();
     await expect(dlg).toBeHidden();
+    await expect(page.locator('[data-activite="corbeille"] .activite__titre strong')).toContainText("dans la corbeille");
     // La vidéo n'a plus de doublon ; le modèle garde deux copies.
     await expect(page.locator("#doublons-resultat .doublon")).toHaveCount(2);
     await expect(groupe(page, "modele.gguf").locator(".copie")).toHaveCount(2);

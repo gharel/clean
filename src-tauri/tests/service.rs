@@ -195,6 +195,25 @@ fn preparer_ne_bouge_rien_et_refuse_l_inconnu() {
     assert!(m.service.preparer(&["..\\..\\Windows".to_string()]).is_err());
 }
 
+/// Spec 025 : laisser de côté reprend les mesures de l'aperçu, sans remesurer, et le remplace.
+#[test]
+fn laisser_de_cote_sans_remesurer() {
+    let m = monde("laisser");
+    let apercu = m.service.preparer(&["npm".to_string()]).unwrap();
+    assert!(!apercu.laisser);
+    // Un fichier ajouté après l'aperçu : pas remesuré, donc absent du nouvel aperçu.
+    fs::write(npm(&m).join("apres.bin"), vec![0u8; 4096]).unwrap();
+    let laisse = m.service.laisser_de_cote(apercu.id).unwrap();
+    assert!(laisse.laisser);
+    assert_ne!(laisse.id, apercu.id);
+    assert_eq!((laisse.taille, laisse.fichiers, laisse.elements), (apercu.taille, apercu.fichiers, apercu.elements));
+    assert!(m.service.laisser_de_cote(apercu.id).is_err(), "l'ancien aperçu est consommé");
+    assert!(m.service.laisser_de_cote(laisse.id).is_err(), "déjà laissé de côté");
+    let rapport = m.service.executer(laisse.id, &|_| {}).unwrap();
+    assert_eq!(rapport.deplaces, 2);
+    assert!(npm(&m).join("apres.bin").exists(), "seul ce que l'aperçu listait part");
+}
+
 #[test]
 fn un_apercu_sert_une_seule_fois() {
     let m = monde("une-fois");
@@ -280,7 +299,14 @@ fn vider_la_corbeille_exige_la_confirmation() {
     assert!(m.service.vider_corbeille(demande.jeton).is_err(), "jeton trop ancien : refus");
 
     let demande = m.service.demander_vidage().unwrap();
-    m.service.vider_corbeille(demande.jeton).unwrap();
+    // Spec 025 : la progression part de 0 et finit à la place occupée avant.
+    let avancees = std::sync::Mutex::new(Vec::new());
+    m.service.vider_corbeille_avec(demande.jeton, &|a| avancees.lock().unwrap().push((a.fait, a.total))).unwrap();
+    let avancees = avancees.into_inner().unwrap();
+    assert_eq!(avancees.first().map(|a| a.0), Some(0));
+    let (fait, total) = *avancees.last().unwrap();
+    assert!(total > 0 && fait == total, "{avancees:?}");
+    assert!(avancees.windows(2).all(|w| w[1].0 >= w[0].0), "ne recule pas : {avancees:?}");
     assert_eq!(*m.vidages.lock().unwrap(), 1);
     assert_eq!(fs::read_dir(&m.corbeille).unwrap().count(), 0);
     assert!(m.service.vider_corbeille(demande.jeton).is_err(), "un jeton sert une fois");

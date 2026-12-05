@@ -1,5 +1,6 @@
 // Écran « Espace disque » (spec 005) : parcours sans droits, carte de l'espace en canvas,
 // classement « Les plus gros » en liste virtualisée. Aucune suppression depuis cet écran.
+import { Chrono } from "./activite";
 import { api } from "./api";
 import { $, $$, FAMILLES } from "./etat";
 import { carte, type Case, type Rect, sous } from "./carte";
@@ -62,8 +63,14 @@ async function scanner(rapide = false) {
   statut("");
   rendreDisque();
   $<HTMLButtonElement>('[data-action="annuler-disque"]').focus();
+  // Temps restant (spec 025) : la table des fichiers lue (scan rapide), sinon la taille lue sur
+  // celle de la dernière analyse de ce disque.
+  const avant = d.resume && d.resume.racine === d.volume ? d.resume.taille : null;
+  const chrono = new Chrono(() => document.querySelector<HTMLElement>("#avancee-chrono"));
   const suivre = (a: AvanceeDisque) => {
     d.avancee = a;
+    if (a.a_lire > 0) chrono.maj(a.lus, a.a_lire);
+    else if (!rapide) chrono.maj(Math.min(a.taille, avant ?? 0), avant);
     rendreAvancee();
   };
   try {

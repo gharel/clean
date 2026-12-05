@@ -426,6 +426,11 @@ pub fn raison(code: u32) -> Option<&'static str> {
         0x8A15_0068 => "version épinglée dans winget : rien n'est changé",
         0x8A15_0102 => "une autre installation est en cours",
         0x8A15_0056 => "l'installateur refuse d'être lancé avec les droits administrateur",
+        // Paquets MSIX avec un service (spec 025) : Windows exige l'administrateur pour eux.
+        0x8007_3D28 => {
+            "droits administrateur requis : mettez-le à jour depuis le Microsoft Store, ou lancez Clean en administrateur"
+        }
+        0x8007_3D02 => "le programme est ouvert : fermez-le puis réessayez",
         _ => return None,
     })
 }
@@ -788,6 +793,7 @@ Deux  Exemple.Deux 1.0    2.0       winget\n";
     fn codes_et_version() {
         assert_eq!(message_echec(0x8A15_0101), "le programme est ouvert : fermez-le puis réessayez");
         assert_eq!(message_echec(0x8A15_9999), "winget a renvoyé 0x8A159999");
+        assert!(message_echec(0x8007_3D28).starts_with("droits administrateur requis"));
         assert!(redemarrage_necessaire(0x8A15_0109));
         // L'installateur qui redémarre le PC lui-même est un échec, qui arrête la file.
         assert!(!redemarrage_necessaire(0x8A15_010B));

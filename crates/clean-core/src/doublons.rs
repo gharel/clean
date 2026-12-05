@@ -14,7 +14,7 @@ use std::time::{Instant, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 
-use crate::disque::{Arbre, EN_LIGNE, EXCLU, Genre, Progression};
+use crate::disque::{Arbre, EN_LIGNE, EXCLU, Genre, Progression, SYSTEME};
 use crate::win;
 
 /// Taille minimale d'un fichier examiné : 100 Mo.
@@ -83,7 +83,7 @@ pub fn candidats(arbre: &Arbre, seuil: u64) -> Vec<Candidat> {
     (0..arbre.len() as u32)
         .filter(|&i| {
             arbre.noeud(i).is_some_and(|n| {
-                n.genre == Genre::Fichier && n.taille >= seuil.max(1) && n.drapeaux & (EN_LIGNE | EXCLU) == 0
+                n.genre == Genre::Fichier && n.taille >= seuil.max(1) && n.drapeaux & (EN_LIGNE | EXCLU | SYSTEME) == 0
             })
         })
         .map(|i| Candidat { chemin: arbre.chemin(i), taille: arbre.noeud(i).map_or(0, |n| n.taille), noeud: Some(i) })
@@ -97,7 +97,7 @@ pub fn plus_gros(arbre: &Arbre, n: usize) -> Vec<u32> {
     let mut tas: BinaryHeap<Reverse<(u64, u32)>> = BinaryHeap::with_capacity(n + 1);
     for i in 0..arbre.len() as u32 {
         let Some(noeud) = arbre.noeud(i) else { continue };
-        if noeud.genre != Genre::Fichier || noeud.taille == 0 {
+        if noeud.genre != Genre::Fichier || noeud.taille == 0 || noeud.drapeaux & SYSTEME != 0 {
             continue;
         }
         if tas.len() < n {

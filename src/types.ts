@@ -136,6 +136,12 @@ export interface Fermeture {
   refuses: string[];
 }
 
+/** Avancée du vidage de la corbeille (spec 025) : place libérée sur place occupée avant. */
+export interface AvanceeVidage {
+  fait: number;
+  total: number;
+}
+
 export interface RapportVue {
   deplace: number;
   deplaces: number;
@@ -143,6 +149,8 @@ export interface RapportVue {
   sautes: { chemin: string; taille: number; raison: string }[];
   definitifs: string[];
   erreurs: string[];
+  /** Déjà supprimés par leur programme avant le clic (spec 025). */
+  disparus: number;
 }
 
 export interface EntreeJournal {
@@ -711,10 +719,12 @@ export interface Api {
   preparer(choix: string[], laisser?: boolean, surAvancee?: (a: AvanceeApercu) => void): Promise<ApercuVue>;
   /** Demande aux programmes qui bloquaient l'aperçu `id` de se fermer (ADR 0011). */
   fermerBloquants(id: number): Promise<Fermeture>;
+  /** Laisse de côté ce que retiennent les programmes ouverts, sans remesurer (spec 025). */
+  laisserDeCote(id: number): Promise<ApercuVue>;
   executer(id: number, surAvancement: (a: Avancement) => void): Promise<RapportVue>;
   journal(): Promise<EntreeJournal[]>;
   demanderVidage(): Promise<DemandeVidage>;
-  viderCorbeille(jeton: number): Promise<number>;
+  viderCorbeille(jeton: number, surAvancee?: (a: AvanceeVidage) => void): Promise<number>;
   ouvrirCorbeille(): Promise<void>;
   /** Ouvre l’outil d’une règle ou d’un emplacement (lanceur de jeux) : le lien vient du catalogue. */
   ouvrirLien(regle: string, cle: string | null): Promise<void>;

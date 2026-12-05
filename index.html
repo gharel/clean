@@ -52,6 +52,7 @@
 
     <main id="contenu-principal">
       <section class="ui-card maj-clean" id="maj-clean" aria-labelledby="maj-clean-titre" hidden></section>
+      <section class="activites" id="activites" aria-label="Activités en cours" hidden></section>
       <section class="ecran" id="ecran-bilan" aria-labelledby="titre-bilan" hidden>
         <div class="ecran__tete">
           <div>
@@ -98,6 +99,7 @@
           <div>
             <h1 id="titre-vider">Nettoyage</h1>
             <p class="ui-note" id="note-vider">Emplacements connus du catalogue.</p>
+            <p class="ui-note chrono" id="chrono-vider" hidden></p>
           </div>
           <div class="ecran__actions">
             <button type="button" class="ui-btn ui-btn--outline ui-btn--sm" data-action="relancer"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg>Relancer l’analyse</button>
@@ -147,6 +149,7 @@
           <h2 class="ui-card__title" id="titre-avancee">Analyse en cours</h2>
           <div class="progression progression--continue" aria-hidden="true"><i></i></div>
           <p id="avancee-texte" role="status" aria-live="off"></p>
+          <p class="ui-note chrono" id="avancee-chrono"></p>
           <p class="ui-note mono" id="avancee-chemin"></p>
         </section>
         <section class="ui-card accueil-disque" id="accueil-disque" aria-labelledby="titre-accueil-disque">
@@ -192,6 +195,7 @@
             <div class="doublons__avancee" id="doublons-avancee" hidden>
               <div class="progression" id="doublons-barre" aria-hidden="true"><i></i></div>
               <p id="doublons-avancee-texte"></p>
+              <p class="ui-note chrono" id="doublons-chrono"></p>
               <p class="ui-note mono" id="doublons-avancee-chemin"></p>
             </div>
             <div class="doublons" id="doublons-resultat"></div>
@@ -365,7 +369,6 @@
             </div>
           </div>
           <div id="statut-logiciels" role="status" aria-live="polite"></div>
-          <div class="file-maj" id="file-maj" hidden></div>
           <div id="liste-logiciels"></div>
           <div class="maj__action" id="action-logiciels" hidden>
             <p id="action-logiciels-texte" aria-live="polite"></p>

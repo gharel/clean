@@ -235,6 +235,27 @@ fn remplace_par_un_autre_dossier_entre_apercu_et_action() {
     assert!(cible.join("sous").join("nouveau-et-important.txt").exists());
 }
 
+/// Spec 025 : un élément supprimé par son programme entre l'aperçu et le clic n'est ni déplacé
+/// ni compté comme refusé : il est noté parmi les disparus.
+#[test]
+fn disparu_entre_apercu_et_action_ni_deplace_ni_refuse() {
+    let bac = BacASable::nouveau("disparu");
+    let cible = bac.dossier("cache");
+    bac.fichier("cache/temporaire.tmp", &[3u8; 2000]);
+    bac.fichier("cache/garde.bin", &[4u8; 1000]);
+    let interdits = interdits();
+    let apercu = apercu::preparer(&contenu(&cible), &[], &interdits).unwrap();
+    fs::remove_file(cible.join("temporaire.tmp")).unwrap();
+
+    let corbeille = CorbeilleFactice::nouvelle(&bac);
+    let rapport = corbeille::executer(&apercu, &interdits, &corbeille).unwrap();
+    assert_eq!(rapport.deplaces.len(), 1);
+    assert!(rapport.sautes.is_empty(), "{:?}", rapport.sautes);
+    assert_eq!(rapport.total_saute, 0);
+    assert_eq!(rapport.disparus.len(), 1);
+    assert!(rapport.disparus[0].ends_with("temporaire.tmp"));
+}
+
 /// La garde est rappelée par la corbeille au tout dernier moment : un échange qui survient
 /// après la revérification est encore arrêté.
 #[test]

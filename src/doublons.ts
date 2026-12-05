@@ -1,5 +1,6 @@
 // « Espace disque » (spec 009) : les plus gros fichiers (liste virtualisée, lecture seule) et les
 // doublons de plus de 100 Mo (recherche annulable, copies cochées, aperçu de la 002).
+import { Chrono } from "./activite";
 import { api } from "./api";
 import { $, FAMILLES } from "./etat";
 import { date, duree, echapper, nombre, pluriel, taille } from "./format";
@@ -123,9 +124,11 @@ async function chercher() {
   statut("");
   rendreDoublons();
   $<HTMLButtonElement>('[data-action="annuler-doublons"]').focus();
+  const chrono = new Chrono(() => document.querySelector<HTMLElement>("#doublons-chrono"));
   try {
     const d = await api.chercherDoublons(r.generation, (a) => {
       x.avancee = a;
+      chrono.maj(a.lus, a.a_lire > 0 ? a.a_lire : null);
       rendreAvancee();
     });
     x.doublons = d;
@@ -134,6 +137,7 @@ async function chercher() {
   } catch (e) {
     statut(alerte("La recherche des doublons a échoué", echapper(String(e))));
   } finally {
+    chrono.arreter();
     x.enCours = false;
     rendreDoublons();
     $<HTMLButtonElement>('[data-action="chercher-doublons"]').focus();

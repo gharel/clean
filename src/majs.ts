@@ -1,6 +1,7 @@
 // Écran « Mises à jour » (specs 012 et 013). Rien n'est cherché sans clic. Les logiciels passent
 // par winget, une à une, après un aperçu et la case des licences ; les pilotes sont seulement
 // montrés et comparés : l'installation se fait dans Windows Update.
+import { type Activite, Chrono, demarrer, type Etape, type EtatEtape } from "./activite";
 import { api } from "./api";
 import { $ } from "./etat";
 import { date, echapper, pluriel, taille } from "./format";
@@ -132,7 +133,8 @@ export function chercherLogiciels(): Promise<void> {
   rechercheLogiciels = (async () => {
     bouton.disabled = true;
     annuler.hidden = false;
-    $("#statut-logiciels").innerHTML = `<div class="progression progression--indeterminee" aria-hidden="true"><i></i></div><p class="ui-note">winget cherche les mises à jour… (souvent moins d’une minute)</p>`;
+    $("#statut-logiciels").innerHTML = `<div class="progression progression--indeterminee" aria-hidden="true"><i></i></div><p class="ui-note">winget cherche les mises à jour… (souvent moins d’une minute)</p><p class="ui-note chrono" data-chrono></p>`;
+    new Chrono(() => document.querySelector<HTMLElement>("#statut-logiciels [data-chrono]"));
     auChangement();
     try {
       logiciels = await api.chercherLogiciels(accepterSources);
@@ -209,7 +211,6 @@ interface FileMaj {
   suivre: boolean;
 }
 let file: FileMaj | null = null;
-let minuteur = 0;
 
 const fileEnCours = () => file !== null && file.resume === null && file.erreur === null;
 
@@ -282,12 +283,6 @@ function lacher(e: Event) {
   file.suivre = false;
 }
 
-function ecoule(): string {
-  if (!file) return "";
-  const s = Math.max(0, Math.floor((Date.now() - file.debutCourant) / 1000));
-  return `${Math.floor(s / 60)}\u00a0min\u00a0${String(s % 60).padStart(2, "0")}\u00a0s`;
-}
-
 /** La pastille « 2/5 » de la navigation. */
 function majNav() {
   const a = avanceeFile();
@@ -298,47 +293,50 @@ function majNav() {
   }
 }
 
-/** Le panneau de la file : construit au lancement, puis mis à jour par morceaux (le focus reste). */
+/** Les étapes de la file : une par programme, dans l'ordre (spec 025). */
+const ETAPE_DE: Record<EtatLigne, EtatEtape> = {
+  "en-attente": "a-venir",
+  "en-cours": "en-cours",
+  faite: "fait",
+  redemarrage: "fait",
+  echec: "echec",
+  "non-lancee": "saute",
+};
+
+function etapesFile(f: FileMaj): Etape[] {
+  return f.choisis.map((l) => {
+    const e = f.etats.get(l.id) ?? { etat: "en-attente" as EtatLigne, message: null };
+    const detail = e.etat === "redemarrage" ? "redémarrage nécessaire" : (e.message ?? undefined);
+    return { nom: l.nom, etat: ETAPE_DE[e.etat], detail };
+  });
+}
+
+/** La file se suit dans le panneau des activités, sur tous les écrans (specs 023 et 025). */
+let activiteFile: Activite | null = null;
+
 function construireFile() {
-  const zone = $("#file-maj");
-  zone.hidden = false;
-  delete zone.dataset.fini;
-  zone.innerHTML = `<div class="file-maj__tete">
-      <p class="file-maj__titre"><strong data-file-titre></strong><span class="ui-note">Vous pouvez utiliser Clean pendant ce temps.</span></p>
-      <button type="button" class="ui-btn ui-btn--outline ui-btn--sm" id="maj-arreter">Arrêter après celle-ci</button>
-    </div>
-    <div class="progression" role="progressbar" aria-label="Mises à jour faites" aria-valuemin="0" data-file-barre><i></i></div>
-    <div class="file-maj__courant" data-file-courant></div>
-    <p class="sr-only" role="status" data-file-annonce></p>`;
+  activiteFile = demarrer(
+    "maj",
+    "Mises à jour des logiciels",
+    `<button type="button" class="ui-btn ui-btn--outline ui-btn--sm" id="maj-arreter">Arrêter après celle-ci</button>`,
+  );
 }
 
 function majFile() {
-  const zone = $("#file-maj");
-  if (!file || !fileEnCours()) return;
-  $("[data-file-titre]", zone).textContent = `Mises à jour\u00a0: ${file.fait} sur ${file.total}`;
-  const barre = $<HTMLElement>("[data-file-barre]", zone);
-  barre.setAttribute("aria-valuemax", String(file.total));
-  barre.setAttribute("aria-valuenow", String(file.fait));
-  barre.setAttribute("aria-valuetext", `${file.fait} sur ${file.total}`);
-  $<HTMLElement>("i", barre).style.width = `${file.total ? (file.fait / file.total) * 100 : 0}%`;
+  if (!file || !fileEnCours() || !activiteFile) return;
   const l = file.courant ? file.choisis.find((x) => x.id === file?.courant) : null;
-  const courant = $<HTMLElement>("[data-file-courant]", zone);
-  if (!l) courant.innerHTML = "";
-  else if (courant.dataset.id !== l.id) {
-    courant.innerHTML = `<div class="file-maj__ligne">${vignetteLogiciel(l)}<span class="file-maj__nom"><span class="ui-note">En cours</span> <strong>${echapper(l.nom)}</strong> <span class="logiciel__version">${version(l.version, l.disponible)}</span></span><span class="chiffre ui-note" data-ecoule>${ecoule()}</span></div><div class="progression progression--continue" aria-hidden="true"><i></i></div>`;
-    chargerIcones(courant);
-  }
-  courant.dataset.id = l?.id ?? "";
+  activiteFile.avancer({
+    fait: file.fait,
+    total: file.total,
+    action: l ? `${l.nom} (${l.version} → ${l.disponible}), ${file.fait + 1} sur ${file.total}` : `${file.fait} sur ${file.total}`,
+    etapes: etapesFile(file),
+  });
 }
 
 function finirFile() {
-  const zone = $("#file-maj");
-  if (!file) {
-    zone.hidden = true;
-    zone.innerHTML = "";
-    return;
-  }
-  const r = file.resume;
+  if (!file || !activiteFile) return;
+  const f = file;
+  const r = f.resume;
   const morceaux = r
     ? [
         `${r.faites} ${pluriel(r.faites, "faite", "faites")}`,
@@ -348,17 +346,26 @@ function finirFile() {
         r.non_lancees ? `${r.non_lancees} non ${pluriel(r.non_lancees, "lancée", "lancées")}` : "",
       ].filter(Boolean)
     : [];
-  const fait = file.total ? file.fait / file.total : 1;
-  zone.hidden = false;
-  zone.dataset.fini = "oui";
-  zone.innerHTML = `<div class="file-maj__tete">
-      <p class="file-maj__titre"><strong>${file.erreur ? "Mises à jour non lancées" : "Mises à jour terminées"}</strong></p>
-      <button type="button" class="ui-btn ui-btn--ghost ui-btn--sm" id="maj-masquer">Masquer</button>
-    </div>
-    <div class="progression" role="progressbar" aria-label="Mises à jour faites" aria-valuemin="0" aria-valuemax="${file.total}" aria-valuenow="${file.fait}"><i style="width:${fait * 100}%"></i></div>
-    ${file.erreur ? alerte("Rien n’a été lancé", echapper(file.erreur)) : `<p role="status">${morceaux.join(", ")}.${r?.redemarre ? " Un installateur redémarre le PC\u00a0: la file s’est arrêtée." : ""}</p>`}
-    ${file.erreur ? "" : `<ul class="file-maj__bilan" aria-label="Résultat de chaque mise à jour">${file.choisis.map((l) => `<li><span>${echapper(l.nom)}</span>${etatLigne(l.id)}</li>`).join("")}</ul>`}
-    ${aReessayer.length ? `<div class="file-maj__actions"><button type="button" class="ui-btn ui-btn--outline ui-btn--sm" id="maj-reessayer">Réessayer ceux qui étaient ouverts</button></div>` : ""}`;
+  // Le bilan de chaque ligne remplace les étapes : rien en double.
+  activiteFile.avancer({ etapes: [] });
+  activiteFile.terminer({
+    titre: f.erreur ? "Mises à jour non lancées" : "Mises à jour terminées",
+    ton: f.erreur || r?.echecs ? "erreur" : "succes",
+    resume: f.erreur
+      ? `Rien n’a été lancé\u00a0: ${f.erreur}`
+      : `${morceaux.join(", ")}.${r?.redemarre ? " Un installateur redémarre le PC\u00a0: la file s’est arrêtée." : ""}`,
+    corps: f.erreur
+      ? ""
+      : `<ul class="file-maj__bilan" aria-label="Résultat de chaque mise à jour">${f.choisis.map((l) => `<li><span>${echapper(l.nom)}</span>${etatLigne(l.id)}</li>`).join("")}</ul>`,
+    actions: aReessayer.length
+      ? `<button type="button" class="ui-btn ui-btn--outline ui-btn--sm" id="maj-reessayer">Réessayer ceux qui étaient ouverts</button>`
+      : "",
+    surFermer: () => {
+      if (file === f) file = null;
+      activiteFile = null;
+      rendreLogiciels();
+    },
+  });
 }
 
 async function executerFile(ids: string[], licence: boolean) {
@@ -384,10 +391,6 @@ async function executerFile(ids: string[], licence: boolean) {
   auChangement();
   if (choisis[0]) allerALigne(choisis[0].id, true);
   const f = file;
-  minuteur = window.setInterval(() => {
-    const n = document.querySelector("#file-maj [data-ecoule]");
-    if (n) n.textContent = ecoule();
-  }, 1000);
   window.addEventListener("wheel", lacher, { passive: true });
   window.addEventListener("touchmove", lacher, { passive: true });
   window.addEventListener("keydown", lacher);
@@ -403,16 +406,12 @@ async function executerFile(ids: string[], licence: boolean) {
       majLigne(e.id);
       majFile();
       majNav();
-      const l = f.choisis.find((x) => x.id === e.id);
-      const annonce = document.querySelector("#file-maj [data-file-annonce]");
-      if (annonce && l) annonce.textContent = `${l.nom}\u00a0: ${ETATS[e.etat]}`;
       if (e.etat === "en-cours") allerALigne(e.id);
     });
     aReessayer = f.resume.ouverts;
   } catch (err) {
     f.erreur = String(err);
   }
-  clearInterval(minuteur);
   window.removeEventListener("wheel", lacher);
   window.removeEventListener("touchmove", lacher);
   window.removeEventListener("keydown", lacher);
@@ -505,7 +504,8 @@ export function chercherPilotes(): Promise<void> {
   recherchePilotes = (async () => {
     bouton.disabled = true;
     annuler.hidden = false;
-    $("#statut-pilotes").innerHTML = `<div class="progression progression--indeterminee" aria-hidden="true"><i></i></div><p class="ui-note">Windows Update cherche les pilotes… (souvent 30&nbsp;s)</p>`;
+    $("#statut-pilotes").innerHTML = `<div class="progression progression--indeterminee" aria-hidden="true"><i></i></div><p class="ui-note">Windows Update cherche les pilotes… (souvent 30&nbsp;s)</p><p class="ui-note chrono" data-chrono></p>`;
+    new Chrono(() => document.querySelector<HTMLElement>("#statut-pilotes [data-chrono]"));
     auChangement();
     try {
       pilotes = await api.chercherPilotes();
@@ -554,10 +554,6 @@ export function brancherMisesAJour(surChangement: () => void) {
       if (file) file.arretDemande = true;
       (b as HTMLButtonElement).disabled = true;
       b.textContent = "Arrêt après celle-ci…";
-    } else if (b.id === "maj-masquer") {
-      file = null;
-      finirFile();
-      rendreLogiciels();
     } else if (b.id === "maj-reessayer") {
       const ids = aReessayer;
       for (const id of ids) coches.add(id);

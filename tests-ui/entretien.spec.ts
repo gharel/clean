@@ -257,8 +257,8 @@ test.describe("Programmes (spec 010)", () => {
     const dlgApercu = page.locator("#dlg-apercu");
     await expect(dlgApercu).toContainText("Fichiers laissés par VLC media player");
     await dlgApercu.locator("#apercu-valider").click();
-    await expect(dlgApercu.locator("#apercu-titre")).toContainText("dans la corbeille");
-    await dlgApercu.locator("#apercu-valider").click();
+    await expect(dlgApercu).toBeHidden();
+    await expect(page.locator('[data-activite="corbeille"] .activite__titre strong')).toContainText("dans la corbeille");
     await expect(page.locator("#liste-programmes")).not.toContainText("VLC media player");
 
     // La fenêtre n'a envoyé que l'identifiant du programme et des clés opaques.
@@ -395,17 +395,20 @@ test.describe("Mises à jour (specs 012 et 013)", () => {
     await expect(d.locator(".maj-confirmation li")).toHaveCount(4);
     await d.getByLabel("J’accepte les conditions de licence de ces programmes").check();
     await lancer.click();
-    // La file se suit dans l'écran, sans popup (spec 023).
+    // La file se suit dans le panneau des activités, sans popup (specs 023 et 025).
     await expect(d).toBeHidden();
-    const file = page.locator("#file-maj");
+    const file = page.locator('[data-activite="maj"]');
     await expect(file).toBeVisible();
-    await expect(file.locator(".file-maj__titre strong")).toHaveText("Mises à jour terminées", { timeout: 10_000 });
-    await expect(file.getByRole("status")).toHaveText("3 faites, 1 à finir au redémarrage.");
+    await expect(file.locator(".activite__titre strong")).toHaveText("Mises à jour terminées", { timeout: 10_000 });
+    await expect(file.locator("[data-resume]")).toHaveText("3 faites, 1 à finir au redémarrage.");
     await expect(file.locator(".file-maj__bilan li")).toHaveCount(4);
     await expect(file.locator(".file-maj__bilan li", { hasText: "Notepad++" }).locator(".logiciel__etat")).toHaveText(
       "Redémarrage nécessaire : redémarrez le PC pour terminer",
     );
-    await expect(file.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "4");
+    await expect(file.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "100");
+    // Le détail se déplie : le résultat de chaque programme.
+    await file.getByRole("button", { name: "Voir le détail" }).click();
+    await expect(file.locator(".file-maj__bilan")).toBeVisible();
     const maj = (await appels(page)).find((a) => a.commande === "mettre_a_jour_logiciels")?.args as {
       ids: string[];
       accepter_licences: boolean;
@@ -414,8 +417,9 @@ test.describe("Mises à jour (specs 012 et 013)", () => {
     expect(maj.ids.sort()).toEqual(["7zip.7zip", "Microsoft.AppInstaller", "Mozilla.Firefox", "Notepad++.Notepad++"]);
     // La liste est relue : il ne reste que ce qui n'a pas été fait.
     await expect(liste.locator(".logiciel")).toHaveCount(2);
-    await file.getByRole("button", { name: "Masquer" }).click();
+    await file.getByRole("button", { name: "Fermer" }).click();
     await expect(file).toBeHidden();
+    await expect(page.locator("#activites")).toBeHidden();
     expect(erreurs).toEqual([]);
   });
 
@@ -428,10 +432,16 @@ test.describe("Mises à jour (specs 012 et 013)", () => {
     await page.getByRole("button", { name: "Mettre à jour 4 programmes" }).click();
     await page.getByLabel("J’accepte les conditions de licence de ces programmes").check();
     await page.locator("#maj-lancer").click();
-    const file = page.locator("#file-maj");
+    const file = page.locator('[data-activite="maj"]');
     await expect(page.locator("#dlg-maj")).toBeHidden();
-    await expect(file.getByRole("progressbar")).toHaveAttribute("aria-valuemax", "4");
-    await expect(file).toContainText("En cours");
+    // Spec 025 : action en cours, pourcentage, temps écoulé et restant, étapes à déplier.
+    await expect(file.locator(".activite__action")).toContainText("sur 4");
+    await expect(file.locator(".activite__temps")).toContainText("Écoulé");
+    await expect(file.locator(".activite__temps")).toContainText("Reste");
+    await expect(file.locator(".activite__pourcent")).toHaveText(/^\d+\s%$/);
+    await file.getByRole("button", { name: "Voir les étapes" }).click();
+    await expect(file.locator('.activite__etapes [data-etat="en-cours"]')).toHaveCount(1);
+    await expect(file.locator('.activite__etapes [data-etat="a-venir"]').first()).toBeVisible();
     await expect(page.locator("#liste-logiciels .logiciel--en-cours")).toHaveCount(1);
     await expect(page.locator("#liste-logiciels .logiciel--en-cours")).toBeInViewport();
     await expect(page.locator("#liste-logiciels input[data-logiciel]").first()).toBeDisabled();
@@ -447,11 +457,13 @@ test.describe("Mises à jour (specs 012 et 013)", () => {
     await page.locator('.laterale [data-ecran="programmes"]').click();
     await expect(page.locator("#ecran-programmes")).toBeVisible();
     await expect(page.locator(".laterale [data-file-maj]")).toHaveText(/^\d\/4$/);
+    // Le panneau suit sur les autres écrans.
+    await expect(file).toBeVisible();
     expect(await axe(page)).toEqual([]);
     await page.locator('.laterale [data-ecran="maj"]').click();
-    await expect(file.locator(".file-maj__titre strong")).toHaveText("Mises à jour terminées", { timeout: 20_000 });
+    await expect(file.locator(".activite__titre strong")).toHaveText("Mises à jour terminées", { timeout: 20_000 });
     await expect(page.locator(".laterale [data-file-maj]")).toBeHidden();
-    expect(await axe(page, "#file-maj")).toEqual([]);
+    expect(await axe(page, "#activites")).toEqual([]);
     expect(erreurs).toEqual([]);
   });
 
@@ -464,9 +476,9 @@ test.describe("Mises à jour (specs 012 et 013)", () => {
     await page.getByRole("button", { name: "Mettre à jour 1 programme" }).click();
     await page.getByLabel("J’accepte les conditions de licence de ces programmes").check();
     await page.locator("#maj-lancer").click();
-    const file = page.locator("#file-maj");
-    await expect(file.locator(".file-maj__titre strong")).toHaveText("Mises à jour terminées");
-    await expect(file.getByRole("status")).toHaveText("0 faite, 1 programme ouvert.");
+    const file = page.locator('[data-activite="maj"]');
+    await expect(file.locator(".activite__titre strong")).toHaveText("Mises à jour terminées");
+    await expect(file.locator("[data-resume]")).toHaveText("0 faite, 1 programme ouvert.");
     await page.getByRole("button", { name: "Réessayer ceux qui étaient ouverts" }).click();
     await expect(page.locator("#dlg-maj")).toBeVisible();
     await expect(page.locator("#maj-titre")).toHaveText("Mettre à jour 1 programme ?");
@@ -824,10 +836,9 @@ test.describe("Visuels (spec 017)", () => {
     await expect(page.locator('#apercu-frise [aria-current="step"]')).toContainText("Aperçu");
     expect(await nom(page, ".apercu-corbeille .g-jauge")).toContain("de ce lot");
     await page.locator("#apercu-valider").click();
-    await expect(page.locator("#apercu-titre")).toContainText("dans la corbeille");
-    await expect(page.locator("#apercu-frise .g-frise__etape--fait")).toHaveCount(3);
-    await expect(page.locator('#apercu-frise [aria-current="step"]')).toHaveCount(0);
-    await page.getByRole("button", { name: "Fermer" }).click();
+    // Spec 025 : la mise à la corbeille se suit dans le panneau des activités.
+    await expect(page.locator("#dlg-apercu")).toBeHidden();
+    await expect(page.locator('[data-activite="corbeille"] .activite__titre strong')).toContainText("dans la corbeille");
 
     await page.goto("/#programmes");
     await page.getByRole("button", { name: "Désinstaller Éditeur de code (pour vous)" }).click();

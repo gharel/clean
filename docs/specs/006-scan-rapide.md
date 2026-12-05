@@ -25,7 +25,7 @@ Le parcours sans droits de la 005 bute sur le coût d'ouverture de chaque dossie
   - un fichier à plusieurs liens physiques compté une seule fois ;
   - les fichiers « en ligne seulement » comptent zéro ;
   - les points d'analyse sont montrés comme tels, sans être suivis ;
-  - les métadonnées NTFS (`$MFT`, `$LogFile`…) forment une entrée « Système de fichiers ».
+  - les métadonnées NTFS (`$MFT`, `$LogFile`…) forment une entrée « Système de fichiers » (« Métadonnées de NTFS » depuis la spec 025).
 - [ ] Vitesse : **moins de 5 s pour un million de fichiers** sur ce PC, de la réponse à l'invite UAC jusqu'à l'arbre affiché. Mémoire : moins de 250 Mo pour deux millions de fichiers, dans chacun des deux processus.
 - [x] Progression au moins 4 fois par seconde : la part de la MFT lue, et le nombre de fichiers vus.
 - [x] Annulable : le processus principal ferme le tube et l'aide s'arrête d'elle-même dans la seconde.

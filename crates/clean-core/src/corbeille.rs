@@ -157,6 +157,9 @@ pub struct Rapport {
     pub definitifs: Vec<PathBuf>,
     pub total_deplace: u64,
     pub total_saute: u64,
+    /// Déjà partis avant d'être déplacés (supprimés par leur programme entre l'aperçu et le
+    /// clic, spec 025) : ni déplacés, ni comptés comme refusés.
+    pub disparus: Vec<PathBuf>,
 }
 
 impl Rapport {
@@ -241,6 +244,7 @@ pub fn executer(
         for tache in file.drain(..) {
             match revalider(&tache, &emplacement, methode, interdits) {
                 Ok(canonique) => lot.push(Tache { chemin: canonique, ..tache }),
+                Err(Refus::Absent) => rapport.disparus.push(tache.chemin),
                 Err(refus) => rapport.sauter(tache.chemin, tache.taille, refus.to_string()),
             }
         }
@@ -260,6 +264,9 @@ pub fn executer(
                     rapport.deplaces.push(Deplace { chemin: tache.chemin, taille: tache.taille, corbeille: dans });
                 }
                 Issue::Definitif => rapport.definitifs.push(tache.chemin),
+                Issue::Echec(code) if matches!(code as u32, 0x8007_0002 | 0x8007_0003) => {
+                    rapport.disparus.push(tache.chemin);
+                }
                 Issue::Echec(_) | Issue::NonTraite if tache.dossier && tache.profondeur < PROFONDEUR_MAX => {
                     descendre(tache, &mut suivant, &mut rapport);
                 }
@@ -313,10 +320,14 @@ fn descendre(tache: Tache, suivant: &mut Vec<Tache>, rapport: &mut Rapport) {
     }
 }
 
+/// Raison d'un fichier ouvert par un programme : il partira une fois ce programme fermé.
+pub const RAISON_UTILISE: &str = "fichier en cours d’utilisation";
+
 fn raison(issue: &Issue) -> String {
     match issue {
         Issue::Echec(code) => match *code as u32 {
-            0x8007_0020 | 0x8007_0021 => "fichier en cours d’utilisation".into(),
+            // Partage refusé : ouvert par un programme (IFileOperation rend 0x80270027 et 0x80270028).
+            0x8007_0020 | 0x8007_0021 | 0x8027_0027 | 0x8027_0028 => RAISON_UTILISE.into(),
             0x8007_0005 => "accès refusé".into(),
             0x8007_0002 | 0x8007_0003 => "disparu entre-temps".into(),
             0x8007_00CE | 0x8007_006F => "chemin trop long pour la corbeille".into(),
@@ -332,6 +343,13 @@ fn raison(issue: &Issue) -> String {
 #[cfg(test)]
 mod tests_taille {
     use super::*;
+
+    #[test]
+    fn fichier_ouvert_dit_en_clair() {
+        for code in [0x8027_0027u32, 0x8027_0028, 0x8007_0020] {
+            assert_eq!(raison(&Issue::Echec(code as i32)), RAISON_UTILISE, "{code:08X}");
+        }
+    }
 
     #[test]
     fn tailles_bornees() {

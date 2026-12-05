@@ -8,7 +8,9 @@
 //! L'arbre produit est le même que celui du parcours standard (`disque`) : taille sur le disque
 //! (taille allouée de tous les flux `$DATA`, ou taille compressée), lien physique compté une
 //! fois, points d'analyse montrés sans être suivis, fichiers en ligne seulement à zéro. Les
-//! métadonnées de NTFS (`$MFT`, `$LogFile`…) forment une entrée « Système de fichiers ».
+//! métadonnées de NTFS (`$MFT`, `$LogFile`…) forment une entrée « Métadonnées de NTFS », marquées
+//! [`disque::SYSTEME`]. Un flux aux plages creuses sans drapeau « creux » (`$BadClus:$Bad`, dont la
+//! taille allouée est celle du volume entier) ne compte que ses plages réelles (spec 025).
 //!
 //! Les enregistrements d'extension (fichiers aux attributs trop nombreux pour un seul
 //! enregistrement, décrits par une `$ATTRIBUTE_LIST`) portent la référence de leur enregistrement
@@ -43,7 +45,7 @@ const DRAPEAU_CREUX: u16 = 0x8000;
 pub(crate) const RACINE: u32 = 5;
 const METADONNEES: u32 = 16;
 /// Nom de l'entrée qui regroupe les métadonnées.
-pub const SYSTEME_DE_FICHIERS: &str = "Système de fichiers";
+pub const SYSTEME_DE_FICHIERS: &str = "Métadonnées de NTFS";
 
 const TAG_LIEN_SYMBOLIQUE: u32 = 0xA000_000C;
 const TAG_JONCTION: u32 = 0xA000_0003;
@@ -157,6 +159,21 @@ impl<'a> Attribut<'a> {
     }
 }
 
+/// Taille allouée d'un flux non résident sans drapeau « creux », moins ses plages creuses :
+/// `$BadClus:$Bad` déclare la taille du volume mais n'a qu'une plage creuse (0 octet réel).
+fn allouee_hors_creux(attr: &Attribut<'_>) -> Result<u64, Rejet> {
+    let allouee = u64le(attr.octets, 0x28).ok_or(Rejet::Structure)?;
+    let debut = usize::from(u16le(attr.octets, 0x20).ok_or(Rejet::Structure)?);
+    let Some(plages) = attr.octets.get(debut..).and_then(decoder_plages) else { return Ok(allouee) };
+    let total: u128 = plages.iter().map(|p| u128::from(p.longueur)).sum();
+    let creux: u128 = plages.iter().filter(|p| p.lcn.is_none()).map(|p| u128::from(p.longueur)).sum();
+    if creux == 0 || total == 0 {
+        return Ok(allouee);
+    }
+    let reel = u128::from(allouee) * (total - creux.min(total)) / total;
+    Ok(u64::try_from(reel).unwrap_or(allouee))
+}
+
 /// Parcourt les attributs d'un enregistrement corrigé, en vérifiant chaque borne.
 fn attributs(enreg: &[u8]) -> Result<Vec<Attribut<'_>>, Rejet> {
     let premier = usize::from(u16le(enreg, 0x14).ok_or(Rejet::Structure)?);
@@ -228,7 +245,7 @@ pub(crate) fn analyser(enreg: &[u8], a: &mut Analyse) -> Result<(), Rejet> {
                     } else if attr.drapeaux & (DRAPEAU_COMPRESSE | DRAPEAU_CREUX) != 0 {
                         u64le(attr.octets, 0x40).ok_or(Rejet::Structure)?
                     } else {
-                        u64le(attr.octets, 0x28).ok_or(Rejet::Structure)?
+                        allouee_hors_creux(&attr)?
                     }
                 } else {
                     // Résident : dans l'enregistrement lui-même, arrondi à 8 octets comme le dit
@@ -573,6 +590,8 @@ impl Construction {
         let systeme = noms.ranger(SYSTEME_DE_FICHIERS);
         let mut b = Batisseur::nouveau(noms, info(RACINE).modifie);
         let mut enreg_de: Vec<u32> = vec![RACINE];
+        // Nœuds sous « Métadonnées de NTFS » (y compris `$Extend\$UsnJrnl`) : marqués SYSTEME.
+        let mut interne: Vec<bool> = vec![false];
         let mut deplie = vec![0u64; n.div_ceil(64)];
         let mut compte = vec![0u64; n.div_ceil(64)];
         let bit = |v: &mut Vec<u64>, i: u32| -> bool {
@@ -588,6 +607,7 @@ impl Construction {
         let mut i = 0u32;
         while i < b.len() {
             let enreg = enreg_de[i as usize];
+            let parent_interne = enreg == SYNTHESE || interne.get(i as usize).copied().unwrap_or(false);
             let source = if enreg == SYNTHESE { RACINE } else { enreg };
             let depliable = b.genre(i) == Some(Genre::Dossier) && (enreg == SYNTHESE || !bit(&mut deplie, enreg));
             if depliable {
@@ -601,7 +621,7 @@ impl Construction {
                     }
                     let fiche = info(l.enreg);
                     let genre = genre_de(fiche);
-                    let (mut taille, mut drapeaux) = (0u64, 0u8);
+                    let (mut taille, mut drapeaux) = (0u64, if parent_interne { disque::SYSTEME } else { 0 });
                     match genre {
                         Genre::Dossier => c.dossiers += 1,
                         Genre::Lien => c.liens += 1,
@@ -619,10 +639,12 @@ impl Construction {
                     }
                     b.pousser(i, (l.nom, l.long), genre, taille, fiche.modifie, drapeaux);
                     enreg_de.push(l.enreg);
+                    interne.push(parent_interne);
                 }
                 if enreg == RACINE && i == 0 {
                     b.pousser(i, systeme, Genre::Dossier, 0, 0, 0);
                     enreg_de.push(SYNTHESE);
+                    interne.push(false);
                     c.dossiers += 1;
                 }
                 let nombre = b.len() - premier;
@@ -1064,6 +1086,20 @@ mod tests {
             &[non_resident("", 0, &[0x01, 0x10], 65536, 65536, Some(0), DRAPEAU_CREUX)],
         ));
         assert_eq!(a.taille, 0, "creux sans données");
+        // $BadClus:$Bad : taille allouée du volume entier, une seule plage creuse, pas de drapeau.
+        let a = analyse_de(enregistrement(
+            1,
+            0,
+            &[non_resident("$Bad", 0, &[0x04, 0x00, 0x00, 0x00, 0x01], 1 << 40, 1 << 40, None, 0)],
+        ));
+        assert_eq!(a.taille, 0, "plages creuses sans drapeau : rien sur le disque");
+        // Moitié creuse : moitié de la taille allouée.
+        let a = analyse_de(enregistrement(
+            1,
+            0,
+            &[non_resident("", 0, &[0x11, 0x08, 0x20, 0x01, 0x08], 65536, 65536, None, 0)],
+        ));
+        assert_eq!(a.taille, 32768);
         let a = analyse_de(enregistrement(
             1,
             0,
@@ -1306,6 +1342,14 @@ mod tests {
             "les métadonnées ne sont que dans « Système de fichiers »"
         );
         assert!(a.trouver(&PathBuf::from(format!(r"X:\{SYSTEME_DE_FICHIERS}\$Extend\$UsnJrnl"))).is_some());
+        // Spec 025 : les fichiers internes sont marqués, jamais parmi les plus gros fichiers.
+        let usn = a.trouver(&PathBuf::from(format!(r"X:\{SYSTEME_DE_FICHIERS}\$Extend\$UsnJrnl"))).unwrap();
+        assert!(a.noeud(usn).unwrap().drapeaux & disque::SYSTEME != 0);
+        let photo = a.trouver(&PathBuf::from(r"X:\Users\photo.jpg")).unwrap();
+        assert!(a.noeud(photo).unwrap().drapeaux & disque::SYSTEME == 0);
+        assert!(
+            crate::doublons::plus_gros(&a, 100).iter().all(|&i| a.noeud(i).unwrap().drapeaux & disque::SYSTEME == 0)
+        );
         assert_eq!(a.taille(), 8192 + 16384 + 32768 + 262_144 + 65536 + 16384);
         assert_eq!(a.en_ligne, 1);
         assert_eq!(a.liens, 2);

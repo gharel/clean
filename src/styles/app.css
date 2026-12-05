@@ -810,3 +810,40 @@ button.point:focus-visible, .constat:focus-visible { outline: 2px solid var(--ri
 
 @media (prefers-reduced-motion: reduce) { .vignette img { animation: none; } }
 @media (forced-colors: active) { .vignette, .tuile-icone, .g-version__change { forced-color-adjust: auto; border: 1px solid CanvasText; } }
+
+/* Activités (spec 025) : les gestes longs, suivis sur tous les écrans sans bloquer. */
+.activites { position: sticky; top: 64px; z-index: 3; display: grid; gap: 8px; margin: 0 0 12px; max-height: calc(100vh - 140px); overflow-y: auto; }
+.activites[hidden] { display: none; }
+.activite__resume { font-size: var(--text-sm); }
+.activite { display: grid; gap: 8px; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--card); box-shadow: var(--shadow-sm, 0 1px 3px rgb(0 0 0 / 0.08)); }
+.activite[data-etat="fini"] { box-shadow: none; }
+.activite p { margin: 0; }
+.activite__tete { display: flex; align-items: baseline; justify-content: space-between; gap: 8px 12px; }
+.activite__titre { display: grid; gap: 2px; min-width: 0; }
+.activite__titre strong { display: inline-flex; align-items: center; gap: 6px; }
+.activite__titre .ico { width: 16px; height: 16px; flex: none; }
+.activite[data-ton="erreur"] .activite__titre .ico { color: var(--destructive); }
+.activite[data-ton="succes"] .activite__titre .ico, .activite[data-ton="info"] .activite__titre .ico { color: var(--primary); }
+.activite__action { font-size: var(--text-sm); color: var(--muted-foreground); overflow-wrap: anywhere; }
+.activite__action:empty { display: none; }
+.activite__pourcent { font-weight: 600; font-variant-numeric: tabular-nums; }
+.activite .progression { height: 8px; border-radius: 4px; }
+.activite__temps { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: var(--text-xs); font-variant-numeric: tabular-nums; }
+.activite__temps span:empty { display: none; }
+.activite__pied { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.activite__actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.activite__actions:empty { display: none; }
+.activite__etapes { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; max-height: 220px; overflow-y: auto; font-size: var(--text-sm); }
+.activite__etapes[hidden] { display: none; }
+.activite__etapes li { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; align-items: center; gap: 8px; }
+.activite__etape { overflow-wrap: anywhere; }
+.activite__puce { width: 8px; height: 8px; border-radius: 4px; border: 2px solid var(--muted-foreground); }
+.activite__etapes [data-etat="fait"] .activite__puce { background: var(--primary); border-color: var(--primary); }
+.activite__etapes [data-etat="en-cours"] .activite__puce { border-color: var(--primary); }
+.activite__etapes [data-etat="en-cours"] .activite__etape { font-weight: 600; }
+.activite__etapes [data-etat="echec"] .activite__puce { background: var(--destructive); border-color: var(--destructive); }
+.activite__bilan { display: grid; gap: 8px; font-size: var(--text-sm); max-height: 40vh; overflow-y: auto; }
+.activite__bilan details summary { cursor: pointer; }
+.activite__bilan ul { margin: 4px 0 0; padding-left: 18px; overflow-wrap: anywhere; }
+.chrono { font-size: var(--text-xs); font-variant-numeric: tabular-nums; }
+.chrono:empty { display: none; }
