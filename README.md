@@ -57,6 +57,14 @@ Get-FileHash .\Clean_0.1.0_x64-setup.exe -Algorithm SHA256
 
 **Premier lancement** : Clean n'est pas encore signé, Windows SmartScreen affiche donc « Windows a protégé votre ordinateur ». Cliquez sur **Informations complémentaires**, puis sur **Exécuter quand même**.
 
+**Antivirus** : Microsoft Defender, ou un autre antivirus, peut signaler Clean à tort comme un cheval de Troie (« Trojan… »), surtout dans les jours qui suivent une nouvelle version. Un programme récent, non signé, qui lit tout le disque et demande les droits administrateur pour le scan rapide ressemble, pour eux, à un logiciel suspect. Dans ce cas :
+
+1. comparez l'empreinte SHA-256 du fichier à celle des notes de la version (commande ci-dessus) ;
+2. si elle est identique, ouvrez Sécurité Windows, **Protection contre les virus et menaces**, **Historique de protection**, choisissez l'alerte de Clean, puis **Actions**, **Autoriser sur l'appareil** ;
+3. signalez le faux positif à Microsoft sur [microsoft.com/wdsi/filesubmission](https://www.microsoft.com/wdsi/filesubmission), pour que la détection soit retirée pour tout le monde.
+
+Ne désactivez jamais votre antivirus et n'excluez pas un dossier entier. Si l'empreinte diffère, ne lancez pas le fichier : il ne vient pas de cette page.
+
 **Désinstaller** : Paramètres de Windows, Applications, Clean. Le journal est gardé, sauf si vous cochez « Supprimer les données de l'application ».
 
 ## Ligne de commande

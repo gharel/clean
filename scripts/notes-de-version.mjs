@@ -34,6 +34,8 @@ Clean n'est pas encore signé : au premier lancement, Windows SmartScreen affich
 Get-FileHash .\\Clean_${version}_x64-setup.exe -Algorithm SHA256
 \`\`\`
 
+**Antivirus** : Microsoft Defender peut signaler une nouvelle version à tort comme un cheval de Troie (« Trojan… ») : un programme récent, non signé, qui lit tout le disque lui paraît suspect. Si l'empreinte est identique à celle du tableau ci-dessous, autorisez le fichier dans Sécurité Windows (**Historique de protection**, **Actions**, **Autoriser sur l'appareil**) et signalez le faux positif sur [microsoft.com/wdsi/filesubmission](https://www.microsoft.com/wdsi/filesubmission). Ne désactivez jamais l'antivirus. Si l'empreinte diffère, ne lancez pas le fichier.
+
 ## Empreintes SHA-256
 
 | Fichier | SHA-256 |
