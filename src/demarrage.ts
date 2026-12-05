@@ -51,6 +51,8 @@ const ICONES_GROUPES: Record<string, string> = {
 
 /** Commande dépliée ou repliée par l'utilisateur, par entrée (sinon : dépliée pour « À vous de voir »). */
 const ouvertes = new Map<string, boolean>();
+/** Le retour du dernier réglage, montré dans la ligne touchée (spec 022). */
+let retour: { id: string; html: string } | null = null;
 
 function statut(html: string) {
   $("#statut-demarrage").innerHTML = html;
@@ -70,15 +72,18 @@ function ligne(e: EntreeDemarrage): string {
     !e.cible_existe && !e.script_inconnu ? badge("ui-badge--secondary", I.fichierAbsent, "Programme introuvable") : "",
   ].join("");
   const ailleurs = e.ailleurs ? AILLEURS[e.ailleurs] : null;
+  // L'état est écrit à côté de l'interrupteur (le lecteur d'écran l'entend par l'interrupteur lui-même).
   const action = e.reglable
-    ? `<label class="demarrage__interrupteur"><span class="sr-only">Lancer ${echapper(e.nom_affiche)} à l’ouverture de session</span><input type="checkbox" role="switch" class="ui-switch" data-entree="${echapper(e.id)}"${e.etat === "activee" ? " checked" : ""}></label>`
+    ? `<label class="demarrage__interrupteur"><span class="demarrage__etat" aria-hidden="true">${etatTexte(e)}</span><span class="sr-only">Lancer ${echapper(e.nom_affiche)} à l’ouverture de session</span><input type="checkbox" role="switch" class="ui-switch" data-entree="${echapper(e.id)}"${e.etat === "activee" ? " checked" : ""}></label>`
     : `<span class="ui-note">${etatTexte(e)}</span>${ailleurs ? `<button type="button" class="ui-btn ui-btn--link ui-btn--sm" data-outil="${ailleurs.outil}">${ailleurs.texte}</button>` : ""}`;
-  return `<li class="entree" data-id="${echapper(e.id)}">
+  const retourIci = retour?.id === e.id ? retour.html : "";
+  return `<li class="entree${e.reglable ? " entree--reglable" : ""}" data-id="${echapper(e.id)}">
     <div class="entree__corps avec-vignette">${vignette({ categorie: e.categorie, cle: `demarrage:${e.id}`, icone: iconeConnue(`demarrage:${e.id}`) })}<span class="entree__nom">${echapper(e.nom_affiche)}</span>${badges}
       ${e.conseil ? `<span class="entree__conseil">${echapper(e.conseil)}</span>` : ""}
       <span class="entree__meta">${meta}</span>
       <details class="entree__commande"${(ouvertes.get(e.id) ?? e.niveau === "a-vous-de-voir") ? " open" : ""}><summary>Commande</summary><span class="mono">${echapper(e.commande)}</span></details></div>
     <div class="entree__action">${action}</div>
+    <div class="entree__retour" role="status">${retourIci}</div>
   </li>`;
 }
 
@@ -101,10 +106,19 @@ function rendre() {
       ...(inconnues ? [{ nom: "État inconnu", valeur: inconnues, couleur: "var(--border)", texte: String(inconnues) }] : []),
     ],
   });
+  // Le compte du titre est celui du résumé : les entrées qui se lancent ; les autres sont dites à part (spec 022).
   $("#liste-demarrage").innerHTML = GROUPES.map((g) => {
     const entrees = v.entrees.filter((e) => e.niveau === g.niveau);
     if (!entrees.length) return "";
-    return `<section class="ui-card" aria-labelledby="groupe-${g.niveau}"><div class="ui-card__header"><h2 class="ui-card__title" id="groupe-${g.niveau}"><span class="tuile-icone">${ICONES_GROUPES[g.niveau]}</span>${g.titre} (${entrees.length})</h2><p class="ui-card__description">${g.texte}</p></div><ul class="entrees">${entrees.map(ligne).join("")}</ul></section>`;
+    const actives = entrees.filter((e) => e.etat === "activee").length;
+    const coupeesIci = entrees.filter((e) => e.etat === "desactivee").length;
+    const inconnuesIci = entrees.length - actives - coupeesIci;
+    const autres = [
+      coupeesIci ? `${coupeesIci} ${pluriel(coupeesIci, "déjà désactivée", "déjà désactivées")}` : "",
+      inconnuesIci ? `${inconnuesIci} d’état inconnu` : "",
+    ].filter(Boolean);
+    const texte = `${g.texte}${autres.length ? ` En plus\u00a0: ${autres.join(", ")}.` : ""}`;
+    return `<section class="ui-card" aria-labelledby="groupe-${g.niveau}"><div class="ui-card__header"><h2 class="ui-card__title" id="groupe-${g.niveau}"><span class="tuile-icone">${ICONES_GROUPES[g.niveau]}</span>${g.titre} (${actives})</h2><p class="ui-card__description">${texte}</p></div><ul class="entrees">${entrees.map(ligne).join("")}</ul></section>`;
   }).join("");
   chargerIcones($("#liste-demarrage"));
   if (v.erreur_taches) {
@@ -136,6 +150,7 @@ async function regler(c: HTMLInputElement) {
   const id = c.dataset.entree ?? "";
   const activer = c.checked;
   c.disabled = true;
+  statut("");
   try {
     const etat = await api.reglerDemarrage(id, activer);
     const e = vue?.entrees.find((x) => x.id === id);
@@ -147,15 +162,20 @@ async function regler(c: HTMLInputElement) {
       vue.actives = vue.entrees.filter((x) => x.etat === "activee").length;
       vue.desactivables = vue.entrees.filter((x) => x.etat === "activee" && x.niveau === "desactivable").length;
     }
-    statut(
-      `<p class="ui-note">${echapper(e?.nom_affiche ?? "L’entrée")} ${activer ? "se lancera de nouveau" : "ne se lancera plus"} à l’ouverture de session. Noté au journal.</p>`,
-    );
+    retour = {
+      id,
+      html: `<p class="entree__fait">${I.coche}<span>${echapper(e?.nom_affiche ?? "L’entrée")} ${activer ? "se lancera de nouveau" : "ne se lancera plus"} à l’ouverture de session. Noté au journal.</span><button type="button" class="ui-btn ui-btn--link ui-btn--sm" data-annuler-entree="${echapper(id)}" data-activer="${activer ? "non" : "oui"}">Annuler</button></p>`,
+    };
     rendre();
     if (vue) auChargement(vue);
     document.querySelector<HTMLInputElement>(`[data-entree="${CSS.escape(id)}"]`)?.focus();
   } catch (err) {
     c.checked = !activer;
-    statut(`<div class="ui-alert ui-alert--attention">${I.alerte}<p class="ui-alert__title">Réglage non changé</p><p class="ui-alert__description">${echapper(String(err))}</p></div>`);
+    retour = null;
+    const zone = c.closest(".entree")?.querySelector(".entree__retour");
+    const alerte = `<div class="ui-alert ui-alert--attention">${I.alerte}<p class="ui-alert__title">Réglage non changé</p><p class="ui-alert__description">${echapper(String(err))}</p></div>`;
+    if (zone) zone.innerHTML = alerte;
+    else statut(alerte);
   } finally {
     c.disabled = false;
   }
@@ -166,6 +186,15 @@ export function brancherDemarrage(surChargement: (v: DemarrageVue) => void) {
   $("#liste-demarrage").addEventListener("change", (e) => {
     const c = e.target as HTMLInputElement;
     if (c.dataset.entree) void regler(c);
+  });
+  // « Annuler » refait le réglage inverse, par le même chemin (noté au journal lui aussi).
+  $("#liste-demarrage").addEventListener("click", (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLButtonElement>("[data-annuler-entree]");
+    if (!b) return;
+    const c = document.querySelector<HTMLInputElement>(`[data-entree="${CSS.escape(b.dataset.annulerEntree ?? "")}"]`);
+    if (!c || c.disabled) return;
+    c.checked = b.dataset.activer === "oui";
+    void regler(c);
   });
   // « toggle » ne remonte pas : on l'écoute à la capture, pour garder la commande ouverte après un réglage.
   $("#liste-demarrage").addEventListener(

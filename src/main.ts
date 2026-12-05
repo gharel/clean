@@ -35,7 +35,15 @@ const VITESSE_PERIMEE = 5 * 60;
 /** Un réglage a changé la mesure du nettoyage : nouvelle mesure au retour. */
 let remesurer = false;
 
-function aller(ecran: string) {
+/** Le focus va au titre de l'écran ouvert, sauf au lancement (spec 022). */
+function focaliserTitre(cible: string) {
+  const titre = document.querySelector<HTMLElement>(`#ecran-${cible} h1`);
+  if (!titre) return;
+  titre.tabIndex = -1;
+  titre.focus({ preventScroll: true });
+}
+
+function aller(ecran: string, focus = true) {
   const cible = (ECRANS as readonly string[]).includes(ecran) ? (ecran as (typeof ECRANS)[number]) : "bilan";
   etat.ecran = cible;
   for (const s of $$(".ecran")) s.hidden = s.id !== `ecran-${cible}`;
@@ -63,6 +71,7 @@ function aller(ecran: string) {
   }
   rendreAction();
   window.scrollTo(0, 0);
+  if (focus) focaliserTitre(cible);
 }
 window.addEventListener("hashchange", () => aller(location.hash.slice(1)));
 document.addEventListener("click", (e) => {
@@ -77,6 +86,11 @@ document.addEventListener("click", (e) => {
     d.showModal();
     d.querySelector<HTMLElement>("[aria-current='page']")?.focus();
   }
+  // « Aller au contenu » : sans changer d'écran (l'adresse sert à la navigation).
+  if ((e.target as HTMLElement).closest("[data-evitement]")) {
+    e.preventDefault();
+    focaliserTitre(etat.ecran);
+  }
   const n = (e.target as HTMLElement).closest<HTMLElement>("[data-ne-fait-pas]");
   if (n) {
     e.preventDefault();
@@ -86,6 +100,34 @@ document.addEventListener("click", (e) => {
     section.focus();
   }
 });
+
+// Un corps de dialogue qui défile se prend au clavier (pour défiler sans souris), s'il n'a rien
+// d'autre de focusable (spec 022 : seul le corps défile, le pied reste visible).
+const FOCUSABLES = "a[href], button:not([disabled]), input:not([disabled]), select, textarea, summary, [tabindex]";
+let corpsAVerifier = 0;
+function verifierCorps() {
+  cancelAnimationFrame(corpsAVerifier);
+  corpsAVerifier = requestAnimationFrame(() => {
+    for (const c of $$<HTMLElement>("dialog[open] .dialogue__corps")) {
+      const defile = c.scrollHeight > c.clientHeight + 1;
+      const propre = c.getAttribute("tabindex") === "0" && c.dataset.defile === "oui";
+      const autres = [...c.querySelectorAll(FOCUSABLES)].some((x) => x !== c);
+      if (defile && !autres) {
+        c.tabIndex = 0;
+        c.dataset.defile = "oui";
+      } else if (propre) {
+        c.removeAttribute("tabindex");
+        delete c.dataset.defile;
+      }
+    }
+  });
+}
+// Le corps change de taille à l'ouverture du dialogue, ses blocs quand leur contenu change.
+const tailles = new ResizeObserver(verifierCorps);
+for (const c of $$<HTMLElement>(".dialogue__corps")) {
+  tailles.observe(c);
+  for (const e of c.children) tailles.observe(e);
+}
 
 // ---------- Rafraîchissements ----------
 async function chargerEspace() {
@@ -130,7 +172,7 @@ async function demarrer() {
     aller("vider");
     $<HTMLButtonElement>('[data-action="tout-vert"]').click();
   });
-  aller(location.hash.slice(1) || "bilan");
+  aller(location.hash.slice(1) || "bilan", false);
   // Le bilan compte les programmes et le démarrage : lectures locales, sans réseau.
   void chargerProgrammes();
   void chargerDemarrage();

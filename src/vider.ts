@@ -3,6 +3,7 @@ import { api } from "./api";
 import {
   $,
   $$,
+  choisissables,
   choixPourLeCoeur,
   cleDe,
   cocher,
@@ -13,6 +14,7 @@ import {
   FAMILLES,
   NIVEAUX,
   nettoyerCoches,
+  regle,
   tailleCochee,
   tailleDe,
 } from "./etat";
@@ -130,9 +132,20 @@ function rendreDisque() {
     `<li><span class="pastille" style="--c:var(--muted);outline:1px solid var(--border)"></span>Libre <span class="chiffre">${taille(espace.libre)}</span></li>`;
 }
 
+/**
+ * La place qu'une règle propose de libérer, comptée comme au Bilan : sans ses emplacements en
+ * information ni ses disques virtuels, qui se compactent sans passer par la corbeille (spec 022).
+ */
+function tailleProposee(id: string): number {
+  const r = regle(id);
+  if (!r || r.compacter) return 0;
+  if (r.niveau === "information") return tailleDe(id);
+  return (etat.lignes.get(id)?.emplacements ?? []).filter((e) => !e.information && !e.virtuel).reduce((s, e) => s + e.taille, 0);
+}
+
 function rendreNiveaux() {
   const niveaux = Object.entries(NIVEAUX) as [keyof typeof NIVEAUX, (typeof NIVEAUX)[keyof typeof NIVEAUX]][];
-  const tailles = niveaux.map(([id]) => etat.regles.filter((r) => r.niveau === id).reduce((s, r) => s + tailleDe(r.id), 0));
+  const tailles = niveaux.map(([id]) => etat.regles.filter((r) => r.niveau === id).reduce((s, r) => s + tailleProposee(r.id), 0));
   const tout = tailles.reduce((s, t) => s + t, 0);
   // L'explication du niveau passe dans l'info-bulle (et reste dans l'aide des badges) ; la barre dit sa part.
   $("#niveaux").innerHTML = niveaux
@@ -143,8 +156,16 @@ function rendreNiveaux() {
       <span class="chiffre">${sansDonnees() ? "…" : taille(t)}</span>${barre(tout ? t / tout : 0, n.c)}</button>`;
     })
     .join("");
-  const vert = etat.regles.filter((r) => r.niveau === "se-recree").reduce((s, r) => s + tailleDe(r.id), 0);
-  $("#nav-recuperable").textContent = sansDonnees() ? "" : taille(vert);
+  // Les disques virtuels, à part : ils se compactent par leur bouton, hors corbeille.
+  const virtuels = etat.regles.filter((r) => r.compacter).reduce((s, r) => s + tailleDe(r.id), 0);
+  const note = $("#niveaux-virtuels");
+  note.hidden = sansDonnees() || !virtuels;
+  note.textContent = virtuels ? `En plus\u00a0: ${taille(virtuels)} de disques virtuels, à compacter par leur bouton (hors corbeille).` : "";
+  const vert = etat.regles.filter((r) => r.niveau === "se-recree").reduce((s, r) => s + tailleProposee(r.id), 0);
+  // Le chiffre du lien dit ce qu'il compte.
+  const nav = $("#nav-recuperable");
+  nav.innerHTML = sansDonnees() ? "" : `${taille(vert)}<span class="sr-only"> se recréent seuls</span>`;
+  nav.title = sansDonnees() ? "" : `${taille(vert)} se recréent seuls`;
 }
 
 function rendreFiltres() {
@@ -322,7 +343,12 @@ export function rendreAction() {
   barre.hidden = etat.ecran !== "vider" || etat.coches.size === 0;
   const total = tailleCochee();
   const n = etat.coches.size;
-  $("#action-texte").innerHTML = `<strong>${taille(total)}</strong> cochés dans ${n} ${pluriel(n, "emplacement", "emplacements")}`;
+  // Un emplacement coché d'office (projet dormant) : la barre le dit (spec 022).
+  const doffice = etat.regles.reduce(
+    (s, r) => s + choisissables(r.id).filter((e) => e.dormant && etat.coches.has(cleDe(r.id, e))).length,
+    0,
+  );
+  $("#action-texte").innerHTML = `<strong>${taille(total)}</strong> cochés<span class="action__long"> dans ${n} ${pluriel(n, "emplacement", "emplacements")}</span>${doffice ? `<span class="action__raison"><span class="action__long">dont ${doffice} ${pluriel(doffice, "projet dormant coché d’office", "projets dormants cochés d’office")}</span><span class="action__court">dont ${doffice} d’office</span></span>` : ""}`;
 }
 
 export function rendreVider() {
@@ -401,15 +427,18 @@ function rendreApercu(a: ApercuVue) {
         <p class="ui-note mono">${echapper(g.emplacement)}</p>${corps}</section>`;
     })
     .join("");
-  const alertes = [
+  // Ce qui bloque l'action vient en tête, avant la liste ; sa raison est redite dans le pied (spec 022).
+  const blocages = [
     ...a.blocages.map((b) => alerte("Clean ne peut pas agir maintenant", echapper(b))),
     ...(a.agrandir
       ? [
           `<div class="agrandir"><button type="button" class="ui-btn ui-btn--outline" data-agrandir="${a.agrandir}">Agrandir la corbeille à ${a.agrandir}\u00a0Go</button><p class="ui-note">Une corbeille plus grande ne réserve aucune place\u00a0: elle fixe seulement ce qu’elle peut garder. L’aperçu sera refait.</p></div>`,
         ]
       : []),
-    ...a.avertissements.map((t) => alerte(echapper(t), "", "info")),
   ];
+  $("#apercu-blocages").innerHTML = blocages.join("");
+  raison(a.blocages[0] ?? null);
+  const alertes = [...a.avertissements.map((t) => alerte(echapper(t), "", "info"))];
   if (a.corbeille && !a.blocages.length) {
     const c = a.corbeille;
     const volume = c.volume.replace(/\\$/, "");
@@ -434,6 +463,13 @@ function rendreApercu(a: ApercuVue) {
   valider.dataset.mode = "agir";
 }
 
+/** La raison d'un bouton grisé, à côté de lui : la première phrase du blocage. */
+function raison(blocage: string | null) {
+  const p = $("#apercu-raison");
+  p.hidden = !blocage;
+  p.textContent = blocage ? `${blocage.split(/\.\s/)[0].replace(/\.$/, "")}.` : "";
+}
+
 /** Le parcours d'un nettoyage : seul le vidage de la corbeille est définitif. */
 const ETAPES = ["Cocher", "Aperçu", "Corbeille", "Vider la corbeille"];
 
@@ -445,6 +481,8 @@ export async function ouvrirApercu(s: Source = source) {
   $("#apercu-titre").textContent = "Préparation de l’aperçu…";
   $("#apercu-groupes").innerHTML = `<p class="ui-note">Clean mesure exactement les fichiers sélectionnés. Rien ne bouge.</p>`;
   $("#apercu-alertes").innerHTML = "";
+  $("#apercu-blocages").innerHTML = "";
+  raison(null);
   $("#apercu-progression").hidden = true;
   const valider = $<HTMLButtonElement>("#apercu-valider");
   valider.disabled = true;
@@ -471,7 +509,7 @@ async function agrandir(go: number, bouton: HTMLButtonElement) {
     $<HTMLButtonElement>("#apercu-valider").focus();
   } catch (e) {
     bouton.disabled = false;
-    $("#apercu-alertes").insertAdjacentHTML("beforeend", alerte("La corbeille n’a pas été agrandie", echapper(String(e))));
+    $("#apercu-blocages").insertAdjacentHTML("beforeend", alerte("La corbeille n’a pas été agrandie", echapper(String(e))));
   }
 }
 
@@ -521,6 +559,8 @@ async function agir() {
     for (const err of rapport.erreurs) morceaux.push(alerte("Incident", echapper(err)));
     $("#apercu-groupes").innerHTML = morceaux.join("");
     $("#apercu-alertes").innerHTML = "";
+    $("#apercu-blocages").innerHTML = "";
+    raison(null);
     zone.hidden = true;
     source.apres();
     valider.textContent = "Fermer";

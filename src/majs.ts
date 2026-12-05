@@ -58,7 +58,7 @@ function ligneLogiciel(l: LogicielVue, ecarte: boolean): string {
     : `<input type="checkbox" class="case" data-logiciel="${echapper(l.id)}" aria-label="Mettre à jour ${echapper(l.nom)}"${coches.has(l.id) ? " checked" : ""}>`;
   const bouton = ecarte
     ? `<button type="button" class="ui-btn ui-btn--link ui-btn--sm" data-reproposer="${echapper(l.id)}">Proposer de nouveau</button>`
-    : `<button type="button" class="ui-btn ui-btn--ghost ui-btn--sm" data-ecarter="${echapper(l.id)}" aria-label="Ne plus proposer ${echapper(l.nom)}">Ne plus proposer</button>`;
+    : `<button type="button" class="ui-btn ui-btn--link ui-btn--sm" data-ecarter="${echapper(l.id)}" aria-label="Ne plus proposer ${echapper(l.nom)}">Ne plus proposer</button>`;
   return `<li class="logiciel" data-id="${echapper(l.id)}">${caseHtml}
     <div class="logiciel__corps avec-vignette">${vignetteLogiciel(l)}<span class="logiciel__nom">${nom}</span>${notes}
       <span class="logiciel__version">${version(l.version, l.disponible)}</span>
@@ -68,6 +68,8 @@ function ligneLogiciel(l: LogicielVue, ecarte: boolean): string {
 }
 
 function rendreLogiciels() {
+  // Une fois la liste là, « Mettre à jour » est le bouton principal ; chercher passe en secondaire (spec 022).
+  $("#ecran-maj [data-action='chercher-logiciels']").classList.toggle("ui-btn--outline", !!logiciels?.logiciels.length);
   const zone = $("#liste-logiciels");
   const action = $("#action-logiciels");
   action.hidden = true;
@@ -268,6 +270,8 @@ function dates(p: Pilote): string {
 }
 
 function lignePilote(p: Pilote): string {
+  // Un pilote plus ancien : le badge le dit déjà, sans alerte orange en double (spec 022).
+  const avertissement = p.comparaison === "plus-ancien" ? null : p.avertissement;
   const appareil = p.installe
     ? `Sur ${echapper(p.installe.peripherique)}${p.installe.version ? `, version installée ${echapper(p.installe.version)}` : ""}`
     : "Pilote installé inconnu";
@@ -280,7 +284,7 @@ function lignePilote(p: Pilote): string {
       <span class="pilote__meta">${echapper(p.titre)}</span>
       <span class="pilote__dates">${dates(p)}</span>
       <span class="pilote__meta">${[appareil, ...details].join(" · ")}</span>
-      ${p.avertissement ? `<span class="pilote__avertissement">${I.alerte}${echapper(p.avertissement)}</span>` : ""}</div>
+      ${avertissement ? `<span class="pilote__avertissement">${I.alerte}${echapper(avertissement)}</span>` : ""}</div>
     ${badge(`ui-badge--${p.comparaison === "plus-recent" ? "success" : "secondary"}`, ICONES_COMPARAISON[p.comparaison], COMPARAISON[p.comparaison])}
   </li>`;
 }

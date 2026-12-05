@@ -566,7 +566,7 @@ export function entretienSimule(c: Contexte): Entretien & { restes: (programmeId
       await attendre(300);
       if (p.lanceur) return { lancement: { genre: "adresse", adresse: "steam://uninstall/400" }, code: null, message: null, encore_installe: true };
       if (scenario === "desinstaller-annule") {
-        return { lancement: { genre: "assistant" }, code: 1602, message: "annulé par l’utilisateur", encore_installe: true };
+        return { lancement: { genre: "assistant" }, code: 1602, message: "annulée dans l’assistant", encore_installe: true };
       }
       enAttente = id;
       PROGRAMMES.splice(PROGRAMMES.indexOf(p), 1);
@@ -892,13 +892,15 @@ const GESTES: Record<GesteVitesse, GesteVue> = {
     confirmation:
       "Clean active le plan Équilibré, livré avec Windows. Votre plan actuel reste installé\u00a0: vous pouvez le reprendre dans les options d’alimentation.",
     droits: false,
+    commande: null,
   },
   "reactiver-trim": {
     id: "reactiver-trim",
     libelle: "Réactiver TRIM…",
     confirmation:
-      "Windows demande les droits administrateur, puis lance «\u00a0fsutil behavior set DisableDeleteNotify NTFS 0\u00a0». Rien n’est effacé\u00a0; la même commande avec 1 le coupe de nouveau.",
+      "Windows signale de nouveau au SSD les blocs libérés, ce qui l’aide à garder sa vitesse. Rien n’est effacé, et TRIM peut être coupé de nouveau (la même commande, avec 1 au lieu de 0).",
     droits: true,
+    commande: "fsutil behavior set DisableDeleteNotify NTFS 0",
   },
   "analyse-defender": {
     id: "analyse-defender",
@@ -906,6 +908,7 @@ const GESTES: Record<GesteVitesse, GesteVue> = {
     confirmation:
       "Microsoft Defender analyse les emplacements où se cachent le plus souvent les logiciels malveillants, en arrière-plan (quelques minutes). Sécurité Windows donne le résultat.",
     droits: false,
+    commande: "MpCmdRun.exe -Scan -ScanType 1",
   },
 };
 
@@ -935,7 +938,7 @@ type Ligne = [string, Verdict, string, string, GesteVitesse?];
 /** Les 19 points du cœur, dans son ordre (le tri par verdict vient après). */
 function lignesVitesse(scenario: string): Ligne[] {
   if (scenario === "vitesse-illisible") {
-    return Object.keys(NOMS).map((id) => [id, "non-lu", `${NOMS[id]}\u00a0: non communiqué par Windows.`, ""]);
+    return Object.keys(NOMS).map((id) => [id, "non-lu", "Valeur non communiquée par Windows.", ""]);
   }
   const enOrdre = scenario === "vitesse-en-ordre";
   const gestes = scenario === "vitesse-gestes" || scenario === "uac-refusee";

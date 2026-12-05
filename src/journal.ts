@@ -31,6 +31,10 @@ export function rendreCorbeille() {
     c ? `${taille(occupee)} dans la corbeille, ouvrir le journal` : "Corbeille, ouvrir le journal",
   );
   for (const b of $$<HTMLButtonElement>('[data-action="vider-corbeille"]')) b.disabled = !c || occupee === 0;
+  // Au Journal, une corbeille vide est dite, plutôt qu'un bouton grisé (spec 022).
+  const vide = !!c && occupee === 0;
+  $<HTMLButtonElement>('#ecran-journal [data-action="vider-corbeille"]').hidden = vide;
+  $("#corbeille-vide").hidden = !vide;
   const part = c?.max ? occupee / c.max : 0;
   $("#jauge-corbeille").innerHTML = c
     ? jauge({

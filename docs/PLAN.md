@@ -121,7 +121,7 @@ Bonnes pratiques retenues : `cargo clippy` et `cargo fmt` sans avertissement, te
 | **1. Nettoyage** | Catalogue IA, développement, jeux, système, navigateurs ; mesure en parallèle ; aperçu et nettoyage ; journal | Première version utilisable, installateur sur GitHub Releases |
 | **2. Espace disque** | Scan MFT et scan standard, carte de l'espace, arborescence, plus gros fichiers, projets dormants | Version 0.2 |
 | **3. Finitions** | Compactage des disques virtuels WSL et Docker (ils grossissent sans jamais rétrécir), doublons Hugging Face, ligne de commande publiée, rappel quand le disque dépasse 90 % | Version 0.3 |
-| **4. Entretien du PC** | Programmes installés et fichiers laissés (spec 010), programmes au démarrage (011), mises à jour des logiciels par winget (012) et des pilotes par Windows Update (013), bilan et navigation en sections (014), vitesse du PC (015), vocabulaire de l'interface (016), visuels (017), icônes et repères (018), icônes de catégorie (019), vitesse : toutes les solutions (020), anciennes versions (021) | Version 0.4 |
+| **4. Entretien du PC** | Programmes installés et fichiers laissés (spec 010), programmes au démarrage (011), mises à jour des logiciels par winget (012) et des pilotes par Windows Update (013), bilan et navigation en sections (014), vitesse du PC (015), vocabulaire de l'interface (016), visuels (017), icônes et repères (018), icônes de catégorie (019), vitesse : toutes les solutions (020), anciennes versions (021), UX et UI (022) | Version 0.4 |
 
 Windows 11 seulement (x64). Pas de signature de code au départ : Windows SmartScreen avertira au premier lancement, comme pour Horizon.
 

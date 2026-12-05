@@ -670,8 +670,8 @@ impl Geste {
                  vous pouvez le reprendre dans les options d'alimentation."
             }
             Geste::ReactiverTrim => {
-                "Windows demande les droits administrateur, puis lance «\u{a0}fsutil behavior set DisableDeleteNotify NTFS 0\u{a0}». \
-                 Rien n'est effacé\u{a0}; la même commande avec 1 le coupe de nouveau."
+                "Windows signale de nouveau au SSD les blocs libérés, ce qui l'aide à garder sa vitesse. \
+                 Rien n'est effacé, et TRIM peut être coupé de nouveau (la même commande, avec 1 au lieu de 0)."
             }
             Geste::AnalyseDefender => {
                 "Microsoft Defender analyse les emplacements où se cachent le plus souvent les logiciels malveillants, \
@@ -684,6 +684,15 @@ impl Geste {
     pub fn droits(self) -> bool {
         matches!(self, Geste::ReactiverTrim)
     }
+
+    /// La commande lancée, montrée repliée dans la confirmation (spec 022) ; aucune pour un appel direct.
+    pub fn commande(self) -> Option<&'static str> {
+        match self {
+            Geste::ReactiverTrim => Some("fsutil behavior set DisableDeleteNotify NTFS 0"),
+            Geste::AnalyseDefender => Some("MpCmdRun.exe -Scan -ScanType 1"),
+            Geste::PlanEquilibre => None,
+        }
+    }
 }
 
 /// Un geste tel que la fenêtre le montre.
@@ -693,11 +702,18 @@ pub struct GesteVue {
     pub libelle: &'static str,
     pub confirmation: &'static str,
     pub droits: bool,
+    pub commande: Option<&'static str>,
 }
 
 impl From<Geste> for GesteVue {
     fn from(g: Geste) -> Self {
-        GesteVue { id: g, libelle: g.libelle(), confirmation: g.confirmation(), droits: g.droits() }
+        GesteVue {
+            id: g,
+            libelle: g.libelle(),
+            confirmation: g.confirmation(),
+            droits: g.droits(),
+            commande: g.commande(),
+        }
     }
 }
 
@@ -2385,7 +2401,11 @@ mod tests {
             assert!(!v.libelle.is_empty() && v.libelle.chars().count() <= 30, "{}", v.libelle);
             assert!(!v.libelle.starts_with("Ce qu"), "{}", v.libelle);
             assert!(v.confirmation.len() > 40);
+            // L'invite UAC est dite par la fenêtre, une fois ; la commande est à part (spec 022).
+            assert!(!v.confirmation.contains("droits administrateur"), "{}", v.confirmation);
+            assert!(!v.confirmation.contains("fsutil"), "{}", v.confirmation);
         }
+        assert_eq!(Geste::ReactiverTrim.commande(), Some("fsutil behavior set DisableDeleteNotify NTFS 0"));
         assert_eq!(serde_json::to_value(Geste::PlanEquilibre).unwrap(), json!("plan-equilibre"));
         assert_eq!(serde_json::from_value::<Geste>(json!("reactiver-trim")).unwrap(), Geste::ReactiverTrim);
         assert!(serde_json::from_value::<Geste>(json!("autre")).is_err());

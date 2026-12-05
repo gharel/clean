@@ -225,8 +225,17 @@ function ouvrirConfirmation(p: ProgrammeVue) {
     p.protection === "partage"
       ? `<label class="case-confirmation"><input type="checkbox" id="desinstaller-partage">Je sais que d’autres programmes peuvent en avoir besoin.</label>`
       : "";
+  // Le programme visé, reconnaissable (spec 022) : éditeur, version, taille.
+  const t = tailleDe(p);
+  const fiche = [p.editeur, p.version, t.valeur ? t.texte : null]
+    .filter(Boolean)
+    .map((m) => echapper(String(m)))
+    .join(" · ");
+  const ensuite = lanceur
+    ? ""
+    : `<p>Ensuite, Clean cherchera les fichiers laissés par ${echapper(p.nom)} et vous les montrera avant de les mettre à la corbeille.</p>`;
   corps(
-    `<p>${explication}</p>${p.geste ? `<p class="ui-note">Commande de désinstallation&nbsp;:</p><p class="mono geste">${echapper(p.geste)}</p>` : ""}${partage}`,
+    `${fiche ? `<p class="ui-note desinstaller__fiche">${fiche}</p>` : ""}<p>${explication}</p>${ensuite}${p.geste ? `<details class="geste__commande"><summary>Commande de désinstallation</summary><p class="mono geste">${echapper(p.geste)}</p></details>` : ""}${partage}`,
     `<button type="button" class="ui-btn ui-btn--outline" data-fermer>Annuler</button><button type="button" class="ui-btn" id="desinstaller-lancer"${partage ? " disabled" : ""}>${store ? "Retirer l’appli" : lanceur ? `Ouvrir ${echapper(lanceur)}` : "Ouvrir l’assistant"}</button>`,
     0,
   );
@@ -254,6 +263,14 @@ async function lancer() {
       return;
     }
     if (!r.encore_installe) return void montrerRestes(p, j);
+    if (r.code === 1602) {
+      corps(
+        `<p>Vous avez fermé l’assistant sans désinstaller\u00a0: ${echapper(p.nom)} est toujours installé.</p>`,
+        `<button type="button" class="ui-btn" data-fermer>Fermer</button>`,
+        0,
+      );
+      return;
+    }
     if (r.message && r.code !== 0) {
       corps(
         `<p>L’assistant s’est terminé&nbsp;: ${echapper(r.message)}.</p><p>${echapper(p.nom)} est encore installé.</p>`,
@@ -284,7 +301,7 @@ async function verifier(clic: boolean) {
   } else if (clic) {
     arreterAttente();
     corps(
-      `<p>${echapper(p.nom)} est encore installé&nbsp;: l’assistant a peut-être été annulé.</p>`,
+      `<p>${echapper(p.nom)} est toujours installé&nbsp;: vous avez peut-être fermé l’assistant sans désinstaller.</p>`,
       `<button type="button" class="ui-btn ui-btn--outline" id="desinstaller-reverifier">Vérifier de nouveau</button><button type="button" class="ui-btn" data-fermer>Fermer</button>`,
       1,
     );

@@ -12,6 +12,7 @@
 <script type="module" src="/src/main.ts"></script>
 </head>
 <body>
+<a class="evitement" href="#contenu-principal" data-evitement>Aller au contenu</a>
 <div class="app">
   <aside class="laterale" aria-label="Navigation">
     <div class="marque"><img class="marque__icone" src="/icone.svg" alt="">Clean</div>
@@ -49,7 +50,7 @@
       </div>
     </header>
 
-    <main>
+    <main id="contenu-principal">
       <section class="ecran" id="ecran-bilan" aria-labelledby="titre-bilan" hidden>
         <div class="ecran__tete">
           <div>
@@ -114,6 +115,7 @@
         </section>
 
         <div class="niveaux" id="niveaux"></div>
+        <p class="ui-note" id="niveaux-virtuels" hidden></p>
 
         <div class="filtres">
           <div class="defile">
@@ -171,7 +173,8 @@
               <h2 class="ui-card__title" id="titre-gros">Les plus gros fichiers</h2>
               <p class="ui-card__description" id="note-gros"></p>
             </div>
-            <div class="liste-disque" id="liste-gros"><div class="liste-disque__espace" id="gros-espace" role="list" aria-labelledby="titre-gros"></div></div>
+            <div class="liste-disque liste-disque--entiere" id="liste-gros"><div class="liste-disque__espace" id="gros-espace" role="list" aria-labelledby="titre-gros"></div></div>
+            <button type="button" class="ui-btn ui-btn--outline ui-btn--sm gros__plus" id="gros-plus" hidden>Voir les 100</button>
           </section>
           <section class="ui-card" id="section-doublons" aria-labelledby="titre-doublons" hidden>
             <div class="doublons__tete">
@@ -345,7 +348,7 @@
         <div class="ecran__tete">
           <div>
             <h1 id="titre-maj">Mises à jour</h1>
-            <p class="ui-note"><strong>Clean n’envoie rien.</strong> Il compare les versions par des règles fixes, sans IA ni service en ligne.</p>
+            <p class="ui-note">Clean compare les versions par des règles fixes, sans IA ni service en ligne.</p>
           </div>
         </div>
         <div class="flux-maj" id="flux-maj"></div>
@@ -397,6 +400,7 @@
             </div>
             <div class="ecran__actions">
               <button type="button" class="ui-btn ui-btn--outline" data-action="ouvrir-corbeille">Ouvrir la corbeille</button>
+              <span class="corbeille-vide" id="corbeille-vide" hidden>Corbeille vide</span>
               <button type="button" class="ui-btn ui-btn--destructive" data-action="vider-corbeille" disabled>Vider la corbeille</button>
             </div>
           </div>
@@ -522,7 +526,7 @@
 
 <div class="action" id="barre-action" role="region" aria-label="Sélection" hidden>
   <p class="action__texte" id="action-texte"></p>
-  <button type="button" class="ui-btn ui-btn--ghost ui-btn--sm" data-action="deselectionner">Tout décocher</button>
+  <button type="button" class="ui-btn ui-btn--link ui-btn--sm" data-action="deselectionner">Tout décocher</button>
   <button type="button" class="ui-btn" data-action="apercu"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.06 12.35a1 1 0 0 1 0-.7 10.75 10.75 0 0 1 19.88 0 1 1 0 0 1 0 .7 10.75 10.75 0 0 1-19.88 0"/><circle cx="12" cy="12" r="3"/></svg>Voir l’aperçu</button>
 </div>
 
@@ -555,11 +559,13 @@
     <h2 id="apercu-titre">Préparation de l’aperçu…</h2>
     <div id="apercu-frise"></div>
     <p class="ui-note">Rien n’est perdu avant le vidage de la corbeille, qui libère la place.</p>
+    <div id="apercu-blocages" style="display:grid;gap:12px"></div>
     <div id="apercu-groupes" style="display:grid;gap:16px"></div>
     <div id="apercu-alertes" style="display:grid;gap:12px"></div>
     <div id="apercu-progression" hidden><div class="progression"><i></i></div><p class="ui-note" role="status"></p></div>
   </div>
   <div class="dialogue__pied">
+    <p class="dialogue__raison" id="apercu-raison" hidden></p>
     <button type="button" class="ui-btn ui-btn--outline" data-fermer>Annuler</button>
     <button type="button" class="ui-btn" id="apercu-valider" disabled>Mettre à la corbeille</button>
   </div>

@@ -9,6 +9,8 @@ import { ouvrirApercu } from "./vider";
 
 const HAUTEUR_RANG = 56;
 const NOMBRE_GROS = 100;
+/** Les plus gros fichiers montrés d'abord ; « Voir les 100 » montre le reste, sans cadre qui défile (spec 022). */
+const GROS_D_ABORD = 20;
 
 const ICONES = {
   fichier: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/></svg>',
@@ -21,6 +23,7 @@ const ICONES = {
 const x = {
   resume: null as ResumeDisque | null,
   gros: [] as GrosFichier[],
+  grosTous: false,
   doublons: null as DoublonsVue | null,
   coches: new Set<string>(),
   enCours: false,
@@ -51,7 +54,7 @@ async function chargerGros() {
   } catch {
     x.gros = [];
   }
-  $("#liste-gros").scrollTop = 0;
+  x.grosTous = false;
   rendreGros();
 }
 
@@ -75,17 +78,21 @@ function rendreGros() {
   $("#note-gros").textContent = total
     ? `${taille(x.gros.reduce((s, f) => s + f.taille, 0))} à eux seuls. Aucune suppression ici\u00a0: un fichier couvert par le catalogue renvoie à sa ligne dans «\u00a0Nettoyage\u00a0».`
     : "Aucun fichier dans cette analyse.";
-  const liste = $("#liste-gros");
+  // Cent lignes au plus : toutes dans la page, sans cadre qui défile.
   const espace = $("#gros-espace");
-  espace.style.height = `${total * HAUTEUR_RANG}px`;
-  const debut = Math.max(0, Math.floor(liste.scrollTop / HAUTEUR_RANG) - 4);
-  const fin = Math.min(total, debut + Math.ceil((liste.clientHeight || 560) / HAUTEUR_RANG) + 8);
+  const montres = x.grosTous ? total : Math.min(total, GROS_D_ABORD);
+  espace.style.height = `${montres * HAUTEUR_RANG}px`;
+  const debut = 0;
+  const fin = montres;
+  const plus = $<HTMLButtonElement>("#gros-plus");
+  plus.hidden = montres >= total;
+  plus.textContent = `Voir les ${nombre(total)}`;
   const actif = document.activeElement as HTMLElement | null;
   const garde = actif && espace.contains(actif) ? (actif.closest<HTMLElement>(".rang")?.dataset.index ?? null) : null;
   const quoi = actif?.dataset.voirRegle !== undefined ? "voir-regle" : actif?.dataset.explorer !== undefined ? "explorer" : null;
   espace.innerHTML = x.gros
     .slice(debut, fin)
-    .map((f, k) => grosHTML(f, debut + k, total))
+    .map((f, k) => grosHTML(f, debut + k, montres))
     .join("");
   if (garde !== null) {
     const rang = $<HTMLElement>(`.rang[data-index="${garde}"]`, espace);
@@ -263,10 +270,10 @@ export function brancherDoublons() {
     rendreDoublons();
     $<HTMLInputElement>(`[data-copie="${CSS.escape(c.dataset.copie)}"]`)?.focus();
   });
-  const liste = $("#liste-gros");
-  let image = 0;
-  liste.addEventListener("scroll", () => {
-    cancelAnimationFrame(image);
-    image = requestAnimationFrame(rendreGros);
+  $("#gros-plus").addEventListener("click", () => {
+    x.grosTous = true;
+    rendreGros();
+    // Le focus passe à la première ligne ajoutée.
+    $<HTMLElement>(`#gros-espace .rang[data-index="${GROS_D_ABORD}"] .rang__principal`)?.focus();
   });
 }

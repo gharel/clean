@@ -60,9 +60,13 @@ let gesteOuvert: { geste: GesteVue; constat: string } | null = null;
 export function pastilles(constats: ConstatVitesse[], regrouper = false, liens = false): string {
   const enOrdre = regrouper ? constats.filter((c) => c.verdict === "en-ordre") : [];
   const montres = regrouper ? constats.filter((c) => c.verdict !== "en-ordre") : constats;
-  const groupe = enOrdre.length
-    ? `<li class="point point--en-ordre" title="${echapper(enOrdre.map((c) => c.nom).join(", "))}">${I.coche}<span>${enOrdre.length} ${pluriel(enOrdre.length, "point en ordre", "points en ordre")}</span></li>`
-    : "";
+  const texteGroupe = `${I.coche}<span>${enOrdre.length} ${pluriel(enOrdre.length, "point en ordre", "points en ordre")}</span>`;
+  const titreGroupe = echapper(enOrdre.map((c) => c.nom).join(", "));
+  const groupe = !enOrdre.length
+    ? ""
+    : liens
+      ? `<li><button type="button" class="point point--en-ordre" data-point="en-ordre" title="${titreGroupe}">${texteGroupe}</button></li>`
+      : `<li class="point point--en-ordre" title="${titreGroupe}">${texteGroupe}</li>`;
   return `<ul class="points" aria-label="Points mesurés">${montres
     .map((c) => {
       const v = VERDICTS[c.verdict];
@@ -158,6 +162,15 @@ function constat(c: ConstatVitesse): string {
 function rendre() {
   if (!vue) return;
   const v = vue;
+  // Rien de lu : jamais « Aucun point à régler » ; une alerte, les cartes repliées dessous (spec 022).
+  if (v.constats.length && v.constats.every((c) => c.verdict === "non-lu")) {
+    const n = v.constats.length;
+    $("#resume-vitesse").textContent = `Mesure impossible\u00a0: Windows n’a communiqué aucun point. Essai à ${heure(v.date)}.`;
+    $("#points-vitesse").innerHTML = "";
+    $("#liste-vitesse").innerHTML = `<div class="ui-alert ui-alert--attention">${I.alerte}<p class="ui-alert__title">Windows n’a rien communiqué</p><div class="ui-alert__description"><p>Les ${n}\u00a0points sont restés illisibles\u00a0: rien n’est jugé en ordre. Une nouvelle mesure suffit souvent, quelques secondes après le démarrage de Windows.</p><button type="button" class="ui-btn ui-btn--sm" data-action="mesurer-vitesse">Mesurer de nouveau</button></div></div>
+      <details class="ui-card constats__en-ordre constats__non-lus"><summary>${n} ${pluriel(n, "point non lu", "points non lus")}</summary><ul class="constats">${v.constats.map(constat).join("")}</ul></details>`;
+    return;
+  }
   const visibles = v.constats.filter((c) => c.verdict !== "en-ordre");
   const enOrdre = v.constats.filter((c) => c.verdict === "en-ordre");
   const voir = v.constats.filter((c) => c.verdict === "a-vous-de-voir").length;
@@ -165,13 +178,19 @@ function rendre() {
     ? `${v.a_regler} ${pluriel(v.a_regler, "point à régler", "points à régler")}`
     : "Aucun point à régler";
   $("#resume-vitesse").textContent = `${resume}${voir ? `, ${voir} à voir` : ""}. Mesuré à ${heure(v.date)}.`;
-  $("#points-vitesse").innerHTML = pastilles(v.constats, false, true);
+  // Comme au bilan : les points en ordre tiennent dans une pastille, leurs cartes restent repliées.
+  $("#points-vitesse").innerHTML = pastilles(v.constats, true, true);
   $("#liste-vitesse").innerHTML = `${visibles.length ? `<ul class="constats">${visibles.map(constat).join("")}</ul>` : ""}
     ${
       enOrdre.length
-        ? `<details class="ui-card constats__en-ordre"${visibles.length ? "" : " open"}><summary>${enOrdre.length} ${pluriel(enOrdre.length, "point en ordre", "points en ordre")}</summary><ul class="constats">${enOrdre.map(constat).join("")}</ul></details>`
+        ? `<details class="ui-card constats__en-ordre"><summary>${enOrdre.length} ${pluriel(enOrdre.length, "point en ordre", "points en ordre")}</summary><ul class="constats">${enOrdre.map(constat).join("")}</ul></details>`
         : ""
     }`;
+}
+
+/** Tous les boutons « Mesurer de nouveau » (l'en-tête, et l'alerte quand rien n'est lu). */
+function boutonsMesure(desactives: boolean) {
+  for (const b of document.querySelectorAll<HTMLButtonElement>('[data-action="mesurer-vitesse"]')) b.disabled = desactives;
 }
 
 /** Mesure pour l'écran (avec le processeur). */
@@ -181,7 +200,7 @@ export function chargerVitesse(): Promise<VitesseVue | null> {
     statut(
       `<div class="vitesse__attente"><p class="ui-note">Mesure de la mémoire, du processeur et des disques (une dizaine de secondes)…</p><button type="button" class="ui-btn ui-btn--outline ui-btn--sm" data-action="annuler-vitesse">Annuler la mesure</button></div>`,
     );
-    $<HTMLButtonElement>('[data-action="mesurer-vitesse"]').disabled = true;
+    boutonsMesure(true);
     try {
       vue = await enFile(true);
       resultats.clear();
@@ -198,7 +217,7 @@ export function chargerVitesse(): Promise<VitesseVue | null> {
       );
       return null;
     } finally {
-      $<HTMLButtonElement>('[data-action="mesurer-vitesse"]').disabled = false;
+      boutonsMesure(false);
       enCours = null;
     }
   })();
@@ -226,7 +245,10 @@ function ouvrirGeste(id: GesteVitesse, constatId: string) {
   gesteOuvert = { geste: g, constat: constatId };
   const titre = g.libelle.replace(/…$/, "");
   $("#geste-titre").textContent = `${titre}\u00a0?`;
-  $("#geste-corps").innerHTML = `<p>${echapper(g.confirmation)}</p>${g.droits ? `<p class="ui-note">${I.bouclier} Windows demande l’autorisation administrateur.</p>` : ""}<p class="ui-note">Noté dans le journal.</p>`;
+  const commande = g.commande
+    ? `<details class="geste__commande"><summary>Commande exécutée</summary><p><code class="mono">${echapper(g.commande)}</code></p></details>`
+    : "";
+  $("#geste-corps").innerHTML = `<p>${echapper(g.confirmation)}</p>${g.droits ? `<p class="ui-note">${I.bouclier} Windows demande l’autorisation administrateur.</p>` : ""}${commande}<p class="ui-note">Noté dans le journal.</p>`;
   $("#geste-pied").innerHTML = `<button type="button" class="ui-btn ui-btn--outline" data-fermer>Annuler</button><button type="button" class="ui-btn" id="geste-valider">${echapper(titre)}</button>`;
   const d = $<HTMLDialogElement>("#dlg-geste");
   d.showModal();
@@ -274,7 +296,10 @@ async function lireDuree(b: HTMLButtonElement) {
 
 /** Une pastille mène à son point : le groupe « en ordre » s'ouvre au besoin. */
 function allerAuPoint(id: string) {
-  const carte = document.querySelector<HTMLElement>(`[data-constat="${CSS.escape(id)}"]`);
+  const carte =
+    id === "en-ordre"
+      ? document.querySelector<HTMLElement>(".constats__en-ordre > summary")
+      : document.querySelector<HTMLElement>(`[data-constat="${CSS.escape(id)}"]`);
   if (!carte) return;
   const plis = carte.closest("details");
   if (plis) plis.open = true;

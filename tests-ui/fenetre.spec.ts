@@ -103,7 +103,9 @@ test("parcours complet : cocher, voir l’aperçu, corbeille, journal, vidage", 
   await expect(confirmation).toContainText("supprimés définitivement");
   await confirmation.locator("#vider-valider").click();
   await expect(page.locator("#statut-journal")).toContainText("récupérés");
-  await expect(vider).toBeDisabled();
+  // Corbeille vide : dit en clair, plutôt qu'un bouton grisé (spec 022).
+  await expect(vider).toBeHidden();
+  await expect(page.locator("#corbeille-vide")).toHaveText("Corbeille vide");
   expect(erreurs).toEqual([]);
 });
 
@@ -112,8 +114,9 @@ test("un programme lancé depuis la cible bloque l’action", async ({ page }) =
   await finDeMesure(page);
   await page.getByLabel("Cocher Outils lancés par npx").check();
   await page.getByRole("button", { name: "Voir l’aperçu" }).click();
-  await expect(page.locator("#apercu-alertes")).toContainText("Fermez d’abord : node.exe (18 fois)");
+  await expect(page.locator("#apercu-blocages")).toContainText("Fermez d’abord : node.exe (18 fois)");
   await expect(page.locator("#apercu-valider")).toBeDisabled();
+  await expect(page.locator("#apercu-raison")).toHaveText("Fermez d’abord : node.exe (18 fois).");
 });
 
 test("une corbeille trop petite bloque l’action, et s’agrandit depuis l’aperçu", async ({ page }) => {
@@ -123,14 +126,19 @@ test("une corbeille trop petite bloque l’action, et s’agrandit depuis l’ap
   await toutDecocher(page);
   await page.getByLabel("Cocher Cache uv").check();
   await page.getByRole("button", { name: "Voir l’aperçu" }).click();
-  await expect(page.locator("#apercu-alertes")).toContainText("Tout ne tient pas dans la corbeille");
+  await expect(page.locator("#apercu-blocages")).toContainText("Tout ne tient pas dans la corbeille");
   await expect(page.locator("#apercu-valider")).toBeDisabled();
+  // Spec 022 : le bouton et la raison du blocage se voient sans défiler.
+  await expect(page.locator("#apercu-raison")).toHaveText(/^Tout ne tient pas dans la corbeille\s?: .+\.$/);
+  await expect(page.locator("#apercu-valider")).toBeInViewport();
+  await expect(page.locator("#apercu-raison")).toBeInViewport();
   const agrandir = page.getByRole("button", { name: "Agrandir la corbeille à 48 Go" });
-  await expect(page.locator("#apercu-alertes")).toContainText("ne réserve aucune place");
+  await expect(page.locator("#apercu-blocages")).toContainText("ne réserve aucune place");
   await agrandir.click();
   // L'aperçu est refait : plus de blocage, et le cœur n'a reçu qu'une taille de la liste.
   await expect(page.locator("#apercu-valider")).toBeEnabled();
-  await expect(page.locator("#apercu-alertes")).not.toContainText("Tout ne tient pas");
+  await expect(page.locator("#apercu-blocages")).not.toContainText("Tout ne tient pas");
+  await expect(page.locator("#apercu-raison")).toBeHidden();
   const demande = (await appels(page)).find((a) => a.commande === "agrandir_corbeille");
   expect(demande?.args).toEqual({ go: 48 });
   expect(erreurs).toEqual([]);
@@ -367,8 +375,13 @@ test.describe("Espace disque", () => {
     await page.locator('[data-action="scan-rapide"]').click();
     await expect(page.locator('[data-action="scan-rapide"]')).toBeFocused();
     await expect(page.locator("#vue-disque")).toBeVisible();
-    await expect(page.locator("#statut-disque")).toBeEmpty();
     await expect(page.locator("#note-disque")).toHaveText(note ?? "");
+    // Le refus est dit, avec l'analyse sans droits (spec 022).
+    await expect(page.locator("#statut-disque")).toContainText("Scan rapide non lancé");
+    await expect(page.locator("#note-disque")).not.toContainText(": :");
+    await page.getByRole("button", { name: "Analyser C: sans droits" }).click();
+    await expect(page.locator("#statut-disque")).toBeEmpty();
+    await expect(page.locator("#vue-disque")).toBeVisible({ timeout: 15_000 });
     await page.locator("#choix-volume").selectOption("D:\\");
     await expect(page.locator('[data-action="scan-rapide"]')).toBeDisabled();
     await expect(page.locator("#aide-rapide")).toContainText("D: n’est pas en NTFS");
@@ -824,4 +837,17 @@ test.describe("Rappel (spec 009)", () => {
     await expect(page.locator("#ecran-reglages")).toContainText("Planificateur de tâches");
     await expect(rappel).not.toBeChecked();
   });
+});
+
+test("clavier : « Aller au contenu » en tête, et le focus va au titre de l’écran ouvert (spec 022)", async ({ page }) => {
+  await page.goto("/#programmes");
+  await page.keyboard.press("Tab");
+  const evitement = page.getByRole("link", { name: "Aller au contenu" });
+  await expect(evitement).toBeFocused();
+  await expect(evitement).toBeInViewport();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("heading", { level: 1, name: "Programmes" })).toBeFocused();
+  expect(new URL(page.url()).hash).toBe("#programmes");
+  await page.locator('.laterale [data-ecran="journal"], .onglets-bas [data-ecran="journal"]').first().click();
+  await expect(page.locator("#ecran-journal h1")).toBeFocused();
 });

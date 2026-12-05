@@ -621,6 +621,8 @@ export interface GesteVue {
   confirmation: string;
   /** Windows demande les droits administrateur (invite UAC). */
   droits: boolean;
+  /** La commande lancée, montrée repliée dans la confirmation (spec 022). */
+  commande: string | null;
 }
 
 /** La durée des démarrages, lue par l’aide élevée (spec 020, lot D, ADR 0009). */

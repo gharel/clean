@@ -49,6 +49,8 @@ export async function chargerVolumes() {
 }
 
 const volumeNtfs = () => d.volumes.find((v) => v.racine === d.volume)?.ntfs ?? false;
+/** Vrai quand l'utilisateur a arrêté l'analyse (sinon, un scan rapide sans résultat est une invite refusée). */
+let arretDemande = false;
 
 /** Analyse standard (sans droits) ou scan rapide (invite UAC, table des fichiers). */
 async function scanner(rapide = false) {
@@ -56,6 +58,7 @@ async function scanner(rapide = false) {
   d.enCours = true;
   d.rapide = rapide;
   d.avancee = null;
+  arretDemande = false;
   statut("");
   rendreDisque();
   $<HTMLButtonElement>('[data-action="annuler-disque"]').focus();
@@ -66,9 +69,15 @@ async function scanner(rapide = false) {
   try {
     const resume = rapide ? await api.scanRapide(d.volume, suivre) : await api.scannerDisque(d.volume, suivre);
     d.enCours = false;
-    // Invite refusée (ou scan rapide arrêté) : rien ne change, en silence.
+    // Invite refusée (ou scan rapide arrêté) : rien ne change ; un refus est dit, avec l'analyse sans droits (spec 022).
     if (!resume) {
       rendreDisque();
+      if (rapide && !arretDemande) {
+        const v = echapper(volumeCourt(d.volume || "C:"));
+        statut(
+          `<div class="ui-alert ui-alert--info">${I.info}<p class="ui-alert__title">Scan rapide non lancé</p><div class="ui-alert__description"><p>L’invite de Windows a été refusée ou fermée\u00a0: rien n’a été lu. L’analyse standard ne demande aucun droit.</p><button type="button" class="ui-btn ui-btn--outline ui-btn--sm" data-action="scanner-sans-droits">Analyser ${v} sans droits</button></div></div>`,
+        );
+      }
       $<HTMLButtonElement>('[data-action="scan-rapide"]').focus();
       return;
     }
@@ -153,7 +162,7 @@ export function rendreDisque() {
   $("#accueil-disque").hidden = d.enCours || !!d.niveau;
   $("#vue-disque").hidden = d.enCours || !d.niveau;
   $("#note-disque").textContent = r
-    ? `${volumeCourt(r.racine)} : ${taille(r.taille)} sur le disque, ${nombre(r.fichiers)} ${pluriel(r.fichiers, "fichier", "fichiers")}, lus en ${duree(r.duree_ms)}${r.rapide ? ` par le scan rapide, à ${heure(r.date)}` : ""}${r.illisibles ? `\u00a0; ${nombre(r.illisibles)} ${pluriel(r.illisibles, "dossier illisible", "dossiers illisibles")} sans droits` : ""}${r.rejetes ? `\u00a0; ${nombre(r.rejetes)} ${pluriel(r.rejetes, "enregistrement illisible ignoré", "enregistrements illisibles ignorés")}` : ""}.`
+    ? `${volumeCourt(r.racine)} occupe ${taille(r.taille)} sur le disque, ${nombre(r.fichiers)} ${pluriel(r.fichiers, "fichier", "fichiers")}, lus en ${duree(r.duree_ms)}${r.rapide ? ` par le scan rapide, à ${heure(r.date)}` : ""}${r.illisibles ? `\u00a0; ${nombre(r.illisibles)} ${pluriel(r.illisibles, "dossier illisible", "dossiers illisibles")} sans droits` : ""}${r.rejetes ? `\u00a0; ${nombre(r.rejetes)} ${pluriel(r.rejetes, "enregistrement illisible ignoré", "enregistrements illisibles ignorés")}` : ""}.`
     : "Occupation du disque, dossier par dossier. Rien n’est modifié.";
   if (!d.niveau || d.enCours) return;
   rendreFil();
@@ -389,9 +398,12 @@ export function brancherDisque(voirRegle: (regle: string) => void) {
   document.addEventListener("click", (ev) => {
     const b = (ev.target as HTMLElement).closest<HTMLElement>("button");
     if (!b) return;
-    if (b.dataset.action === "scanner") void scanner();
+    if (b.dataset.action === "scanner" || b.dataset.action === "scanner-sans-droits") void scanner();
     else if (b.dataset.action === "scan-rapide") void scanner(true);
-    else if (b.dataset.action === "annuler-disque") void api.annulerDisque();
+    else if (b.dataset.action === "annuler-disque") {
+      arretDemande = true;
+      void api.annulerDisque();
+    }
     else if (b.dataset.entrer !== undefined) void ouvrir(Number(b.dataset.entrer));
     else if (b.dataset.explorer !== undefined && d.resume) {
       api.ouvrirExplorateur(d.resume.generation, Number(b.dataset.explorer)).catch((e) => {

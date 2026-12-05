@@ -221,6 +221,9 @@ test.describe("Programmes (spec 010)", () => {
     const d = page.locator("#dlg-desinstaller");
     await expect(d).toBeVisible();
     await expect(d.locator(".geste")).toContainText("uninstall.exe");
+    // Le programme visé est reconnaissable, et la suite est dite (spec 022).
+    await expect(d.locator(".desinstaller__fiche")).toHaveText(/^VideoLAN · 3\.0\.20 · \d/);
+    await expect(d).toContainText("Ensuite, Clean cherchera les fichiers laissés par VLC media player");
     await expect(d.locator("[data-fermer]")).toBeFocused();
     await d.getByRole("button", { name: "Ouvrir l’assistant" }).click();
     await expect(page.locator("#desinstaller-titre")).toHaveText("VLC media player désinstallé");
@@ -258,8 +261,7 @@ test.describe("Programmes (spec 010)", () => {
     await page.getByRole("button", { name: "Désinstaller 7-Zip 24.08 (x64)" }).click();
     await page.getByRole("button", { name: "Ouvrir l’assistant" }).click();
     const d = page.locator("#dlg-desinstaller");
-    await expect(d).toContainText("annulé par l’utilisateur");
-    await expect(d).toContainText("7-Zip 24.08 (x64) est encore installé");
+    await expect(d).toContainText("Vous avez fermé l’assistant sans désinstaller\u00a0: 7-Zip 24.08 (x64) est toujours installé.");
     expect(await commandes(page)).not.toContain("restes_programme");
   });
 
@@ -293,7 +295,9 @@ test.describe("Démarrage (spec 011)", () => {
     await expect(page.locator("#resume-demarrage")).toHaveText(
       "8 programmes se lancent à l’ouverture de session, dont 3 désactivables sans rien casser. 1 entrée est déjà désactivée.",
     );
-    await expect(page.getByRole("heading", { name: "Désactivables (4)" })).toBeVisible();
+    // Le compte du titre est celui du résumé ; l'entrée coupée est dite à part (spec 022).
+    await expect(page.getByRole("heading", { name: "Désactivables (3)" })).toBeVisible();
+    await expect(page.locator("#groupe-desactivable + .ui-card__description")).toContainText("En plus\u00a0: 1 déjà désactivée.");
     await expect(page.getByRole("heading", { name: "À vous de voir (1)" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "À laisser actifs (4)" })).toBeVisible();
     await expect(page.getByRole("switch")).toHaveCount(6);
@@ -313,19 +317,29 @@ test.describe("Démarrage (spec 011)", () => {
     await page.goto("/#demarrage");
     const steam = page.getByRole("switch", { name: "Lancer Steam à l’ouverture de session" });
     await expect(steam).toBeChecked();
+    const ligneSteam = page.locator('.entree[data-id="hkcu-run:Steam"]');
+    await expect(ligneSteam.locator(".demarrage__etat")).toHaveText("Activée");
     await steam.uncheck();
-    await expect(page.locator("#statut-demarrage")).toContainText("Steam ne se lancera plus à l’ouverture de session. Noté au journal.");
+    // Le retour est dans la ligne touchée, avec « Annuler » (spec 022).
+    await expect(ligneSteam.locator(".entree__retour")).toContainText("Steam ne se lancera plus à l’ouverture de session. Noté au journal.");
+    await expect(ligneSteam.locator(".demarrage__etat")).toHaveText("Désactivée");
+    await expect(page.locator("#statut-demarrage")).toBeEmpty();
     await expect(page.locator("#resume-demarrage")).toContainText("7 programmes se lancent");
     await expect(page.locator('.entree[data-id="hkcu-run:Steam"]')).not.toContainText("S’est réactivé tout seul");
     // Le focus reste sur l'interrupteur, réactivable au clavier.
     await expect(steam).toBeFocused();
     await page.keyboard.press("Space");
     await expect(steam).toBeChecked();
-    await expect(page.locator("#statut-demarrage")).toContainText("se lancera de nouveau");
+    await expect(ligneSteam.locator(".entree__retour")).toContainText("se lancera de nouveau");
+    // « Annuler » refait le réglage inverse, par le même chemin.
+    await ligneSteam.getByRole("button", { name: "Annuler" }).click();
+    await expect(steam).not.toBeChecked();
+    await expect(ligneSteam.locator(".entree__retour")).toContainText("ne se lancera plus");
     const reglages = (await appels(page)).filter((a) => a.commande === "regler_demarrage").map((a) => a.args);
     expect(reglages).toEqual([
       { id: "hkcu-run:Steam", activer: false },
       { id: "hkcu-run:Steam", activer: true },
+      { id: "hkcu-run:Steam", activer: false },
     ]);
     await page.goto("/#journal");
     await expect(page.locator("#historique")).toContainText("Ne se lance plus à l’ouverture de session.");
@@ -335,7 +349,9 @@ test.describe("Démarrage (spec 011)", () => {
 test.describe("Mises à jour (specs 012 et 013)", () => {
   test("rien n’est cherché à l’ouverture ; le texte dit qui se connecte", async ({ page }) => {
     await page.goto("/#maj");
-    await expect(page.locator("#ecran-maj")).toContainText("Clean n’envoie rien.");
+    // « n’envoie rien » dit une fois sur l'écran, par le schéma (spec 022).
+    await expect(page.locator("#ecran-maj")).toContainText("n’envoie rien");
+    expect(((await page.locator("#ecran-maj").textContent()) ?? "").split("envoie rien").length - 1).toBe(1);
     await expect(page.locator("#liste-logiciels")).toBeEmpty();
     const liste = await commandes(page);
     expect(liste).not.toContain("chercher_logiciels");
@@ -497,19 +513,32 @@ test.describe("Vitesse (spec 015)", () => {
     await expect(page.locator('[data-constat="activite"]')).toBeAttached();
   });
 
-  test("tout en ordre : la liste se replie en une ligne ouverte", async ({ page }) => {
+  test("tout en ordre : une pastille et une ligne repliée (spec 022)", async ({ page }) => {
     await page.goto("/?scenario=vitesse-en-ordre#vitesse");
     await expect(page.locator("#resume-vitesse")).toContainText("Aucun point à régler. Mesuré à");
-    await expect(page.locator(".constats__en-ordre")).toHaveAttribute("open", "");
     await expect(page.locator(".constats__en-ordre summary")).toHaveText("19 points en ordre");
+    await expect(page.locator(".constats__en-ordre")).not.toHaveAttribute("open", "");
+    await expect(page.locator("#points-vitesse .point")).toHaveCount(1);
+    await expect(page.locator("#points-vitesse")).toContainText("19 points en ordre");
   });
 
-  test("Windows ne répond pas : « Non lu », jamais « En ordre »", async ({ page }) => {
+  test("Windows ne répond pas : « Mesure impossible », jamais « En ordre » ni « Aucun point à régler »", async ({ page }) => {
     await page.goto("/?scenario=vitesse-illisible#vitesse");
     await expect(page.locator(".constat--non-lu")).toHaveCount(19);
     await expect(page.locator(".constat--en-ordre")).toHaveCount(0);
-    await expect(page.locator("#resume-vitesse")).toContainText("Aucun point à régler.");
+    await expect(page.locator("#resume-vitesse")).toContainText("Mesure impossible");
+    await expect(page.locator("#ecran-vitesse")).not.toContainText("Aucun point à régler");
     await expect(page.locator("[data-geste]")).toHaveCount(0);
+    // Une seule alerte ; les 19 cartes restent repliées dessous, sans répéter leur titre.
+    await expect(page.locator("#liste-vitesse .ui-alert")).toHaveCount(1);
+    await expect(page.locator(".constats__non-lus")).not.toHaveAttribute("open", "");
+    await expect(page.locator(".constats__non-lus summary")).toHaveText("19 points non lus");
+    await expect(page.locator('[data-constat="memoire"] .constat__valeur')).toHaveText("Valeur non communiquée par Windows.");
+    const mesures = async () => (await commandes(page)).filter((c) => c === "mesurer_vitesse").length;
+    const avant = await mesures();
+    await page.locator("#liste-vitesse").getByRole("button", { name: "Mesurer de nouveau" }).click();
+    await expect.poll(mesures).toBe(avant + 1);
+    expect(await axe(page, "#ecran-vitesse")).toEqual([]);
   });
 
   test("mesure annulée : c’est dit, et la mesure suivante repart", async ({ page }) => {
@@ -571,6 +600,11 @@ test.describe("Vitesse : toutes les solutions (spec 020)", () => {
     await page.getByRole("button", { name: /^Réactiver TRIM/ }).click();
     const dialogue = page.locator("#dlg-geste");
     await expect(dialogue).toContainText("Windows demande l’autorisation administrateur.");
+    // L'invite dite une fois ; la commande dans un détail replié (spec 022).
+    expect(((await dialogue.textContent()) ?? "").match(/administrateur/g)).toHaveLength(1);
+    await expect(dialogue.locator(".geste__commande")).not.toHaveAttribute("open", "");
+    await dialogue.getByText("Commande exécutée").click();
+    await expect(dialogue.locator(".geste__commande code")).toHaveText("fsutil behavior set DisableDeleteNotify NTFS 0");
     await dialogue.getByRole("button", { name: "Réactiver TRIM" }).click();
     await expect(dialogue).toContainText("Rien n’a changé");
     await expect(dialogue).toContainText("Invite refusée");
@@ -637,7 +671,8 @@ test.describe("Visuels (spec 017)", () => {
 
   test("Vitesse : jauges du cœur avec leur seuil, seulement quand un nombre existe", async ({ page }) => {
     await page.goto("/#vitesse");
-    await expect(page.locator("#points-vitesse .point")).toHaveCount(19);
+    // Cinq points à voir, et les 14 points en ordre dans une pastille (spec 022).
+    await expect(page.locator("#points-vitesse .point")).toHaveCount(6);
     await page.locator(".constats__en-ordre summary").click();
     expect(await nom(page, '[data-constat="memoire"] .g-jauge')).toBe("Mémoire\u00a0: 61\u00a0%, seuil de Clean à 85\u00a0%");
     expect(await nom(page, '[data-constat="disque"] .g-jauge')).toBe("Disque de Windows\u00a0: 80\u00a0%, seuil de Clean à 95\u00a0%");
@@ -649,9 +684,11 @@ test.describe("Visuels (spec 017)", () => {
     await expect(page.locator('[data-constat="memoire"] .g-jauge__part')).toHaveAttribute("style", /var\(--primary\)/);
     await page.reload();
     await expect(page.locator(".constats__en-ordre")).not.toHaveAttribute("open", "");
-    await page.locator("#points-vitesse").getByRole("button", { name: /Disque de Windows/ }).click();
+    await page.locator("#points-vitesse").getByRole("button", { name: "14 points en ordre" }).click();
     await expect(page.locator(".constats__en-ordre")).toHaveAttribute("open", "");
-    await expect(page.locator('[data-constat="disque"]')).toBeFocused();
+    await expect(page.locator(".constats__en-ordre > summary")).toBeFocused();
+    await page.locator("#points-vitesse").getByRole("button", { name: /Redémarrage/ }).click();
+    await expect(page.locator('[data-constat="redemarrage"]')).toBeFocused();
 
     await page.goto("/?scenario=vitesse-illisible#vitesse");
     await expect(page.locator(".constat--non-lu")).toHaveCount(19);

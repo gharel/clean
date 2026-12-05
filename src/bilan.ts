@@ -40,7 +40,7 @@ function rendreDisques() {
         etat = `<p class="ui-note">${santeErreur ? "État non communiqué par Windows." : "État demandé à Windows…"}</p>`;
       }
       return `<div class="bilan-disque">
-        <div class="bilan-disque__tete"><span class="bilan-disque__nom">${echapper(v.volume)}${s?.support ? ` <span class="ui-note">${echapper(s.support)}</span>` : ""}</span><span class="chiffre">${taille(v.libre)} libres sur ${taille(v.total)}</span></div>
+        <div class="bilan-disque__tete"><span class="bilan-disque__nom">${echapper(v.volume)}${s?.support ? ` <span class="ui-note">${echapper(s.support)}</span>` : ""}</span><span class="bilan-disque__place"><span class="chiffre">${taille(v.libre)}</span> libres sur ${taille(v.total)}</span></div>
         ${jauge({ parts: [{ part: occupe }], nom: `${v.volume}\u00a0: ${Math.round(occupe * 100)}\u00a0% occupé` })}
         ${etat}
       </div>`;
@@ -116,10 +116,14 @@ export function rendreDemarrageBilan(v: DemarrageVue) {
 export function rendreVitesseBilan(v: VitesseVue) {
   vitesse = v;
   const aRegler = v.constats.filter((c) => c.verdict === "a-regler");
-  $("#bilan-vitesse").textContent = aRegler.length
-    ? `${aRegler.length} ${pluriel(aRegler.length, "point à régler", "points à régler")}\u00a0: ${aRegler.map((c) => c.nom).join(", ")}.`
-    : "Aucun point à régler.";
-  $("#bilan-points").innerHTML = pastilles(v.constats, true);
+  // Rien de lu : jamais « Aucun point à régler » (spec 022).
+  const rienLu = v.constats.length > 0 && v.constats.every((c) => c.verdict === "non-lu");
+  $("#bilan-vitesse").textContent = rienLu
+    ? "Mesure impossible\u00a0: Windows n’a communiqué aucun point."
+    : aRegler.length
+      ? `${aRegler.length} ${pluriel(aRegler.length, "point à régler", "points à régler")}\u00a0: ${aRegler.map((c) => c.nom).join(", ")}.`
+      : "Aucun point à régler.";
+  $("#bilan-points").innerHTML = rienLu ? "" : pastilles(v.constats, true);
 }
 
 export function rendreProgrammesBilan(n: number, anciennes = 0) {
