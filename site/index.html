@@ -43,6 +43,30 @@
 <link rel="modulepreload" href="assets/moments/lib.js">
 <link rel="modulepreload" href="assets/moments/pinned-chapters/moment.js">
 <style>
+  /* Retour à la page perso : le logo « gh. » du socle, toujours visible, même menu fermé. */
+  .ui-gh { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 12px; flex: none; }
+  .ui-gh svg { width: 28px; height: 28px; }
+  .ui-gh .ui-gh__tuile { fill: var(--ink); }
+  .ui-gh .ui-gh__lettres { fill: var(--bg); }
+  .ui-gh .ui-gh__point { fill: #c6f432; transition: transform .2s ease; }
+  .ui-gh:hover .ui-gh__point { transform: translateY(-4px); }
+  .ui-gh:focus-visible { outline: 2px solid var(--action); outline-offset: 2px; }
+  @media (prefers-reduced-motion: reduce) { .ui-gh .ui-gh__point { transition: none; } }
+  @media (max-width: 1023px) { .nav:not(.is-open) .nav__actions > .ui-gh { display: inline-flex; } }
+  /* Téléphone étroit : le logo, le lien perso, le bouton et le menu tiennent sur une ligne. */
+  @media (max-width: 400px) {
+    .nav:not(.is-open) .nav__actions { gap: var(--s-2); }
+    .nav:not(.is-open) .nav__actions > .ui-gh { width: 36px; }
+    .nav:not(.is-open) .nav__actions .btn svg { display: none; }
+  }
+  @media (max-width: 360px) {
+    .nav:not(.is-open) .nav__actions { gap: 4px; }
+    .nav:not(.is-open) .nav__actions > .ui-gh { width: 32px; }
+    .nav:not(.is-open) .nav__actions > .ui-gh svg { width: 26px; height: 26px; }
+    .nav:not(.is-open) .nav__actions .btn { padding-inline: 10px; font-size: 13px; }
+    /* Le nom reste lu par les lecteurs d'écran ; seule l'icône se voit. */
+    .nav__logo { font-size: 0; gap: 0; }
+  }
   /* Les écrans de Clean : l'appli elle-même, capturée avec son faux cœur (données d'exemple). */
   .hero__media img, #apercu img { object-position: 0 0; }
   .ecran { position: relative; overflow: hidden; margin-top: var(--s-7); border: 1px solid color-mix(in oklab, var(--ink) 12%, transparent); border-radius: var(--r-lg); background: var(--bg); box-shadow: 0 1px 2px rgb(0 0 0 / .04), 0 12px 32px -12px rgb(0 0 0 / .12); }
@@ -99,6 +123,7 @@
      moments: pinned-chapters dans #apercu (les trois étapes, de la coche à la corbeille).
      4 décembre 2026 (version 0.4) : #entretien (bilan, programmes, vitesse, démarrage, mises à jour) et #refus
      (pratiques refusées) ; vocabulaire de la spec 016 ; captures prises sur le faux cœur anonymisé de l'appli.
+     6 décembre 2026 (version 0.6) : logo « gh. » de retour à la page perso dans l’entête, mention 0.6.
      5 décembre 2026 (version 0.5) : écrans repris sur l'appli 0.5.0 (icônes, visuels, anciennes versions,
      19 points de vitesse, file des mises à jour), programmes qui bloquent dans l'aperçu, avertissement antivirus.
      Pas d'effet ni de scène : les vrais écrans de Clean portent la page. -->
@@ -142,6 +167,7 @@
       <div class="nav__item"><a class="nav__link" href="#questions">Questions</a></div>
     </nav>
     <div class="nav__actions">
+      <a class="ui-gh" href="https://gharel.github.io/perso/" aria-label="Projets perso de Guillaume Harel" title="Projets perso de Guillaume Harel"><svg viewBox="0 0 100 100" aria-hidden="true" focusable="false"><rect class="ui-gh__tuile" width="100" height="100" rx="24"/><path class="ui-gh__lettres" d="M29.88 55.24Q25.46 55.24 22.6 54.51Q19.74 53.78 18.37 52.3Q17 50.82 17 48.58Q17 46.5 18.34 44.96Q19.68 43.42 22.52 42.55Q25.37 41.68 29.88 41.68Q30.78 41.68 31.71 41.68Q32.65 41.68 33.55 41.68H45.43V45.6Q43.41 45.69 41.34 45.4Q39.27 45.1 37.53 44.6L37.19 44.14Q38.59 44.57 39.85 45.26Q41.11 45.94 41.89 46.9Q42.66 47.87 42.66 49.21Q42.66 51.14 41.34 52.49Q40.02 53.84 37.21 54.54Q34.39 55.24 29.88 55.24ZM36.51 64.08V63.24Q36.51 62.3 35.68 62.13Q34.86 61.96 33.08 61.96H24.4Q22.2 61.96 20.84 61.65Q19.49 61.34 18.79 60.81Q18.09 60.28 17.86 59.64Q17.62 59.01 17.62 58.38Q17.62 57.05 18.62 56.28Q19.61 55.52 21.67 55.21Q23.72 54.9 26.89 54.9L29.88 55.24Q27.27 55.24 26.24 55.51Q25.21 55.77 25.21 56.55Q25.21 56.98 25.62 57.19Q26.02 57.39 26.71 57.39H35.88Q38.96 57.39 40.74 57.84Q42.51 58.29 43.24 59.36Q43.97 60.44 43.97 62.3V64.08ZM29.88 51.17Q31.93 51.17 33.19 50.84Q34.45 50.51 35.01 49.95Q35.57 49.39 35.57 48.71Q35.57 47.93 35.01 47.37Q34.45 46.81 33.21 46.5Q31.96 46.19 29.88 46.19Q27.83 46.19 26.55 46.5Q25.27 46.81 24.68 47.37Q24.09 47.93 24.09 48.71Q24.09 49.39 24.67 49.95Q25.24 50.51 26.52 50.84Q27.79 51.17 29.88 51.17ZM67.3 57.39V51.73Q67.3 50.33 66.74 49.36Q66.18 48.4 64.77 47.92Q63.35 47.43 60.77 47.43Q59.31 47.43 57.92 47.7Q56.54 47.96 55.43 48.34Q54.33 48.71 53.68 49.08L53.61 47.59Q53.74 47.12 54.47 46.17Q55.2 45.22 56.6 44.18Q58 43.14 60.13 42.41Q62.26 41.68 65.19 41.68Q67.02 41.68 68.73 42.02Q70.44 42.36 71.8 43.16Q73.15 43.95 73.96 45.29Q74.77 46.62 74.77 48.62V57.39ZM46.52 57.39V35.92H53.99V57.39Z" /><circle class="ui-gh__point" cx="79.65" cy="54.03" r="3.35"/></svg></a>
       <a class="nav__link" href="https://github.com/gharel/clean">Code source</a>
       <a class="btn btn--primary" href="https://github.com/gharel/clean/releases/latest">Télécharger Clean</a>
     </div>
@@ -418,7 +444,7 @@
   <div class="wrap">
     <div class="closing__cta close--word">
       <div class="section-head--split">
-        <div><h2 id="close-h">Télécharger Clean pour Windows&nbsp;11</h2><p class="t-lead">Clean 0.5&nbsp;: l’installateur ou la version portable, gratuits, sans compte ni télémétrie.</p></div>
+        <div><h2 id="close-h">Télécharger Clean pour Windows&nbsp;11</h2><p class="t-lead">Clean 0.6&nbsp;: l’installateur ou la version portable, gratuits, sans compte ni télémétrie.</p></div>
         <a class="btn btn--primary" href="https://github.com/gharel/clean/releases/latest">Télécharger Clean<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a>
       </div>
       <p class="close__word" aria-hidden="true">Clean</p>
