@@ -2,7 +2,7 @@
 
 Ce qui change pour vous, version par version. Les versions sont publiées sur la page [Releases](https://github.com/gharel/clean/releases) du dépôt.
 
-## À venir
+## 0.7.1 (6 décembre 2026)
 
 - **Retours d'usage n° 4** : dans le journal, le long détail d'une mise à jour ou d'une désinstallation passe sous le nom ; la colonne « Résultat » ne dit plus qu'un mot ou une taille (« Échec », « Désinstallé », « 11,5 Go ») et reste visible. La carte de l'Espace disque se colore par famille (IA, développement, jeux, système, applis, synchronisation), d'après le catalogue et des noms connus (`node_modules`, `steamapps`, `Windows`, fichiers `.gguf`…), sans ouvrir aucun fichier ; une légende, la bulle et la liste nomment chaque famille avec sa taille. Le Bilan range ses cartes en colonnes, sans trou sous une carte courte.
 
