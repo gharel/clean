@@ -44,7 +44,7 @@ test.describe("Bilan (spec 014)", () => {
     await expect(page.locator("#ecran-bilan")).toBeVisible();
     await expect(page.getByRole("heading", { level: 1, name: "Bilan" })).toBeVisible();
     await expect(page.locator("#bilan-maj")).toHaveText("Pas encore cherchées.");
-    await expect(page.locator("#bilan-programmes")).toHaveText("16 programmes installés.");
+    await expect(page.locator("#bilan-programmes")).toHaveText("19 programmes installés, dont 2 anciennes versions à côté d’une plus récente.");
     await expect(page.locator("#bilan-demarrage")).toHaveText(
       "8 programmes se lancent à l’ouverture de session, dont 3 désactivables.",
     );
@@ -135,13 +135,65 @@ test.describe("Navigation", () => {
   });
 });
 
+test.describe("Anciennes versions (spec 021)", () => {
+  test("une carte en tête : la version récente, le niveau, le conseil et le bouton, hors du filtre de recherche", async ({ page }) => {
+    const erreurs = erreursConsole(page);
+    await page.goto("/#programmes");
+    const carte = page.locator("#carte-anciennes");
+    await expect(carte).toBeVisible();
+    await expect(carte.getByRole("heading", { name: "Anciennes versions" })).toBeVisible();
+    const lignes = carte.locator(".programme");
+    await expect(lignes).toHaveCount(2);
+    // La plus grosse d'abord, la somme seulement une fois chaque taille mesurée.
+    await expect(lignes.first().locator(".programme__nom")).toHaveText("Atelier Photo Exemple 2026");
+    await expect(page.locator("#resume-anciennes")).toHaveText(
+      /^2 programmes installés à côté d’une version plus récente du même programme, \d+,\d\u00a0Go en tout\. Chacune se désinstalle par l’assistant de son éditeur\.$/,
+    );
+    await expect(lignes.first()).toContainText("Remplacée");
+    await expect(lignes.first().locator(".programme__conseil")).toContainText("Plus récente, déjà installée\u00a0: Atelier Photo Exemple 2027 28.0.");
+    await expect(lignes.nth(1)).toContainText("À vérifier");
+    await expect(lignes.nth(1).locator(".programme__conseil")).toContainText("GIMP 3.0.4");
+    await expect(lignes.first().getByRole("button", { name: "Désinstaller Atelier Photo Exemple 2026" })).toBeVisible();
+    // Dans la liste complète, un badge ; la version récente n'en a pas.
+    const liste = page.locator("#liste-programmes");
+    await expect(liste.getByText("Ancienne version", { exact: true })).toHaveCount(2);
+    await expect(liste.locator('[data-id="hklm:Atelier Photo 2027"]')).not.toContainText("Ancienne version");
+    // La recherche filtre la liste, jamais la carte.
+    await page.getByLabel("Chercher un programme").fill("videolan");
+    await expect(lignes).toHaveCount(2);
+    expect(erreurs).toEqual([]);
+  });
+
+  test("désinstaller depuis la carte : l’assistant de l’éditeur ; la carte suit la liste", async ({ page }) => {
+    const erreurs = erreursConsole(page);
+    await page.goto("/#programmes");
+    const carte = page.locator("#carte-anciennes");
+    await carte.getByRole("button", { name: "Désinstaller Atelier Photo Exemple 2026" }).click();
+    const d = page.locator("#dlg-desinstaller");
+    await expect(d.locator(".geste")).toContainText("Atelier Photo 2026");
+    await d.getByRole("button", { name: "Ouvrir l’assistant" }).click();
+    await expect(page.locator("#desinstaller-titre")).toHaveText("Atelier Photo Exemple 2026 désinstallé");
+    await d.getByRole("button", { name: "Laisser ces fichiers" }).click();
+    await expect(carte.locator(".programme")).toHaveCount(1);
+    expect((await appels(page)).find((a) => a.commande === "desinstaller_programme")?.args).toEqual({ id: "hklm:Atelier Photo 2026" });
+    // La version récente désinstallée, l'autre n'est plus une ancienne version : la carte disparaît.
+    await page.locator("#liste-programmes").getByRole("button", { name: "Désinstaller GIMP 3.0.4" }).click();
+    await d.getByRole("button", { name: "Ouvrir l’assistant" }).click();
+    await expect(page.locator("#desinstaller-titre")).toHaveText("GIMP 3.0.4 désinstallé");
+    await d.getByRole("button", { name: /Fermer|Laisser ces fichiers/ }).click();
+    await expect(carte).toBeHidden();
+    await expect(page.locator("#liste-programmes").getByText("Ancienne version", { exact: true })).toHaveCount(0);
+    expect(erreurs).toEqual([]);
+  });
+});
+
 test.describe("Programmes (spec 010)", () => {
   test("liste, tailles mesurées, protections et recherche", async ({ page }) => {
     const erreurs = erreursConsole(page);
     await page.goto("/#programmes");
     const liste = page.locator("#liste-programmes");
-    await expect(liste.locator(".programme")).toHaveCount(16);
-    await expect(page.locator("#compte-programmes")).toHaveText("16 programmes installés.");
+    await expect(liste.locator(".programme")).toHaveCount(19);
+    await expect(page.locator("#compte-programmes")).toHaveText("19 programmes installés.");
     await expect(liste.locator('[data-id="hklm:VLC media player"] .programme__taille')).toHaveText("172 Mo");
     // Clean et son runtime : pas de bouton, renvoi aux Paramètres de Windows.
     const clean = liste.locator('[data-id="hkcu:Clean"]');
@@ -155,7 +207,7 @@ test.describe("Programmes (spec 010)", () => {
     // Recherche par nom ou éditeur.
     await page.getByLabel("Chercher un programme").fill("videolan");
     await expect(liste.locator(".programme")).toHaveCount(1);
-    await expect(page.locator("#compte-programmes")).toHaveText("1 sur 16 programmes.");
+    await expect(page.locator("#compte-programmes")).toHaveText("1 sur 19 programmes.");
     await page.getByLabel("Chercher un programme").fill("");
     await page.getByLabel("Trier par").selectOption("taille");
     await expect(liste.locator(".programme__nom").first()).toHaveText("Jeu de plateformes");
@@ -709,37 +761,41 @@ test.describe("Icônes et catégories (specs 018 et 019)", () => {
 
   test("Programmes : l'icône de catégorie quand Windows n'en donne pas, son nom en tête des détails", async ({ page }) => {
     await page.goto("/#programmes");
-    await expect(page.locator(".programme__corps > .vignette--icone")).toHaveCount(16);
-    await expect(page.locator(".programme__corps > .vignette svg")).toHaveCount(16);
+    await expect(page.locator("#liste-programmes .programme__corps > .vignette--icone")).toHaveCount(19);
+    await expect(page.locator("#liste-programmes .programme__corps > .vignette svg")).toHaveCount(19);
     await expect(page.locator(".vignette:not([aria-hidden=true])")).toHaveCount(0);
-    const ligne = (id: string) => page.locator(`.programme[data-id="${id}"]`);
+    const ligne = (id: string) => page.locator(`#liste-programmes .programme[data-id="${id}"]`);
     await expect(ligne("hklm:VLC media player").locator(".vignette")).toHaveAttribute("data-categorie", "video");
     await expect(ligne("hklm:VLC media player").locator(".programme__meta")).toContainText(/^Vidéo · VideoLAN/);
     await expect(ligne("hklm:GIMP-2_is1").locator(".programme__meta")).toContainText(/^Photo et dessin · /);
     await expect(ligne("hklm:Steam App 400").locator(".vignette")).toHaveAttribute("data-categorie", "jeux");
     // Les icônes sont demandées à l'approche de l'écran ; aucune ici : la catégorie reste.
-    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-    await expect(page.locator(".programme__corps > .vignette[data-lue]")).toHaveCount(16);
+    // Ligne par ligne : un saut jusqu’en bas passerait au-dessus de celles du milieu.
+    await expect(page.locator("#resume-anciennes")).toContainText("en tout"); // mesures finies : la liste ne se redessine plus
+    for (const v of await page.locator("#liste-programmes .vignette").all()) await v.scrollIntoViewIfNeeded();
+    await expect(page.locator("#liste-programmes .programme__corps > .vignette[data-lue]")).toHaveCount(19);
     await expect(page.locator("#liste-programmes img")).toHaveCount(0);
   });
 
   test("Programmes : l'icône lue dans Windows remplace la catégorie, par clés opaques", async ({ page }) => {
     await page.goto("/?scenario=icones#programmes");
-    await expect(page.locator(".programme__corps > .vignette")).toHaveCount(16);
-    await expect(page.locator(".programme__corps > .vignette--image img").first()).toBeVisible();
+    await expect(page.locator("#liste-programmes .programme__corps > .vignette")).toHaveCount(19);
+    await expect(page.locator("#liste-programmes .programme__corps > .vignette--image img").first()).toBeVisible();
     // Demandées à l'approche de l'écran : les dernières lignes attendent le défilement.
-    expect(await page.locator(".programme__corps > .vignette[data-lue]").count()).toBeLessThan(16);
-    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-    await expect(page.locator(".programme__corps > .vignette[data-lue]")).toHaveCount(16);
+    expect(await page.locator("#liste-programmes .programme__corps > .vignette[data-lue]").count()).toBeLessThan(19);
+    // Ligne par ligne : un saut jusqu’en bas passerait au-dessus de celles du milieu.
+    await expect(page.locator("#resume-anciennes")).toContainText("en tout"); // mesures finies : la liste ne se redessine plus
+    for (const v of await page.locator("#liste-programmes .vignette").all()) await v.scrollIntoViewIfNeeded();
+    await expect(page.locator("#liste-programmes .programme__corps > .vignette[data-lue]")).toHaveCount(19);
     // Celles sans icône gardent la catégorie ; jamais lues à voix haute.
-    const sans = page.locator(".programme__corps > .vignette--icone");
+    const sans = page.locator("#liste-programmes .programme__corps > .vignette--icone");
     expect(await sans.count()).toBeGreaterThan(0);
     await expect(sans.first().locator("svg")).toHaveCount(1);
     await expect(page.locator(".vignette:not([aria-hidden=true])")).toHaveCount(0);
     await expect(page.locator(".vignette img:not([alt=''])")).toHaveCount(0);
     // La fenêtre n'envoie que des clés opaques, par lots de 64 au plus, sans chemin.
     const cles = await clesDemandees(page);
-    expect(cles.length).toBe(16);
+    expect(cles.length).toBe(19);
     for (const c of cles) expect(c).toMatch(/^programme:/);
     expect(cles.join(" ")).not.toMatch(/[A-Za-z]:\\/);
   });
@@ -769,10 +825,10 @@ test.describe("Icônes et catégories (specs 018 et 019)", () => {
   test("le cœur ne répond pas : les icônes de catégorie restent, rien ne casse", async ({ page }) => {
     const erreurs = erreursConsole(page);
     await page.goto("/?scenario=icones-muettes#programmes");
-    await expect(page.locator(".programme__corps > .vignette")).toHaveCount(16);
+    await expect(page.locator("#liste-programmes .programme__corps > .vignette")).toHaveCount(19);
     await page.waitForTimeout(300);
     await expect(page.locator(".vignette img")).toHaveCount(0);
-    await expect(page.locator(".programme__corps > .vignette--icone svg")).toHaveCount(16);
+    await expect(page.locator("#liste-programmes .programme__corps > .vignette--icone svg")).toHaveCount(19);
     expect(erreurs).toEqual([]);
   });
 
@@ -866,7 +922,7 @@ for (const largeur of [320, 390, 820, 1440]) {
 
       await page.goto("/?scenario=disque-alerte");
       await expect(page.locator("#bilan-disques")).toContainText("Sauvegardez");
-      await expect(page.locator("#bilan-programmes")).toContainText("16");
+      await expect(page.locator("#bilan-programmes")).toContainText("19");
       expect(await deborde(page)).toBe(false);
       expect(await axe(page)).toEqual([]);
 

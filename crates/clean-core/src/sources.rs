@@ -1,5 +1,6 @@
 //! Emplacements lus dans les fichiers d'un outil : manifestes d'Ollama, bibliothèques de Steam,
-//! d'Epic, de GOG et d'Ubisoft, anciennes versions d'un logiciel, chaînes d'outils de rustup.
+//! d'Epic, de GOG et d'Ubisoft, anciennes versions d'un logiciel, chaînes d'outils de rustup,
+//! dossiers de Squirrel, moteurs de LM Studio, versions de Node.js de nvm (spec 021).
 //!
 //! Tout est en lecture seule. Les jeux ne sont jamais que montrés : ils se désinstallent par leur
 //! lanceur (validation du catalogue).
@@ -24,6 +25,12 @@ pub(crate) fn resoudre(source: Source, regle: &Regle, env: Environnement<'_>) ->
         }
         Source::AnciennesVersions => racines.iter().flat_map(|r| anciennes_versions(r)).collect(),
         Source::Rustup => racines.first().map(|r| rustup(r)).unwrap_or_default(),
+        Source::Squirrel => {
+            let en_cours = crate::programmes::executables_en_cours();
+            racines.iter().flat_map(|r| squirrel(r, &en_cours)).collect()
+        }
+        Source::LmStudio => racines.first().map(|r| lm_studio(r)).unwrap_or_default(),
+        Source::Nvm => racines.first().map(|r| nvm(r, env)).unwrap_or_default(),
         Source::Wsl | Source::Docker => crate::virtuels::emplacements(source, env),
     }
 }
@@ -329,7 +336,7 @@ pub(crate) fn jeux_du_registre(gog: bool) -> Option<String> {
 /// en (« ms-python.python », [2026, 1, 0]).
 pub(crate) fn produit_et_version(nom: &str) -> Option<(String, Vec<u64>)> {
     let mut base = nom;
-    for suffixe in ["-win32-x64", "-win32-arm64", "-win32-ia32", "-universal"] {
+    for suffixe in ["-win32-x64", "-win32-arm64", "-win32-ia32", "-universal", "-bin", "-all"] {
         if let Some(sans) = base.strip_suffix(suffixe) {
             base = sans;
         }
@@ -345,9 +352,13 @@ pub(crate) fn produit_et_version(nom: &str) -> Option<(String, Vec<u64>)> {
     (!numeros.is_empty()).then(|| (produit.to_lowercase(), numeros))
 }
 
-fn anciennes_versions(racine: &Path) -> Vec<Emplacement> {
-    let mut groupes: HashMap<String, Vec<(Vec<u64>, PathBuf, String)>> = HashMap::new();
-    let Ok(entrees) = fs::read_dir(racine) else { return Vec::new() };
+/// Une version trouvée : ses numéros, son dossier, son nom.
+type Version = (Vec<u64>, PathBuf, String);
+
+/// Les dossiers de `racine` qui portent une version, rangés par produit, du plus ancien au plus récent.
+fn versions_par_produit(racine: &Path) -> HashMap<String, Vec<Version>> {
+    let mut groupes: HashMap<String, Vec<Version>> = HashMap::new();
+    let Ok(entrees) = fs::read_dir(racine) else { return groupes };
     for entree in entrees.flatten() {
         if !dossier_reel(&entree.path()) {
             continue;
@@ -357,18 +368,156 @@ fn anciennes_versions(racine: &Path) -> Vec<Emplacement> {
             groupes.entry(produit).or_default().push((version, entree.path(), nom));
         }
     }
-    let mut anciennes = Vec::new();
-    for (_, mut versions) in groupes {
+    for versions in groupes.values_mut() {
         versions.sort();
-        versions.pop();
-        for (_, chemin, nom) in versions {
-            let mut e = Emplacement::simple(chemin, Methode::Dossier);
-            e.libelle = Some(nom);
-            anciennes.push(e);
+    }
+    groupes
+}
+
+fn dossier_propose(chemin: PathBuf, libelle: String) -> Emplacement {
+    let mut e = Emplacement::simple(chemin, Methode::Dossier);
+    e.libelle = Some(libelle);
+    e
+}
+
+/// Les dossiers qu'un éditeur de code cite dans son `extensions.json` (en minuscules), ou `None`
+/// si ce fichier ne se lit pas.
+pub(crate) fn extensions_citees(texte: &str) -> Option<Vec<String>> {
+    let liste: serde_json::Value = serde_json::from_str(texte).ok()?;
+    let citees = liste
+        .as_array()?
+        .iter()
+        .filter_map(|e| {
+            e.get("relativeLocation").and_then(|v| v.as_str()).map(str::to_string).or_else(|| {
+                let chemin = e.get("location")?.get("path")?.as_str()?;
+                chemin.rsplit(['/', '\\']).next().map(str::to_string)
+            })
+        })
+        .map(|n| n.to_lowercase())
+        .collect();
+    Some(citees)
+}
+
+/// Pour chaque produit, toutes les versions sauf la plus récente. Dans un dossier d'extensions,
+/// l'extension utilisée est celle que l'éditeur cite dans `extensions.json` (même plus ancienne,
+/// si vous l'avez choisie) ; la plus récente ne sert de repère que pour une extension non citée.
+fn anciennes_versions(racine: &Path) -> Vec<Emplacement> {
+    let citees = fs::read_to_string(racine.join("extensions.json")).ok().and_then(|t| extensions_citees(&t));
+    let citee = |nom: &str| citees.as_ref().is_some_and(|c| c.contains(&nom.to_lowercase()));
+    let mut anciennes = Vec::new();
+    for (_, mut versions) in versions_par_produit(racine) {
+        if versions.iter().any(|(_, _, nom)| citee(nom)) {
+            versions.retain(|(_, _, nom)| !citee(nom));
+        } else {
+            versions.pop();
         }
+        anciennes.extend(versions.into_iter().map(|(_, chemin, nom)| dossier_propose(chemin, nom)));
     }
     anciennes.sort_by(|a, b| a.libelle.cmp(&b.libelle));
     anciennes
+}
+
+/// Squirrel (`%LOCALAPPDATA%\<appli>` avec `Update.exe`) : les dossiers `app-x.y.z` sauf le plus
+/// récent, et sauf celui d'où tourne encore un programme (l'appli n'a pas redémarré depuis sa mise
+/// à jour).
+fn squirrel(racine: &Path, en_cours: &[PathBuf]) -> Vec<Emplacement> {
+    if !fichier_reel(&racine.join("Update.exe")) {
+        return Vec::new();
+    }
+    let appli = racine.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let mut versions = versions_par_produit(racine).remove("app").unwrap_or_default();
+    versions.pop();
+    versions
+        .into_iter()
+        .filter(|(_, chemin, _)| !contient_un_programme_en_cours(chemin, en_cours))
+        .map(|(_, chemin, nom)| dossier_propose(chemin, format!("{appli}\\{nom}")))
+        .collect()
+}
+
+/// Vrai si l'un des exécutables en cours est dans `dossier` (casse et préfixe `\\?\` ignorés).
+pub(crate) fn contient_un_programme_en_cours(dossier: &Path, en_cours: &[PathBuf]) -> bool {
+    let net = |p: &Path| p.to_string_lossy().trim_start_matches(r"\\?\").to_lowercase();
+    let dossier = format!("{}\\", net(dossier).trim_end_matches('\\'));
+    en_cours.iter().any(|exe| net(exe).starts_with(&dossier))
+}
+
+/// Les moteurs choisis dans LM Studio (`nom-version`, en minuscules), lus dans
+/// `backend-preferences-v1.json` (liste de `{name, version}`) et `-v2.json` (`versions`), ou
+/// `None` si un fichier présent ne se lit pas.
+pub(crate) fn moteurs_choisis(v1: Option<&str>, v2: Option<&str>) -> Option<Vec<String>> {
+    let mut choisis = Vec::new();
+    if let Some(texte) = v1 {
+        let liste: serde_json::Value = serde_json::from_str(texte).ok()?;
+        for e in liste.as_array()? {
+            if let (Some(nom), Some(version)) =
+                (e.get("name").and_then(|v| v.as_str()), e.get("version").and_then(|v| v.as_str()))
+            {
+                choisis.push(format!("{nom}-{version}").to_lowercase());
+            }
+        }
+    }
+    if let Some(texte) = v2 {
+        let reglages: serde_json::Value = serde_json::from_str(texte).ok()?;
+        if let Some(versions) = reglages.get("versions") {
+            for (nom, version) in versions.as_object()? {
+                if let Some(version) = version.as_str() {
+                    choisis.push(format!("{nom}-{version}").to_lowercase());
+                }
+            }
+        }
+    }
+    Some(choisis)
+}
+
+/// LM Studio (`.lmstudio`) : dans `extensions\backends`, chaque moteur garde sa version la plus
+/// récente et celle que vous avez choisie ; `vendor` (sans version) n'est jamais proposé.
+fn lm_studio(racine: &Path) -> Vec<Emplacement> {
+    let interne = racine.join(".internal");
+    let lire = |nom: &str| fs::read_to_string(interne.join(nom)).ok();
+    let (v1, v2) = (lire("backend-preferences-v1.json"), lire("backend-preferences-v2.json"));
+    let Some(choisis) = moteurs_choisis(v1.as_deref(), v2.as_deref()) else { return Vec::new() };
+    let mut anciennes = Vec::new();
+    for (_, mut versions) in versions_par_produit(&racine.join("extensions").join("backends")) {
+        versions.pop();
+        versions.retain(|(_, _, nom)| !choisis.contains(&nom.to_lowercase()));
+        anciennes.extend(versions.into_iter().map(|(_, chemin, nom)| dossier_propose(chemin, nom)));
+    }
+    anciennes.sort_by(|a, b| a.libelle.cmp(&b.libelle));
+    anciennes
+}
+
+/// Les lignes `root:` et `path:` du `settings.txt` de nvm.
+pub(crate) fn reglages_nvm(texte: &str) -> (Option<String>, Option<String>) {
+    let valeur = |cle: &str| {
+        texte.lines().find_map(|l| {
+            let (c, v) = l.split_once(':')?;
+            c.trim().eq_ignore_ascii_case(cle).then(|| v.trim().to_string()).filter(|v| !v.is_empty())
+        })
+    };
+    (valeur("root"), valeur("path"))
+}
+
+/// nvm pour Windows : les dossiers `vX.Y.Z` de sa racine, sauf la version active (cible du lien
+/// `path` de `settings.txt`, sinon de `NVM_SYMLINK`). Sans version active connue, rien.
+fn nvm(racine: &Path, env: Environnement<'_>) -> Vec<Emplacement> {
+    let (root, lien) = fs::read_to_string(racine.join("settings.txt")).map(|t| reglages_nvm(&t)).unwrap_or_default();
+    let dossier = root.map(PathBuf::from).filter(|r| dossier_reel(r)).unwrap_or_else(|| racine.to_path_buf());
+    let Some(lien) = lien.or_else(|| env("NVM_SYMLINK")) else { return Vec::new() };
+    let active = fs::read_link(&lien).ok().and_then(|c| c.file_name().map(|n| n.to_string_lossy().to_lowercase()));
+    let Some(active) = active else { return Vec::new() };
+    let Ok(entrees) = fs::read_dir(&dossier) else { return Vec::new() };
+    let mut autres: Vec<Emplacement> = entrees
+        .flatten()
+        .filter(|e| dossier_reel(&e.path()))
+        .filter_map(|e| {
+            let nom = e.file_name().to_string_lossy().into_owned();
+            let numeros = nom.strip_prefix('v')?.to_string();
+            let version = numeros.split('.').all(|p| !p.is_empty() && p.chars().all(|c| c.is_ascii_digit()));
+            (version && nom.to_lowercase() != active).then(|| dossier_propose(e.path(), format!("Node.js {numeros}")))
+        })
+        .collect();
+    autres.sort_by(|a, b| a.libelle.cmp(&b.libelle));
+    autres
 }
 
 fn rustup(racine: &Path) -> Vec<Emplacement> {
@@ -421,8 +570,42 @@ mod tests {
             produit_et_version("ms-python.python-2026.1.0-win32-x64"),
             Some(("ms-python.python".into(), vec![2026, 1, 0]))
         );
+        assert_eq!(produit_et_version("gradle-8.10.2-bin"), Some(("gradle".into(), vec![8, 10, 2])));
+        assert_eq!(produit_et_version("gradle-7.6-all"), Some(("gradle".into(), vec![7, 6])));
+        assert_eq!(produit_et_version("app-12.7.0"), Some(("app".into(), vec![12, 7, 0])));
+        assert_eq!(
+            produit_et_version("llama.cpp-win-x86_64-moteur-avx2-2.83.0"),
+            Some(("llama.cpp-win-x86_64-moteur-avx2".into(), vec![2, 83, 0]))
+        );
+        assert_eq!(produit_et_version("vendor"), None);
         assert_eq!(produit_et_version("Toolbox"), None);
         assert_eq!(produit_et_version("2026"), None);
+    }
+
+    #[test]
+    fn fichiers_des_outils() {
+        let json = r#"[{"relativeLocation":"a.b-1.2.0"},{"location":{"path":"/c:/x/extensions/C.D-0.3.0"}}]"#;
+        assert_eq!(extensions_citees(json), Some(vec!["a.b-1.2.0".to_string(), "c.d-0.3.0".to_string()]));
+        assert_eq!(extensions_citees("pas du json"), None);
+
+        let v1 = r#"[{"model_format":"gguf","name":"moteur-a","version":"2.66.0"}]"#;
+        let v2 = r#"{"formatDefaults":{"gguf":"moteur-b"},"versions":{"Moteur-B":"2.83.0"}}"#;
+        assert_eq!(
+            moteurs_choisis(Some(v1), Some(v2)),
+            Some(vec!["moteur-a-2.66.0".to_string(), "moteur-b-2.83.0".to_string()])
+        );
+        assert_eq!(moteurs_choisis(None, None), Some(vec![]));
+        assert_eq!(moteurs_choisis(Some("{"), None), None, "fichier illisible : rien n’est proposé");
+
+        let (root, path) = reglages_nvm("root: C:\\nvm\r\npath: C:\\Program Files\\nodejs\r\narch: 64\r\n");
+        assert_eq!(root.as_deref(), Some(r"C:\nvm"));
+        assert_eq!(path.as_deref(), Some(r"C:\Program Files\nodejs"));
+        assert_eq!(reglages_nvm("proxy: none"), (None, None));
+
+        let en_cours = vec![PathBuf::from(r"C:\U\AppData\Local\Appli\app-1.0.0\Appli.exe")];
+        assert!(contient_un_programme_en_cours(Path::new(r"C:\U\AppData\Local\Appli\app-1.0.0"), &en_cours));
+        assert!(contient_un_programme_en_cours(Path::new(r"\\?\c:\u\appdata\local\appli\APP-1.0.0\"), &en_cours));
+        assert!(!contient_un_programme_en_cours(Path::new(r"C:\U\AppData\Local\Appli\app-1.0"), &en_cours));
     }
 
     #[test]

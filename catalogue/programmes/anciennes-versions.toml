@@ -1,0 +1,67 @@
+# Programmes installés en double (spec 021) : une version plus ancienne du même programme, du même
+# éditeur, installée à côté d'une plus récente. Une famille donne son niveau et son conseil ; une
+# famille absente d'ici est « à vérifier », avec le conseil par défaut.
+#
+# - nom : début du nom sans ses numéros de version, en minuscules (« python », « blender ») ;
+# - editeur : mot cherché dans l'éditeur, en minuscules (« adobe ») ;
+# - niveau : « remplacee » (la version récente fait le même travail) ou « a-verifier ».
+# Les programmes protégés ou partagés (runtimes, redistribuables, .NET, Java, pilotes) ne sont
+# jamais proposés, quelle que soit la famille. Ce fichier ne cite que des logiciels connus du grand
+# public (AGENTS.md).
+
+defaut = "Une version plus récente est installée à côté. Vérifiez qu’aucun projet ni fichier ne demande encore celle-ci."
+
+[[famille]]
+editeur = "adobe"
+niveau = "remplacee"
+conseil = "Creative Cloud garde l’ancienne version après une mise à jour ; la récente ouvre les mêmes fichiers et reprend vos préférences."
+
+[[famille]]
+editeur = "jetbrains"
+niveau = "remplacee"
+conseil = "La version récente a repris vos réglages et vos extensions à son premier lancement."
+
+[[famille]]
+nom = "blender"
+niveau = "remplacee"
+conseil = "Blender ouvre les fichiers des versions précédentes et reprend vos préférences au premier lancement."
+
+[[famille]]
+nom = "python"
+niveau = "a-verifier"
+conseil = "Les environnements virtuels créés avec cette version cessent de marcher ; « py --list » montre les versions installées."
+
+[[famille]]
+nom = "unity"
+niveau = "a-verifier"
+conseil = "Un projet ouvert avec une version plus récente d’Unity est converti : gardez celle-ci tant qu’un projet la demande."
+
+[[famille]]
+nom = "postgresql"
+niveau = "a-verifier"
+conseil = "Ses bases de données restent sur le disque mais ne se lisent plus sans elle : migrez-les d’abord."
+
+[[famille]]
+nom = "mysql"
+niveau = "a-verifier"
+conseil = "Ses bases de données restent sur le disque mais ne se lisent plus sans elle : migrez-les d’abord."
+
+[[famille]]
+nom = "microsoft sql server"
+niveau = "a-verifier"
+conseil = "Ses bases de données restent sur le disque mais ne se lisent plus sans elle : migrez-les d’abord."
+
+[[famille]]
+nom = "microsoft visual studio"
+niveau = "a-verifier"
+conseil = "Un projet qui demande l’ancien jeu d’outils se construit aussi avec la version récente, une fois ce composant ajouté dans Visual Studio Installer."
+
+[[famille]]
+nom = "windows software development kit"
+niveau = "a-verifier"
+conseil = "Un projet C++ qui cible cette version du SDK ne se construit plus sans elle."
+
+[[famille]]
+editeur = "autodesk"
+niveau = "a-verifier"
+conseil = "Un fichier enregistré par la version récente ne s’ouvre pas dans l’ancienne : gardez-la si vous échangez encore des fichiers dans ce format."

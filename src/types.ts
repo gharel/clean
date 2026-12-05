@@ -399,6 +399,17 @@ export interface ProgrammeVue {
   protection: Protection | null;
   lanceur: string | null;
   categorie: Categorie;
+  /** Ancienne version installée à côté d’une plus récente (spec 021). */
+  ancienne: AncienneVue | null;
+}
+
+/** Une ancienne version : celle qui la remplace, son niveau et son conseil (spec 021). */
+export interface AncienneVue {
+  recente_id: string;
+  /** La version récente, en clair (« Atelier 2027 28.0 »). */
+  recente: string;
+  niveau: "remplacee" | "a-verifier";
+  conseil: string;
 }
 
 export interface ProgrammesVue {

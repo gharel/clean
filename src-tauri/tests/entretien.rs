@@ -245,6 +245,11 @@ fn maj(nom: &str, id: &str) -> MiseAJour {
 }
 
 fn monde() -> Monde {
+    monde_avec(Vec::new())
+}
+
+/// Le monde d'essai, avec des programmes de plus dans la liste.
+fn monde_avec(en_plus: Vec<Programme>) -> Monde {
     let n = COMPTEUR.fetch_add(1, Ordering::SeqCst);
     let racine = std::env::temp_dir().join("clean-essai").join(format!("entretien-{}-{n}", std::process::id()));
     let _ = fs::remove_dir_all(&racine);
@@ -291,7 +296,10 @@ fn monde() -> Monde {
         ouvert,
         protege,
         programme("hkcu:Rien", "Sans commande", None, Desinstallation::Parametres { raison: "aucune".into() }),
-    ];
+    ]
+    .into_iter()
+    .chain(en_plus)
+    .collect::<Vec<_>>();
     let appels = Arc::new(Appels::default());
     let entrees = Arc::new(Mutex::new(vec![
         entree(Source::HkcuRun, "Moi", Niveau::Desactivable),
@@ -342,6 +350,35 @@ fn sante_en_alerte_sans_note() {
     let m = monde();
     let s = m.service.sante_disques().unwrap();
     assert!(s[0].alerte && s[0].phrase.contains("Sauvegardez"));
+}
+
+#[test]
+fn les_anciennes_versions_viennent_avec_la_liste() {
+    let version = |id: &str, nom: &str, v: &str| {
+        let exe = Desinstallation::Commande { exe: PathBuf::from(r"C:\A\u.exe"), arguments: "/x".into() };
+        let mut p = programme(id, nom, None, exe);
+        p.version = Some(v.into());
+        p
+    };
+    let m = monde_avec(vec![
+        version("hklm:A26", "Atelier 2026", "27.11"),
+        version("hklm:A27", "Atelier 2027", "28.0"),
+        version("hklm:P1", "Petit outil", "1.2"),
+        version("hklm:P2", "Petit outil", "1.10"),
+    ]);
+    let liste = m.service.programmes();
+    let ancienne = |id: &str| liste.programmes.iter().find(|p| p.id == id).unwrap().ancienne.clone();
+    let a = ancienne("hklm:A26").expect("Atelier 2026 est une ancienne version");
+    assert_eq!((a.recente_id.as_str(), a.recente.as_str()), ("hklm:A27", "Atelier 2027 28.0"));
+    assert_eq!(a.niveau, clean_core::anciennes::Niveau::AVerifier, "famille inconnue");
+    assert!(!a.conseil.is_empty());
+    assert_eq!(ancienne("hklm:P1").unwrap().recente, "Petit outil 1.10", "1.10 est plus récent que 1.2");
+    for id in ["hklm:A27", "hklm:P2", "hkcu:Exemple", "hkcu:Protege"] {
+        assert!(ancienne(id).is_none(), "{id}");
+    }
+    // Une ancienne version se désinstalle comme les autres : par l'assistant de l'éditeur.
+    m.service.desinstaller_programme("hklm:A26").unwrap();
+    assert_eq!(*m.appels.desinstallations.lock().unwrap(), ["hklm:A26"]);
 }
 
 #[test]

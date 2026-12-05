@@ -1,0 +1,10 @@
+# Source : Squirrel.Windows (un dossier app-x.y.z par version, Update.exe lance la plus récente)
+id = "squirrel-anciennes"
+famille = "systeme"
+nom = "Applis : anciennes versions gardées après une mise à jour"
+niveau = "se-recree"
+consequence = "L’appli démarre toujours sur sa version la plus récente ; un dossier d’où elle tourne encore est laissé."
+methode = "dossier"
+source = "squirrel"
+generique = true
+emplacements = ['%LOCALAPPDATA%\*']

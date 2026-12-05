@@ -1,10 +1,10 @@
-# Source : code.visualstudio.com/docs/editor/extension-marketplace
+# Source : code.visualstudio.com/docs/editor/extension-marketplace (extensions.json cite l'extension utilisée)
 id = "vscode-extensions-anciennes"
 famille = "dev"
-nom = "VS Code : anciennes versions des extensions"
+nom = "Éditeurs de code : anciennes versions des extensions"
 niveau = "se-recree"
-consequence = "Une version plus récente de chaque extension est installée ; VS Code n’utilise plus celles-ci."
+consequence = "L’éditeur utilise la version qu’il cite dans son extensions.json ; celles-ci ne servent plus (VS Code, Cursor, Windsurf, VSCodium)."
 methode = "dossier"
 source = "anciennes-versions"
-emplacements = ['%USERPROFILE%\.vscode\extensions']
-programmes = ["Code.exe"]
+emplacements = ['%USERPROFILE%\.vscode\extensions', '%USERPROFILE%\.vscode-insiders\extensions', '%USERPROFILE%\.cursor\extensions', '%USERPROFILE%\.windsurf\extensions', '%USERPROFILE%\.vscode-oss\extensions']
+programmes = ["Code.exe", "Code - Insiders.exe", "Cursor.exe", "Windsurf.exe", "VSCodium.exe"]

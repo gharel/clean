@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use rayon::prelude::*;
 use serde::Serialize;
 
+use clean_core::anciennes::{self, Ancienne};
 use clean_core::catalogue::{Emplacement, Methode};
 use clean_core::categories::{self, Categorie};
 use clean_core::chemins::Interdits;
@@ -41,6 +42,29 @@ pub struct ProgrammeVue {
     pub lanceur: Option<String>,
     /// Sa catégorie (spec 019) : l'icône de sa vignette et le début de sa ligne de détails.
     pub categorie: Categorie,
+    /// Ancienne version installée à côté d'une plus récente (spec 021).
+    pub ancienne: Option<AncienneVue>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct AncienneVue {
+    /// Identifiant de la version récente.
+    pub recente_id: String,
+    /// La version récente, en clair (« Atelier 2027 28.0 »).
+    pub recente: String,
+    pub niveau: anciennes::Niveau,
+    pub conseil: String,
+}
+
+fn ancienne_vue(a: &Ancienne, liste: &[Programme]) -> Option<AncienneVue> {
+    let r = liste.iter().find(|p| p.id == a.recente)?;
+    let version = r.version.as_deref().filter(|v| !r.nom.contains(v)).map(|v| format!(" {v}")).unwrap_or_default();
+    Some(AncienneVue {
+        recente_id: r.id.clone(),
+        recente: format!("{}{version}", r.nom),
+        niveau: a.niveau,
+        conseil: a.conseil.clone(),
+    })
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -99,7 +123,7 @@ fn geste(p: &Programme) -> Option<String> {
     }
 }
 
-fn vue(p: &Programme, interdits: &Interdits) -> ProgrammeVue {
+fn vue(p: &Programme, interdits: &Interdits, ancienne: Option<AncienneVue>) -> ProgrammeVue {
     let refus = programmes::commande_de(p).err().map(|e| e.to_string());
     ProgrammeVue {
         id: p.id.clone(),
@@ -120,6 +144,7 @@ fn vue(p: &Programme, interdits: &Interdits) -> ProgrammeVue {
         protection: p.protection,
         lanceur: p.lanceur.clone(),
         categorie: categories::du_programme(p),
+        ancienne,
     }
 }
 
@@ -139,7 +164,14 @@ impl Service {
     /// Lit les programmes installés (lecture seule) et garde la liste pour les commandes suivantes.
     pub fn programmes(&self) -> ProgrammesVue {
         let (liste, erreur_store) = self.systeme.programmes();
-        let programmes = liste.iter().map(|p| vue(p, &self.interdits)).collect();
+        let vieilles = anciennes::reperer(&liste);
+        let programmes = liste
+            .iter()
+            .map(|p| {
+                let ancienne = vieilles.iter().find(|a| a.id == p.id).and_then(|a| ancienne_vue(a, &liste));
+                vue(p, &self.interdits, ancienne)
+            })
+            .collect();
         if let Ok(mut garde) = self.entretien.programmes.lock() {
             *garde = liste;
         }

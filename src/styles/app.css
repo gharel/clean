@@ -436,6 +436,11 @@ label.copie__texte { cursor: pointer; }
 .programme__taille { display: grid; justify-items: end; gap: 4px; white-space: nowrap; text-align: right; }
 .programme__action { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px 8px; }
 .programme__refus { max-width: 26ch; text-align: right; }
+.programme__conseil { font-size: var(--text-sm); color: var(--muted-foreground); overflow-wrap: anywhere; }
+.programme__conseil strong { color: var(--foreground); font-weight: 500; }
+.programme__corps > .ui-badge { justify-self: start; }
+.anciennes { display: grid; gap: 12px; margin-bottom: 16px; }
+.anciennes .programmes { background: transparent; }
 @media (max-width: 600px) {
   .programme { grid-template-columns: minmax(0, 1fr) auto; }
   .programme__action { grid-column: 1 / -1; justify-content: flex-start; }

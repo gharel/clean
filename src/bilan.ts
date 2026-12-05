@@ -122,8 +122,11 @@ export function rendreVitesseBilan(v: VitesseVue) {
   $("#bilan-points").innerHTML = pastilles(v.constats, true);
 }
 
-export function rendreProgrammesBilan(n: number) {
-  $("#bilan-programmes").textContent = `${nombre(n)} ${pluriel(n, "programme installé", "programmes installés")}.`;
+export function rendreProgrammesBilan(n: number, anciennes = 0) {
+  const dont = anciennes
+    ? `, dont ${nombre(anciennes)} ${pluriel(anciennes, "ancienne version", "anciennes versions")} à côté d’une plus récente`
+    : "";
+  $("#bilan-programmes").textContent = `${nombre(n)} ${pluriel(n, "programme installé", "programmes installés")}${dont}.`;
 }
 
 /** La partie rapide tout de suite, l'état des disques à côté (quelques secondes). */

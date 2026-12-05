@@ -18,7 +18,7 @@ use clean_core::doublons::{self, Empreintes};
 use clean_core::format::{self, nombre, taille};
 use clean_core::journal::Journal;
 use clean_core::mesure::{Mesure, mesurer_emplacement_rapide};
-use clean_core::{demarrage, logiciels, pilotes, programmes, vitesse};
+use clean_core::{anciennes, demarrage, logiciels, pilotes, programmes, vitesse};
 
 /// Tout ce dont la commande a besoin, injectable pour les tests.
 pub struct Contexte<'a> {
@@ -774,14 +774,17 @@ fn premiere_majuscule(texte: &str) -> String {
 struct ProgrammesJson<'a> {
     format: u32,
     programmes: &'a [programmes::Programme],
+    /// Les anciennes versions installées à côté d'une plus récente (spec 021).
+    anciennes: &'a [anciennes::Ancienne],
     /// Les applis du Store n'ont pas pu être lues (la liste du registre reste valable).
     erreur_store: Option<String>,
 }
 
 fn programmes_cmd(json: bool, sortie: &mut dyn Write) -> std::io::Result<i32> {
     let (liste, erreur_store) = programmes::lire();
+    let vieilles = anciennes::reperer(&liste);
     if json {
-        let j = ProgrammesJson { format: FORMAT_JSON, programmes: &liste, erreur_store };
+        let j = ProgrammesJson { format: FORMAT_JSON, programmes: &liste, anciennes: &vieilles, erreur_store };
         serde_json::to_writer_pretty(&mut *sortie, &j)?;
         writeln!(sortie)?;
         return Ok(OK);
@@ -802,7 +805,25 @@ fn programmes_cmd(json: bool, sortie: &mut dyn Write) -> std::io::Result<i32> {
             Some(programmes::Protection::Partage) => "  [partagé par d’autres programmes]",
             None => "",
         };
-        writeln!(sortie, "  {}{version}  ({portee}{editeur}){note}", p.nom)?;
+        let ancienne = vieilles
+            .iter()
+            .find(|a| a.id == p.id)
+            .and_then(|a| liste.iter().find(|r| r.id == a.recente))
+            .map(|r| {
+                let version =
+                    r.version.as_deref().filter(|v| !r.nom.contains(v)).map(|v| format!(" {v}")).unwrap_or_default();
+                format!("  [ancienne version : {}{version} est installée]", r.nom)
+            })
+            .unwrap_or_default();
+        writeln!(sortie, "  {}{version}  ({portee}{editeur}){note}{ancienne}", p.nom)?;
+    }
+    if !vieilles.is_empty() {
+        writeln!(
+            sortie,
+            "
+{} ancienne(s) version(s) installée(s) à côté d’une plus récente : désinstallez-les par l’écran Programmes ou les Paramètres de Windows.",
+            nombre(vieilles.len() as u64)
+        )?;
     }
     if let Some(e) = erreur_store {
         writeln!(sortie, "\nApplis du Store non lues : {e}.")?;

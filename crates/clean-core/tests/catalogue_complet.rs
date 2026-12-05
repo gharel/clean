@@ -334,6 +334,74 @@ fn anciennes_versions_et_chaines_rustup() {
 }
 
 #[test]
+fn anciennes_versions_de_la_spec_021() {
+    let p = Profil::nouveau();
+    // Squirrel : seulement à côté d'Update.exe, jamais la plus récente.
+    p.f(r"Utilisateur\AppData\Local\Appli\Update.exe", 10);
+    for version in ["app-1.0.0", "app-1.2.0", "app-1.10.0"] {
+        p.f(&format!(r"Utilisateur\AppData\Local\Appli\{version}\Appli.exe"), 100);
+    }
+    p.f(r"Utilisateur\AppData\Local\Appli\packages\Appli-1.10.0-full.nupkg", 10);
+    p.f(r"Utilisateur\AppData\Local\SansSquirrel\app-1.0.0\x.exe", 100);
+    p.f(r"Utilisateur\AppData\Local\SansSquirrel\app-2.0.0\x.exe", 100);
+    // LM Studio : la plus récente de chaque moteur et celle choisie restent ; vendor jamais.
+    let moteurs = r"Utilisateur\.lmstudio\extensions\backends";
+    for moteur in ["moteur-a-1.0.0", "moteur-a-2.0.0", "moteur-a-3.0.0", "moteur-b-1.0.0", "moteur-b-2.0.0"] {
+        p.f(&format!(r"{moteurs}\{moteur}\moteur.dll"), 100);
+    }
+    p.f(&format!(r"{moteurs}\vendor\commun.dll"), 100);
+    let preferences = r"Utilisateur\.lmstudio\.internal\backend-preferences-v2.json";
+    p.bac.fichier(preferences, br#"{"formatDefaults":{"gguf":"moteur-a"},"versions":{"moteur-a":"2.0.0"}}"#);
+    // JetBrains : les réglages des anciennes versions, dans le profil itinérant.
+    for version in ["WebStorm2025.1", "WebStorm2026.2"] {
+        p.f(&format!(r"Utilisateur\AppData\Roaming\JetBrains\{version}\options\ui.xml"), 10);
+    }
+    p.f(r"Utilisateur\AppData\Roaming\JetBrains\consentOptions\accepted", 10);
+    // Extensions : celle que cite extensions.json reste, même plus ancienne.
+    p.f(r"Utilisateur\.cursor\extensions\editeur.ext-1.0.0\x", 10);
+    p.f(r"Utilisateur\.cursor\extensions\editeur.ext-2.0.0\x", 10);
+    p.f(r"Utilisateur\.cursor\extensions\autre.ext-0.1.0\x", 10);
+    p.f(r"Utilisateur\.cursor\extensions\autre.ext-0.2.0\x", 10);
+    p.bac.fichier(r"Utilisateur\.cursor\extensions\extensions.json", br#"[{"relativeLocation":"editeur.ext-1.0.0"}]"#);
+    // Gradle : les anciennes distributions.
+    p.f(r"Utilisateur\.gradle\wrapper\dists\gradle-8.5-bin\a\gradle.zip", 100);
+    p.f(r"Utilisateur\.gradle\wrapper\dists\gradle-8.10-all\b\gradle.zip", 100);
+    // nvm : la version active (cible du lien « path ») reste.
+    for version in ["v18.20.4", "v20.11.0", "v22.1.0"] {
+        p.f(&format!(r"Utilisateur\AppData\Roaming\nvm\{version}\node.exe"), 100);
+    }
+    p.f(r"Utilisateur\AppData\Roaming\nvm\nodejs-autre\x", 10);
+    let lien = p.bac.chemin("nodejs");
+    jonction(&lien, &p.bac.chemin(r"Utilisateur\AppData\Roaming\nvm\v20.11.0"));
+    let settings = format!(
+        "root: {}\r\npath: {}\r\n",
+        chemins_sans_prefixe(&p.bac.chemin(r"Utilisateur\AppData\Roaming\nvm")).display(),
+        chemins_sans_prefixe(&lien).display()
+    );
+    p.bac.fichier(r"Utilisateur\AppData\Roaming\nvm\settings.txt", settings.as_bytes());
+
+    let c = p.catalogue();
+    assert_eq!(libelles(&p.emplacements(&c, "squirrel-anciennes")), [r"Appli\app-1.0.0", r"Appli\app-1.2.0"]);
+    assert_eq!(libelles(&p.emplacements(&c, "lm-studio-moteurs")), ["moteur-a-1.0.0", "moteur-b-1.0.0"]);
+    assert_eq!(libelles(&p.emplacements(&c, "jetbrains-reglages-anciens")), ["WebStorm2025.1"]);
+    assert_eq!(libelles(&p.emplacements(&c, "vscode-extensions-anciennes")), ["autre.ext-0.1.0", "editeur.ext-2.0.0"]);
+    assert_eq!(libelles(&p.emplacements(&c, "gradle-anciennes")), ["gradle-8.5-bin"]);
+    assert_eq!(libelles(&p.emplacements(&c, "nvm-anciennes")), ["Node.js 18.20.4", "Node.js 22.1.0"]);
+    for id in
+        ["squirrel-anciennes", "lm-studio-moteurs", "jetbrains-reglages-anciens", "gradle-anciennes", "nvm-anciennes"]
+    {
+        assert!(p.emplacements(&c, id).iter().all(|e| e.methode == Methode::Dossier), "{id}");
+    }
+
+    // Préférences de LM Studio illisibles : rien n'est proposé.
+    p.bac.fichier(preferences, b"{ pas du json");
+    assert!(p.emplacements(&p.catalogue(), "lm-studio-moteurs").is_empty());
+    // Sans version active connue de nvm : rien.
+    p.bac.fichier(r"Utilisateur\AppData\Roaming\nvm\settings.txt", b"arch: 64\r\n");
+    assert!(p.emplacements(&p.catalogue(), "nvm-anciennes").is_empty());
+}
+
+#[test]
 fn une_regle_dediee_prend_le_pas_sur_la_generique() {
     let p = Profil::nouveau();
     let opera = r"Utilisateur\AppData\Local\Opera Software\Opera Stable";

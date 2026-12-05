@@ -8,7 +8,7 @@ import { barre, frise } from "./graphiques";
 import { I } from "./icones";
 import { chargerIcones, iconeConnue } from "./icones-programmes";
 import { badge, CATEGORIES, vignette } from "./reperes";
-import type { ProgrammeVue, ResteVue } from "./types";
+import type { AncienneVue, ProgrammeVue, ResteVue } from "./types";
 import { ouvrirApercu } from "./vider";
 
 let liste: ProgrammeVue[] = [];
@@ -16,7 +16,7 @@ let erreurStore: string | null = null;
 const tailles = new Map<string, number>();
 let charge = false;
 let enCours: Promise<void> | null = null;
-let auChargement: (n: number) => void = () => {};
+let auChargement: (n: number, anciennes: number) => void = () => {};
 
 /** Le programme dont l'assistant est ouvert, et l'attente de sa fin. */
 let courant: ProgrammeVue | null = null;
@@ -34,6 +34,17 @@ const PROTECTION: Record<string, { texte: string; icone: string }> = {
   "partie-de-windows": { texte: "Fait partie de Windows", icone: I.couches },
   partage: { texte: "Partagé par d’autres programmes", icone: I.lien },
 };
+
+const NIVEAU_ANCIENNE: Record<AncienneVue["niveau"], { texte: string; classe: string }> = {
+  remplacee: { texte: "Remplacée", classe: "ui-badge--secondary" },
+  "a-verifier": { texte: "À vérifier", classe: "ui-badge--warning" },
+};
+
+/** L’ancienne version que montre la ligne, tant que la récente est dans la liste (spec 021). */
+function ancienneDe(p: ProgrammeVue): AncienneVue | null {
+  const a = p.ancienne;
+  return a && liste.some((x) => x.id === a.recente_id) ? a : null;
+}
 
 function statut(html: string) {
   $("#statut-programmes").innerHTML = html;
@@ -53,8 +64,10 @@ function tailleDe(p: ProgrammeVue): { texte: string; valeur: number } {
 /** La plus grosse taille de la liste affichée : chaque programme s'y compare. */
 let plusGros = 0;
 
-function ligne(p: ProgrammeVue): string {
-  const meta = [CATEGORIES[p.categorie]?.nom, p.editeur, p.version, p.date ? `${p.date_approximative ? "vers le " : "installé le "}${p.date.split("-").reverse().join("/")}` : null, PORTEE[p.portee]]
+/** Une ligne de la liste ; dans la carte « Anciennes versions », la version récente et le conseil. */
+function ligne(p: ProgrammeVue, carte = false): string {
+  const ancienne = ancienneDe(p);
+  const meta = [carte ? null : CATEGORIES[p.categorie]?.nom, p.editeur, p.version, p.date ? `${p.date_approximative ? "vers le " : "installé le "}${p.date.split("-").reverse().join("/")}` : null, PORTEE[p.portee]]
     .filter(Boolean)
     .map((m) => echapper(String(m)))
     .join(" · ");
@@ -62,6 +75,15 @@ function ligne(p: ProgrammeVue): string {
   const protection = p.protection
     ? badge("ui-badge--secondary", PROTECTION[p.protection].icone, PROTECTION[p.protection].texte)
     : "";
+  const vieille = !ancienne
+    ? ""
+    : carte
+      ? badge(NIVEAU_ANCIENNE[ancienne.niveau].classe, ancienne.niveau === "remplacee" ? I.coche : I.alerte, NIVEAU_ANCIENNE[ancienne.niveau].texte)
+      : badge("ui-badge--outline", I.historique, "Ancienne version");
+  const conseil =
+    carte && ancienne
+      ? `<span class="programme__conseil">Plus récente, déjà installée&nbsp;: <strong>${echapper(ancienne.recente)}</strong>. ${echapper(ancienne.conseil)}</span>`
+      : "";
   const parametres =
     p.protection === null || p.protection === "necessaire-a-clean"
       ? `<button type="button" class="ui-btn ui-btn--link ui-btn--sm" data-outil="applis">Ouvrir les Paramètres</button>`
@@ -70,7 +92,7 @@ function ligne(p: ProgrammeVue): string {
     ? `<span class="ui-note programme__refus">${echapper(p.refus.charAt(0).toUpperCase() + p.refus.slice(1))}</span>${parametres}`
     : `<button type="button" class="ui-btn ui-btn--outline ui-btn--sm" data-desinstaller="${echapper(p.id)}" aria-label="Désinstaller ${echapper(p.nom)}">Désinstaller…</button>`;
   return `<li class="programme" data-id="${echapper(p.id)}">
-    <div class="programme__corps avec-vignette">${vignette({ categorie: p.categorie, cle: `programme:${p.id}`, icone: iconeConnue(`programme:${p.id}`) })}<span class="programme__nom">${echapper(p.nom)}</span>${protection}<span class="programme__meta">${meta}</span></div>
+    <div class="programme__corps avec-vignette">${vignette({ categorie: p.categorie, cle: `programme:${p.id}`, icone: iconeConnue(`programme:${p.id}`) })}<span class="programme__nom">${echapper(p.nom)}</span>${protection}${vieille}<span class="programme__meta">${meta}</span>${conseil}</div>
     <div class="programme__taille"><span class="chiffre">${t.texte}</span>${t.valeur && plusGros ? barre(t.valeur / plusGros) : ""}</div>
     <div class="programme__action">${action}</div>
   </li>`;
@@ -92,12 +114,30 @@ function rendre() {
       : `${nombre(liste.length)} ${pluriel(liste.length, "programme installé", "programmes installés")}.`
     : "";
   $("#liste-programmes").innerHTML = visibles.length
-    ? visibles.map(ligne).join("")
+    ? visibles.map((p) => ligne(p)).join("")
     : charge
       ? `<li class="vide">${I.rechercheVide}<span>Aucun programme ne correspond.</span></li>`
       : "";
   chargerIcones($("#liste-programmes"));
+  rendreAnciennes();
   if (erreurStore) statut(alerte("Applis du Store non lues", echapper(erreurStore), "info"));
+}
+
+const anciennes = () => liste.filter((p) => ancienneDe(p) !== null);
+
+/** La carte « Anciennes versions » (spec 021) : toujours la liste entière, sans le filtre de recherche. */
+function rendreAnciennes() {
+  const vieilles = anciennes().sort((a, b) => tailleDe(b).valeur - tailleDe(a).valeur);
+  $("#carte-anciennes").hidden = vieilles.length === 0;
+  const n = vieilles.length;
+  // Une somme seulement quand chaque taille est mesurée : jamais une taille déclarée comptée comme mesurée.
+  const mesurees = vieilles.every((p) => tailles.has(p.id));
+  const total = vieilles.reduce((s, p) => s + (tailles.get(p.id) ?? 0), 0);
+  $("#resume-anciennes").textContent = n
+    ? `${nombre(n)} ${pluriel(n, "programme installé", "programmes installés")} à côté d’une version plus récente du même programme${mesurees && total ? `, ${taille(total)} en tout` : ""}. Chacune se désinstalle par l’assistant de son éditeur.`
+    : "";
+  $("#liste-anciennes").innerHTML = vieilles.map((p) => ligne(p, true)).join("");
+  chargerIcones($("#liste-anciennes"));
 }
 
 /** Lit la liste (lecture seule), puis mesure les dossiers au fil de l'eau. */
@@ -112,12 +152,13 @@ export function chargerProgrammes(): Promise<void> {
       charge = true;
       statut("");
       rendre();
-      auChargement(liste.length);
+      auChargement(liste.length, anciennes().length);
       void api
         .mesurerProgrammes((t) => {
           tailles.set(t.id, t.taille);
-          const cellule = document.querySelector(`.programme[data-id="${CSS.escape(t.id)}"] .programme__taille .chiffre`);
-          if (cellule) cellule.textContent = taille(t.taille);
+          for (const cellule of document.querySelectorAll(`.programme[data-id="${CSS.escape(t.id)}"] .programme__taille .chiffre`)) {
+            cellule.textContent = taille(t.taille);
+          }
         })
         .catch(() => {})
         .then(() => {
@@ -311,15 +352,17 @@ function apercuRestes() {
   void ouvrirApercu({ preparer: () => api.preparerRestes(p.id, cles), apres: () => {} });
 }
 
-export function brancherProgrammes(surChargement: (n: number) => void) {
+export function brancherProgrammes(surChargement: (n: number, anciennes: number) => void) {
   auChargement = surChargement;
   $("#cherche-programme").addEventListener("input", rendre);
   $("#tri-programmes").addEventListener("change", rendre);
-  $("#liste-programmes").addEventListener("click", (e) => {
+  const desinstaller = (e: Event) => {
     const b = (e.target as HTMLElement).closest<HTMLElement>("[data-desinstaller]");
     const p = b && liste.find((x) => x.id === b.dataset.desinstaller);
     if (p) ouvrirConfirmation(p);
-  });
+  };
+  $("#liste-programmes").addEventListener("click", desinstaller);
+  $("#liste-anciennes").addEventListener("click", desinstaller);
   const dialogue = $<HTMLDialogElement>("#dlg-desinstaller");
   dialogue.addEventListener("click", (e) => {
     const b = (e.target as HTMLElement).closest<HTMLElement>("button");

@@ -73,6 +73,12 @@ pub enum Source {
     AnciennesVersions,
     /// Chaînes d'outils de rustup autres que celle par défaut.
     Rustup,
+    /// Dossiers `app-x.y.z` des applis mises à jour par Squirrel, sauf le plus récent (spec 021).
+    Squirrel,
+    /// Anciennes versions des moteurs de LM Studio, sauf la plus récente et celle choisie (spec 021).
+    LmStudio,
+    /// Versions de Node.js installées par nvm, sauf l'active (spec 021).
+    Nvm,
     /// Disques virtuels des distributions WSL (registre de l'utilisateur).
     Wsl,
     /// Disque virtuel de Docker Desktop (d'après ses réglages).

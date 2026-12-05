@@ -1,0 +1,10 @@
+# Source : lmstudio.ai/docs (moteurs dans .lmstudio\extensions\backends, choix dans .internal\backend-preferences)
+id = "lm-studio-moteurs"
+famille = "ia"
+nom = "LM Studio : anciennes versions des moteurs"
+niveau = "se-recree"
+consequence = "LM Studio garde la version la plus récente de chaque moteur et celle que vous avez choisie ; une ancienne se retélécharge depuis sa page des moteurs."
+methode = "dossier"
+source = "lm-studio"
+emplacements = ['%USERPROFILE%\.lmstudio']
+programmes = ["LM Studio.exe", "lms.exe", "llama-server.exe"]

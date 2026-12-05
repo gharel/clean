@@ -1,0 +1,9 @@
+# Source : jetbrains.com/help/idea/directories-used-by-the-ide-to-store-settings-caches-plugins-and-logs.html
+id = "jetbrains-reglages-anciens"
+famille = "dev"
+nom = "JetBrains : réglages des anciennes versions"
+niveau = "a-verifier"
+consequence = "Une version plus récente du même IDE est installée et a repris ces réglages à son premier lancement ; seuls ceux de l’ancienne partent."
+methode = "dossier"
+source = "anciennes-versions"
+emplacements = ['%APPDATA%\JetBrains']

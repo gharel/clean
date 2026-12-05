@@ -1,0 +1,10 @@
+# Source : docs.gradle.org/current/userguide/gradle_wrapper.html (wrapper/dists)
+id = "gradle-anciennes"
+famille = "dev"
+nom = "Gradle : anciennes distributions"
+niveau = "se-recree"
+consequence = "Un projet qui demande une de ces versions la retélécharge à sa prochaine construction."
+methode = "dossier"
+source = "anciennes-versions"
+emplacements = ['%GRADLE_USER_HOME%\wrapper\dists', '%USERPROFILE%\.gradle\wrapper\dists']
+programmes = ["java.exe"]

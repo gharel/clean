@@ -1,0 +1,10 @@
+# Source : github.com/coreybutler/nvm-windows (settings.txt : root et path)
+id = "nvm-anciennes"
+famille = "dev"
+nom = "Node.js : versions installées par nvm"
+niveau = "a-verifier"
+consequence = "La version active est gardée ; « nvm install » remet une version retirée."
+methode = "dossier"
+source = "nvm"
+emplacements = ['%NVM_HOME%', '%APPDATA%\nvm']
+programmes = ["node.exe"]

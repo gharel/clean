@@ -6,6 +6,7 @@
 #![deny(unsafe_code)]
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
+pub mod anciennes;
 pub mod apercu;
 pub mod catalogue;
 pub mod categories;

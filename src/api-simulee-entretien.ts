@@ -111,6 +111,7 @@ function programme(
     protection: null,
     lanceur: null,
     categorie: categorieDe(id),
+    ancienne: null,
     mesure: null,
     restes: [],
     ...options,
@@ -145,6 +146,30 @@ const PROGRAMMES: Faux[] = [
   }),
   programme("hklm:GIMP-2_is1", "GIMP 2.10.38", "The GIMP Team", "2.10.38", "2024-05-05", "tous", 390 * MO, String.raw`C:\Program Files\GIMP 2\uninst\unins000.exe`, {
     mesure: 402 * MO,
+    ancienne: {
+      recente_id: "hklm:GIMP-3_is1",
+      recente: "GIMP 3.0.4",
+      niveau: "a-verifier",
+      conseil: "Une version plus récente est installée à côté. Vérifiez qu’aucun projet ni fichier ne demande encore celle-ci.",
+    },
+  }),
+  programme("hklm:GIMP-3_is1", "GIMP 3.0.4", "The GIMP Team", "3.0.4", "2026-06-02", "tous", 420 * MO, String.raw`C:\Program Files\GIMP 3\uninst\unins000.exe`, {
+    mesure: 431 * MO,
+  }),
+  programme("hklm:Atelier Photo 2026", "Atelier Photo Exemple 2026", "Exemple Logiciels", "27.11.1", "2025-10-14", "tous", 3.1 * GO, String.raw`C:\Program Files\Exemple\Atelier Photo 2026\Uninstall.exe`, {
+    mesure: 3.2 * GO,
+    ancienne: {
+      recente_id: "hklm:Atelier Photo 2027",
+      recente: "Atelier Photo Exemple 2027 28.0",
+      niveau: "remplacee",
+      conseil: "La suite garde l’ancienne version après une mise à jour ; la récente ouvre les mêmes fichiers et reprend vos préférences.",
+    },
+    restes: [
+      { chemin: String.raw`${P}\AppData\Roaming\Exemple\Atelier Photo 2026`, coche: false, deplacable: true, donnees: false, taille: 120 * MO },
+    ],
+  }),
+  programme("hklm:Atelier Photo 2027", "Atelier Photo Exemple 2027", "Exemple Logiciels", "28.0", "2026-11-20", "tous", 3.4 * GO, String.raw`C:\Program Files\Exemple\Atelier Photo 2027\Uninstall.exe`, {
+    mesure: 3.5 * GO,
   }),
   programme("hklm:{11111111-2222-3333-4444-555555555555}", "LibreOffice 24.8", "The Document Foundation", "24.8.3.2", "2024-12-01", "tous", 620 * MO, String.raw`C:\Windows\System32\msiexec.exe /x {11111111-2222-3333-4444-555555555555}`, {
     mesure: 655 * MO,
@@ -472,7 +497,11 @@ function iconeSimulee(cle: string): string | null {
 }
 
 
-const vueProgramme = ({ mesure: _m, restes: _r, ...p }: Faux): ProgrammeVue => p;
+// Une ancienne version ne l’est plus quand la récente a été désinstallée.
+const vueProgramme = ({ mesure: _m, restes: _r, ...p }: Faux): ProgrammeVue => ({
+  ...p,
+  ancienne: p.ancienne && PROGRAMMES.some((x) => x.id === p.ancienne?.recente_id) ? p.ancienne : null,
+});
 
 export function entretienSimule(c: Contexte): Entretien & { restes: (programmeId: string, cles: string[]) => number } {
   const { scenario, noter, journal, reglages } = c;
