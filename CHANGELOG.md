@@ -2,7 +2,7 @@
 
 Ce qui change pour vous, version par version. Les versions sont publiées sur la page [Releases](https://github.com/gharel/clean/releases) du dépôt.
 
-## À venir
+## 0.7.0 (6 décembre 2026)
 
 - **Retours d'usage n° 3** : le Nettoyage retient vos cases cochées d'un lancement à l'autre, pour nettoyer la même chose la fois suivante ; « Tout cocher » et « Tout décocher » agissent sur ce qui est affiché, « Réinitialiser » reprend la sélection de l'ouverture. Un interrupteur masque les éléments vides (0 octet), activé par défaut. Les doublons ont leur écran, dans la section Nettoyer : sans analyse du disque depuis l'ouverture, Clean l'analyse d'abord, puis compare. Chaque analyse et chaque recherche dit sa date de la même façon (« il y a 3 minutes », « il y a 4 jours », puis la date), retenue d'un lancement à l'autre et reprise au Bilan, où une barre suit l'analyse en cours. Le panneau des activités a les marges des autres blocs, et les libellés suivent une seule règle (« Chercher les mises à jour » pour les logiciels comme pour les pilotes, « Relancer l'analyse », « Arrêter l'analyse »).
 
