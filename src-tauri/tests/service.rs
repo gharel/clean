@@ -375,7 +375,9 @@ fn aucune_commande_ne_prend_de_chemin() {
                 // Vitesse (spec 015) : mesurer aussi le processeur, ou non ; spec 020 : un geste d'une
                 // liste fermée (enum), fait seulement si la dernière mesure le propose.
                 || parametre == "processus: bool"
-                || parametre == "geste: Geste";
+                || parametre == "geste: Geste"
+                // Spec 023 : laisser de côté ce que retiennent les programmes ouverts, ou non.
+                || parametre == "laisser: Option<bool>";
             assert!(permis, "paramètre non prévu dans une commande : {parametre}");
         }
     }

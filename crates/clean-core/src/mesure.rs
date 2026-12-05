@@ -79,9 +79,11 @@ struct Lien {
     vus: u32,
 }
 
-struct Etat {
+struct Etat<'c> {
     total: Mutex<Mesure>,
     liens_physiques: Mutex<HashMap<IdFichier, Lien>>,
+    /// Fichiers comptés en cours de route (progression de l'aperçu, spec 023).
+    compteur: Option<&'c std::sync::atomic::AtomicU64>,
 }
 
 /// Mesure exacte d'un fichier ou d'un dossier. Le chemin devrait être canonique (`\\?\…`) pour
@@ -93,7 +95,16 @@ pub fn mesurer(racine: &Path) -> Mesure {
 /// Comme [`mesurer`], sans les entrées de premier niveau nommées dans `exclure`
 /// (« claude » dans Temp, qui a sa propre règle).
 pub fn mesurer_sauf(racine: &Path, exclure: &[String]) -> Mesure {
-    let etat = Etat { total: Mutex::new(Mesure::vide(true)), liens_physiques: Mutex::new(HashMap::new()) };
+    mesurer_compte_sauf(racine, exclure, None)
+}
+
+/// Comme [`mesurer`], en ajoutant à `compteur` les fichiers au fil de la mesure.
+pub fn mesurer_compte(racine: &Path, compteur: Option<&std::sync::atomic::AtomicU64>) -> Mesure {
+    mesurer_compte_sauf(racine, &[], compteur)
+}
+
+fn mesurer_compte_sauf(racine: &Path, exclure: &[String], compteur: Option<&std::sync::atomic::AtomicU64>) -> Mesure {
+    let etat = Etat { total: Mutex::new(Mesure::vide(true)), liens_physiques: Mutex::new(HashMap::new()), compteur };
     match fs::symlink_metadata(racine) {
         Ok(meta) if meta.file_attributes() & win::ATTR_REPARSE != 0 => {
             if let Ok(mut total) = etat.total.lock() {
@@ -109,6 +120,9 @@ pub fn mesurer_sauf(racine: &Path, exclure: &[String]) -> Mesure {
         Ok(meta) => {
             let mut locale = Mesure::vide(true);
             compter_fichier(racine, &meta, &etat, &mut locale);
+            if let Some(c) = etat.compteur {
+                c.fetch_add(locale.fichiers, std::sync::atomic::Ordering::Relaxed);
+            }
             if let Ok(mut total) = etat.total.lock() {
                 total.ajouter(&locale);
             }
@@ -133,7 +147,7 @@ pub fn mesurer_sauf(racine: &Path, exclure: &[String]) -> Mesure {
     mesure
 }
 
-fn parcourir<'a>(dossier: &Path, exclure: &[String], etat: &'a Etat, portee: &rayon::Scope<'a>) {
+fn parcourir<'a>(dossier: &Path, exclure: &[String], etat: &'a Etat<'a>, portee: &rayon::Scope<'a>) {
     let mut locale = Mesure::vide(true);
     match fs::read_dir(dossier) {
         Ok(entrees) => {
@@ -163,12 +177,15 @@ fn parcourir<'a>(dossier: &Path, exclure: &[String], etat: &'a Etat, portee: &ra
         }
         Err(_) => locale.erreurs += 1,
     }
+    if let Some(c) = etat.compteur {
+        c.fetch_add(locale.fichiers, std::sync::atomic::Ordering::Relaxed);
+    }
     if let Ok(mut total) = etat.total.lock() {
         total.ajouter(&locale);
     }
 }
 
-fn compter_fichier(chemin: &Path, meta: &fs::Metadata, etat: &Etat, locale: &mut Mesure) {
+fn compter_fichier(chemin: &Path, meta: &fs::Metadata, etat: &Etat<'_>, locale: &mut Mesure) {
     let attributs = meta.file_attributes();
     if attributs & win::ATTR_REPARSE != 0 && meta.is_symlink() {
         locale.liens += 1;

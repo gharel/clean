@@ -4,7 +4,8 @@
 // (l'assistant est annulé), pc-gere (PC géré par une organisation), disque-alerte (Windows
 // signale un disque), sante-illisible, et pour la vitesse : vitesse-en-ordre, vitesse-illisible
 // (Windows ne répond à rien), vitesse-lente (la mesure attend qu'on l'annule), vitesse-gestes (les
-// trois gestes de la spec 020 proposés) ; uac-refusee refuse aussi TRIM et la durée du démarrage.
+// trois gestes de la spec 020 proposés) ; uac-refusee refuse aussi TRIM et la durée du démarrage ;
+// maj-lente (chaque mise à jour dure 3 secondes, spec 023).
 import type {
   Api,
   ApercuVue,
@@ -112,6 +113,8 @@ function programme(
     lanceur: null,
     categorie: categorieDe(id),
     ancienne: null,
+    // Le dossier de l'exécutable de désinstallation, comme le ferait le cœur (spec 023).
+    dossier: portee !== "store" && geste && /^[A-Z]:\\/.test(geste) ? geste.replace(/\\[^\\]+$/, "") : null,
     mesure: null,
     restes: [],
     ...options,
@@ -460,6 +463,7 @@ type Entretien = Pick<
   | "programmes"
   | "mesurerProgrammes"
   | "desinstallerProgramme"
+  | "ouvrirDossierProgramme"
   | "verifierProgramme"
   | "restesProgramme"
   | "preparerRestes"
@@ -558,6 +562,11 @@ export function entretienSimule(c: Contexte): Entretien & { restes: (programmeId
         surTaille({ id: p.id, taille: Math.floor(p.mesure) });
       }
     },
+    async ouvrirDossierProgramme(id) {
+      noter("ouvrir_dossier_programme", { id });
+      const p = PROGRAMMES.find((x) => x.id === id);
+      if (!p?.dossier) throw `Le dossier de ${p?.nom ?? "ce programme"} n’est pas connu.`;
+    },
     async desinstallerProgramme(id) {
       noter("desinstaller_programme", { id });
       const p = PROGRAMMES.find((x) => x.id === id);
@@ -623,6 +632,8 @@ export function entretienSimule(c: Contexte): Entretien & { restes: (programmeId
         corbeille: { ...c.corbeille },
         agrandir: null,
         blocages: [],
+        bloquants: [],
+        laisser: false,
         avertissements: [],
       };
       return vue;
@@ -713,7 +724,8 @@ export function entretienSimule(c: Contexte): Entretien & { restes: (programmeId
           continue;
         }
         surEtape({ id: l.id, etat: "en-cours", message: null, fait: i, total });
-        await attendre(250);
+        // `?scenario=maj-lente` : une mise à jour de 3 secondes, pour voir la file avancer (spec 023).
+        await attendre(scenario === "maj-lente" ? 3000 : 250);
         let etat: "faite" | "redemarrage" | "echec" = "faite";
         let message: string | null = null;
         if (l.ouvert) {

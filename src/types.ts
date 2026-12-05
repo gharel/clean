@@ -102,7 +102,38 @@ export interface ApercuVue {
   /** Quand tout ne tient pas : la plus petite taille proposée (en Go) qui suffirait. */
   agrandir: number | null;
   blocages: string[];
+  /** Les programmes ouverts qui bloquent, décrits (spec 023). */
+  bloquants: BloquantVue[];
+  /** Préparé en laissant de côté ce que retiennent les programmes ouverts. */
+  laisser: boolean;
   avertissements: string[];
+}
+
+/** Un programme ouvert qui bloque l'aperçu (spec 023). */
+export interface BloquantVue {
+  nom: string;
+  exemplaires: number;
+  regles: string[];
+  elements: number;
+  taille: number;
+  /** Clean peut lui demander de se fermer, comme un clic sur sa croix (ADR 0011). */
+  fermable: boolean;
+}
+
+/** Préparation d'un aperçu (spec 023) : `fait` sur `total`, pondérés par les fichiers. */
+export interface AvanceeApercu {
+  fait: number;
+  total: number;
+  fichiers: number;
+  nom: string;
+}
+
+/** Ce qu'a donné une demande de fermeture polie (ADR 0011). */
+export interface Fermeture {
+  demandes: string[];
+  fermes: string[];
+  restes: string[];
+  refuses: string[];
 }
 
 export interface RapportVue {
@@ -119,7 +150,7 @@ export interface EntreeJournal {
   regle: string;
   nom: string;
   /** « corbeille », « compacte » (aucune donnée retirée), « definitif » (Docker), et l’entretien du PC. */
-  action: "corbeille" | "compacte" | "definitif" | "desinstalle" | "demarrage-desactive" | "demarrage-reactive" | "mis-a-jour" | "geste";
+  action: "corbeille" | "compacte" | "definitif" | "desinstalle" | "demarrage-desactive" | "demarrage-reactive" | "mis-a-jour" | "geste" | "fermeture";
   /** Ce qui s’est passé, en clair, pour l’entretien du PC. */
   detail?: string | null;
   deplace: number;
@@ -401,6 +432,8 @@ export interface ProgrammeVue {
   categorie: Categorie;
   /** Ancienne version installée à côté d’une plus récente (spec 021). */
   ancienne: AncienneVue | null;
+  /** Son dossier, que « Ouvrir le dossier » montre dans l'Explorateur (spec 023). */
+  dossier: string | null;
 }
 
 /** Une ancienne version : celle qui la remplace, son niveau et son conseil (spec 021). */
@@ -657,7 +690,9 @@ export interface Api {
   espace(): Promise<Espace>;
   etatCorbeille(): Promise<EtatCorbeille>;
   /** « regle » (tout ce qu’on peut vider) ou « regle/cle » (un emplacement). */
-  preparer(choix: string[]): Promise<ApercuVue>;
+  preparer(choix: string[], laisser?: boolean, surAvancee?: (a: AvanceeApercu) => void): Promise<ApercuVue>;
+  /** Demande aux programmes qui bloquaient l'aperçu `id` de se fermer (ADR 0011). */
+  fermerBloquants(id: number): Promise<Fermeture>;
   executer(id: number, surAvancement: (a: Avancement) => void): Promise<RapportVue>;
   journal(): Promise<EntreeJournal[]>;
   demanderVidage(): Promise<DemandeVidage>;
@@ -701,6 +736,8 @@ export interface Api {
   programmes(): Promise<ProgrammesVue>;
   mesurerProgrammes(surTaille: (t: TailleProgramme) => void): Promise<void>;
   desinstallerProgramme(id: string): Promise<DesinstallationVue>;
+  /** Ouvre le dossier d'un programme dans l'Explorateur (spec 023), revérifié par le cœur. */
+  ouvrirDossierProgramme(id: string): Promise<void>;
   verifierProgramme(id: string): Promise<boolean>;
   restesProgramme(id: string): Promise<ResteVue[]>;
   preparerRestes(id: string, cles: string[]): Promise<ApercuVue>;

@@ -6,10 +6,12 @@
 // interdit en dossier de projets), rapide-ouverture (le scan rapide se lance à l'ouverture),
 // docker-ouvert (Docker Desktop tourne : compactage bloqué, retrait possible), creux-refuse (WSL
 // refuse le mode creux : compactage classique), rappel-refuse (la tâche du rappel est refusée),
-// doublons-vide (aucun doublon). Ceux de l'entretien du PC : voir api-simulee-entretien.ts.
+// doublons-vide (aucun doublon), apercu-lent (préparation de l'aperçu ralentie, spec 023). Ceux
+// de l'entretien du PC : voir api-simulee-entretien.ts.
 import type {
   Api,
   ApercuVue,
+  BloquantVue,
   CompactageVue,
   CorbeilleReglee,
   EmplacementMesure,
@@ -28,6 +30,9 @@ const GO = 1024 ** 3;
 const MO = 1024 ** 2;
 const scenario = new URLSearchParams(location.search).get("scenario") ?? "normal";
 const attendre = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** Aperçus dont un programme bloquant peut être fermé, et l'éditeur fictif une fois fermé. */
+const fermables = new Set<number>();
+let editeurFerme = false;
 const maintenant = () => Math.floor(Date.now() / 1000);
 
 const reglages: ReglagesVue = {
@@ -337,26 +342,56 @@ export const api: Api = {
     noter("etat_corbeille");
     return { ...corbeille };
   },
-  async preparer(choix) {
-    noter("preparer", { regles: choix });
-    await attendre(150);
+  async preparer(choix, laisser = false, surAvancee = () => {}) {
+    noter("preparer", { regles: choix, laisser });
     const retenus = choisir(choix);
+    // Progression : pondérée par les fichiers de chaque emplacement (spec 023).
+    const taches = retenus.flatMap(([regle, liste]) => liste.map((e) => ({ nom: regle.nom, poids: Math.max(1, e.fichiers) })));
+    const total = taches.reduce((s, t) => s + t.poids, 0);
+    const lent = scenario === "apercu-lent";
+    let fait = 0;
+    for (const t of taches) {
+      for (const part of [0, 0.5]) {
+        surAvancee({ fait: fait + Math.floor(t.poids * part), total, fichiers: fait + Math.floor(t.poids * part), nom: t.nom });
+        await attendre(lent ? 700 : 25);
+      }
+      fait += t.poids;
+    }
+    surAvancee({ fait: total, total, fichiers: total, nom: "" });
+    // `?scenario=programme` : node.exe utilise un dossier de npx (sans fenêtre) et un éditeur
+    // de code fictif tient la règle de son cache (avec fenêtre, fermable).
+    const bloque = scenario === "programme";
+    const editeurOuvert = bloque && !editeurFerme;
     const groupes = retenus.flatMap(([regle, liste]) =>
-      liste.map((e) => ({
-        regle: regle.id,
-        nom: e.libelle ? `${regle.nom} : ${e.libelle}` : regle.nom,
-        emplacement: e.chemin,
-        elements: [
+      liste.map((e) => {
+        const nom = e.libelle ? `${regle.nom} : ${e.libelle}` : regle.nom;
+        if (laisser && editeurOuvert && regle.id === "npm") {
+          return { regle: regle.id, nom, emplacement: e.chemin, elements: [], laisses: [], taille: 0, refus: "laissé de côté : Editeur.exe est ouvert" };
+        }
+        const elements = [
           { chemin: `${e.chemin}\\_cacache`, taille: Math.floor(e.taille * 0.8), fichiers: Math.floor(e.fichiers * 0.8), dossier: true },
           { chemin: `${e.chemin}\\journal.log`, taille: e.taille - Math.floor(e.taille * 0.8), fichiers: 1, dossier: false },
-        ],
-        laisses: regle.id === "temp" ? [{ chemin: `${e.chemin}\\claude`, raison: "exclu par la règle" }] : [],
-        taille: e.taille,
-        refus: null,
-      })),
+        ];
+        const laisses = regle.id === "temp" ? [{ chemin: `${e.chemin}\\claude`, raison: "exclu par la règle" }] : [];
+        if (laisser && bloque && regle.id === "npx") {
+          const [utilise] = elements.splice(0, 1);
+          laisses.push({ chemin: utilise.chemin, raison: "utilisé par node.exe" });
+        }
+        return { regle: regle.id, nom, emplacement: e.chemin, elements, laisses, taille: elements.reduce((s, x) => s + x.taille, 0), refus: null };
+      }),
     );
     const taille = groupes.reduce((s, g) => s + g.taille, 0);
-    const programmes = scenario === "programme" ? ["node.exe (18 fois)"] : [];
+    const bloquants: BloquantVue[] = [];
+    if (bloque && !laisser) {
+      const npx = groupes.find((g) => g.regle === "npx");
+      if (npx) bloquants.push({ nom: "node.exe", exemplaires: 18, regles: [npx.nom], elements: 1, taille: npx.elements[0]?.taille ?? 0, fermable: false });
+      const npm = groupes.filter((g) => g.regle === "npm");
+      if (editeurOuvert && npm.length) {
+        bloquants.push({ nom: "Editeur.exe", exemplaires: 1, regles: [npm[0].nom], elements: npm.reduce((s, g) => s + g.elements.length, 0), taille: npm.reduce((s, g) => s + g.taille, 0), fermable: true });
+      }
+      if (!bloquants.length) bloquants.push({ nom: "node.exe", exemplaires: 18, regles: [], elements: 1, taille: 0, fermable: false });
+    }
+    const programmes = bloquants.map((b) => (b.exemplaires > 1 ? `${b.nom} (${b.exemplaires} fois)` : b.nom));
     const blocages: string[] = [];
     if (programmes.length) blocages.push(`Fermez d’abord : ${programmes.join(", ")}.`);
     if (taille > corbeille.max) blocages.push("Tout ne tient pas dans la corbeille : 1,0 Go au plus. Agrandissez-la ou cochez moins à la fois.");
@@ -372,9 +407,23 @@ export const api: Api = {
       corbeille: { ...corbeille },
       agrandir: taille > corbeille.max ? tailleSuffisante(taille) : null,
       blocages,
+      bloquants,
+      laisser,
       avertissements: taille + corbeille.occupee > corbeille.max && !blocages.length ? ["Pour faire de la place, Windows retirera de la corbeille ses éléments les plus anciens."] : [],
     };
+    if (bloquants.some((b) => b.fermable)) fermables.add(id);
     return vue;
+  },
+  async fermerBloquants(id) {
+    noter("fermer_bloquants", { id });
+    const avait = fermables.has(id);
+    apercus.delete(id);
+    fermables.delete(id);
+    if (!avait) throw "Aucun programme ne bloquait cet aperçu.";
+    await attendre(scenario === "apercu-lent" ? 2500 : 400);
+    editeurFerme = true;
+    journal.push({ horodatage: maintenant(), regle: "apercu", nom: "Programmes qui bloquaient", action: "fermeture", detail: "Fermés à votre demande : Editeur.exe", deplace: 0, saute: 0, libere: 0 });
+    return { demandes: ["Editeur.exe"], fermes: ["Editeur.exe"], restes: [], refuses: ["node.exe"] };
   },
   async executer(id, surAvancement) {
     noter("executer", { id });
@@ -632,6 +681,8 @@ export const api: Api = {
       corbeille: { ...corbeille },
       agrandir: taille > corbeille.max ? tailleSuffisante(taille) : null,
       blocages,
+      bloquants: [],
+      laisser: false,
       avertissements: taille + corbeille.occupee > corbeille.max && !blocages.length ? ["Pour faire de la place, Windows retirera de la corbeille ses éléments les plus anciens."] : [],
     };
   },

@@ -4,6 +4,8 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type {
   Api,
+  ApercuVue,
+  AvanceeApercu,
   AvanceeDisque,
   Avancement,
   DesinstallationVue,
@@ -35,7 +37,11 @@ export const api: Api = {
     avecEvenement<MesureSauvee, LigneMesure>("mesure-ligne", surLigne, () => invoke("mesurer")),
   espace: () => invoke("espace"),
   etatCorbeille: () => invoke("etat_corbeille"),
-  preparer: (choix) => invoke("preparer", { regles: choix }),
+  preparer: (choix, laisser = false, surAvancee = () => {}) =>
+    avecEvenement<ApercuVue, AvanceeApercu>("apercu-avancee", surAvancee, () =>
+      invoke("preparer", { regles: choix, laisser }),
+    ),
+  fermerBloquants: (id) => invoke("fermer_bloquants", { id }),
   executer: (id, surAvancement) =>
     avecEvenement<RapportVue, Avancement>("avancement", surAvancement, () => invoke("executer", { id })),
   journal: () => invoke("journal"),
@@ -74,6 +80,7 @@ export const api: Api = {
   mesurerProgrammes: (surTaille) =>
     avecEvenement<void, TailleProgramme>("programme-taille", surTaille, () => invoke("mesurer_programmes")),
   desinstallerProgramme: (id) => invoke<DesinstallationVue>("desinstaller_programme", { id }),
+  ouvrirDossierProgramme: (id) => invoke("ouvrir_dossier_programme", { id }),
   verifierProgramme: (id) => invoke("verifier_programme", { id }),
   restesProgramme: (id) => invoke("restes_programme", { id }),
   preparerRestes: (id, cles) => invoke("preparer_restes", { id, cles }),

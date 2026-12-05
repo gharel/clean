@@ -53,16 +53,19 @@ function ligneLogiciel(l: LogicielVue, ecarte: boolean): string {
     l.a_cocher_soi_meme ? badge("ui-badge--secondary", I.clic, "Pilote, VPN ou runtime : à cocher vous-même") : "",
     l.explicite ? badge("ui-badge--secondary", I.clic, "Épinglé ou sur demande dans winget : à cocher vous-même") : "",
   ].join("");
+  // Pendant la file (spec 023), les cases et les boutons sont grisés jusqu'à la fin.
+  const grise = fileEnCours() ? " disabled" : "";
   const caseHtml = ecarte
     ? ""
-    : `<input type="checkbox" class="case" data-logiciel="${echapper(l.id)}" aria-label="Mettre à jour ${echapper(l.nom)}"${coches.has(l.id) ? " checked" : ""}>`;
+    : `<input type="checkbox" class="case" data-logiciel="${echapper(l.id)}" aria-label="Mettre à jour ${echapper(l.nom)}"${coches.has(l.id) ? " checked" : ""}${grise}>`;
   const bouton = ecarte
-    ? `<button type="button" class="ui-btn ui-btn--link ui-btn--sm" data-reproposer="${echapper(l.id)}">Proposer de nouveau</button>`
-    : `<button type="button" class="ui-btn ui-btn--link ui-btn--sm" data-ecarter="${echapper(l.id)}" aria-label="Ne plus proposer ${echapper(l.nom)}">Ne plus proposer</button>`;
-  return `<li class="logiciel" data-id="${echapper(l.id)}">${caseHtml}
+    ? `<button type="button" class="ui-btn ui-btn--link ui-btn--sm" data-reproposer="${echapper(l.id)}"${grise}>Proposer de nouveau</button>`
+    : `<button type="button" class="ui-btn ui-btn--link ui-btn--sm" data-ecarter="${echapper(l.id)}" aria-label="Ne plus proposer ${echapper(l.nom)}"${grise}>Ne plus proposer</button>`;
+  const enCours = file?.etats.get(l.id)?.etat === "en-cours";
+  return `<li class="logiciel${enCours ? " logiciel--en-cours" : ""}" data-id="${echapper(l.id)}">${caseHtml}
     <div class="logiciel__corps avec-vignette">${vignetteLogiciel(l)}<span class="logiciel__nom">${nom}</span>${notes}
       <span class="logiciel__version">${version(l.version, l.disponible)}</span>
-      <span class="logiciel__meta">${echapper(l.source || "winget")} · <span class="mono">${echapper(l.id)}</span></span></div>
+      <span class="logiciel__meta">${echapper(l.source || "winget")} · <span class="mono">${echapper(l.id)}</span></span>${ecarte ? "" : etatLigne(l.id)}</div>
     <div class="logiciel__action">${bouton}</div>
   </li>`;
 }
@@ -115,13 +118,15 @@ function rendreLogiciels() {
 function rendreAction() {
   const n = logiciels?.logiciels.filter((l) => coches.has(l.id)).length ?? 0;
   const action = $("#action-logiciels");
-  action.hidden = n === 0;
+  action.hidden = n === 0 || fileEnCours();
   $("#action-logiciels-texte").textContent = `${n} ${pluriel(n, "mise à jour cochée", "mises à jour cochées")}`;
   $("[data-action='apercu-logiciels']").textContent = `Mettre à jour ${n} ${pluriel(n, "programme", "programmes")}`;
 }
 
 export function chercherLogiciels(): Promise<void> {
   if (rechercheLogiciels) return rechercheLogiciels;
+  // Pas de nouvelle recherche pendant la file : la liste et ses états restent en place.
+  if (fileEnCours()) return Promise.resolve();
   const bouton = $<HTMLButtonElement>("[data-action='chercher-logiciels']");
   const annuler = $("[data-action='annuler-logiciels']");
   rechercheLogiciels = (async () => {
@@ -165,7 +170,11 @@ async function ecarter(id: string, oui: boolean) {
 
 // ---------- Aperçu et file ----------
 
-const ETATS: Record<EtapeMiseAJour["etat"], string> = {
+/** L'état d'une ligne pendant la file (spec 023). */
+type EtatLigne = EtapeMiseAJour["etat"] | "en-attente";
+
+const ETATS: Record<EtatLigne, string> = {
+  "en-attente": "En attente",
   "en-cours": "En cours…",
   faite: "Fait",
   redemarrage: "Redémarrage nécessaire",
@@ -173,20 +182,55 @@ const ETATS: Record<EtapeMiseAJour["etat"], string> = {
   "non-lancee": "Non lancée",
 };
 
+const CLASSE_ETAT: Record<EtatLigne, string> = {
+  "en-attente": "ui-badge--outline",
+  "en-cours": "ui-badge--secondary",
+  faite: "ui-badge--success",
+  redemarrage: "ui-badge--warning",
+  echec: "ui-badge--destructive",
+  "non-lancee": "ui-badge--outline",
+};
+
+/**
+ * La file en cours (spec 023) : elle tourne dans l'écran, sans dialogue qui bloque le reste de
+ * Clean. Le dialogue ne sert qu'à confirmer.
+ */
+interface FileMaj {
+  choisis: LogicielVue[];
+  etats: Map<string, { etat: EtatLigne; message: string | null }>;
+  fait: number;
+  total: number;
+  courant: string | null;
+  debutCourant: number;
+  resume: ResumeMisesAJour | null;
+  erreur: string | null;
+  arretDemande: boolean;
+  /** La liste suit la ligne en cours, tant que vous ne faites pas défiler vous-même. */
+  suivre: boolean;
+}
+let file: FileMaj | null = null;
+let minuteur = 0;
+
+const fileEnCours = () => file !== null && file.resume === null && file.erreur === null;
+
+/** « 2 sur 5 » pour la navigation, pendant la file. */
+export const avanceeFile = () => (file && fileEnCours() ? { fait: file.fait, total: file.total } : null);
+
 function dialogue(corps: string, pied: string) {
   $("#maj-corps").innerHTML = corps;
   $("#maj-pied").innerHTML = pied;
 }
 
 function ouvrirApercu(ids: string[]) {
-  if (!logiciels) return;
+  if (!logiciels || fileEnCours()) return;
   const choisis = logiciels.logiciels.filter((l) => ids.includes(l.id));
   if (!choisis.length) return;
   const d = $<HTMLDialogElement>("#dlg-maj");
   $("#maj-titre").textContent = `Mettre à jour ${choisis.length} ${pluriel(choisis.length, "programme", "programmes")}\u00a0?`;
+  // Une liste simple : seul le corps du dialogue défile (spec 023, plus de double ascenseur).
   dialogue(
-    `<p>${choisis.length} ${pluriel(choisis.length, "installation", "installations, une à une")}&nbsp;: comptez plusieurs minutes.</p>
-    <ul class="dialogue__liste" tabindex="0" aria-label="Programmes mis à jour">${choisis.map((l) => `<li data-maj="${echapper(l.id)}"><span>${echapper(l.nom)}<small>${version(l.version, l.disponible)}</small></span><span class="maj__etat">En attente</span></li>`).join("")}</ul>
+    `<p>${choisis.length} ${pluriel(choisis.length, "installation", "installations, une à une")}&nbsp;: comptez plusieurs minutes. Le dialogue se ferme au lancement&nbsp;: la file avance dans l’écran, et vous pouvez utiliser Clean pendant ce temps.</p>
+    <ul class="maj-confirmation" aria-label="Programmes à mettre à jour">${choisis.map((l) => `<li><span>${echapper(l.nom)}</span><small>${version(l.version, l.disponible)}</small></li>`).join("")}</ul>
     ${alerte("Enregistrez votre travail", "Les installateurs peuvent demander les droits administrateur, fermer le programme ou redémarrer le PC.", "info")}
     <label class="case-confirmation"><input type="checkbox" id="accepter-licences">J’accepte les conditions de licence de ces programmes</label>`,
     `<button type="button" class="ui-btn ui-btn--outline" data-fermer>Annuler</button><button type="button" class="ui-btn" id="maj-lancer" disabled>Mettre à jour ${choisis.length} ${pluriel(choisis.length, "programme", "programmes")}</button>`,
@@ -196,46 +240,188 @@ function ouvrirApercu(ids: string[]) {
   $<HTMLButtonElement>("#dlg-maj [data-fermer]").focus();
 }
 
-async function lancerFile() {
+function lancerFile() {
   const d = $<HTMLDialogElement>("#dlg-maj");
   const ids = (d.dataset.ids ?? "").split("\n").filter(Boolean);
   const licence = $<HTMLInputElement>("#accepter-licences").checked;
-  $("#maj-pied").innerHTML = `<button type="button" class="ui-btn ui-btn--outline" id="maj-arreter">Arrêter après celle-ci</button>`;
-  $<HTMLInputElement>("#accepter-licences").disabled = true;
-  d.addEventListener("cancel", bloquerEchap);
-  let resume: ResumeMisesAJour | null = null;
-  try {
-    resume = await api.mettreAJourLogiciels(ids, licence, (e) => {
-      const li = document.querySelector(`#maj-corps [data-maj="${CSS.escape(e.id)}"] .maj__etat`);
-      if (li) li.textContent = e.message && e.etat !== "en-cours" ? `${ETATS[e.etat]} : ${e.message}` : ETATS[e.etat];
-      $("#maj-titre").textContent = `Mises à jour : ${e.fait} sur ${e.total}`;
-    });
-  } catch (e) {
-    $("#maj-corps").insertAdjacentHTML("beforeend", alerte("Mises à jour non lancées", echapper(String(e))));
-  }
-  d.removeEventListener("cancel", bloquerEchap);
-  if (resume) {
-    aReessayer = resume.ouverts;
-    const morceaux = [
-      `${resume.faites} ${pluriel(resume.faites, "faite", "faites")}`,
-      resume.redemarrage ? `${resume.redemarrage} à finir au redémarrage` : "",
-      resume.ouverts.length ? `${resume.ouverts.length} ${pluriel(resume.ouverts.length, "programme ouvert", "programmes ouverts")}` : "",
-      resume.echecs ? `${resume.echecs} ${pluriel(resume.echecs, "échec", "échecs")}` : "",
-      resume.non_lancees ? `${resume.non_lancees} non ${pluriel(resume.non_lancees, "lancée", "lancées")}` : "",
-    ].filter(Boolean);
-    $("#maj-titre").textContent = "Mises à jour terminées";
-    $("#maj-corps").insertAdjacentHTML(
-      "beforeend",
-      `<p role="status">${morceaux.join(", ")}.${resume.redemarre ? " Un installateur redémarre le PC : la file s’est arrêtée." : ""}</p>`,
-    );
-  }
-  $("#maj-pied").innerHTML = `${aReessayer.length ? `<button type="button" class="ui-btn ui-btn--outline" id="maj-reessayer">Réessayer ceux qui étaient ouverts</button>` : ""}<button type="button" class="ui-btn" data-fermer>Fermer</button>`;
-  void chercherLogiciels();
+  d.close();
+  void executerFile(ids, licence);
 }
 
-function bloquerEchap(e: Event) {
-  // Un installateur en cours n'est jamais interrompu : Échap ne ferme pas la file.
-  e.preventDefault();
+/** Le badge d'état d'une ligne, pendant et juste après la file. */
+function etatLigne(id: string): string {
+  const e = file?.etats.get(id);
+  if (!e) return "";
+  const titre = e.message ? ` title="${echapper(e.message)}"` : "";
+  const texte = e.message && e.etat !== "en-cours" ? `${ETATS[e.etat]}\u00a0: ${echapper(e.message)}` : ETATS[e.etat];
+  return `<span class="ui-badge ${CLASSE_ETAT[e.etat]} logiciel__etat" data-etat="${e.etat}"${titre}>${texte}</span>`;
+}
+
+function majLigne(id: string) {
+  const li = document.querySelector<HTMLElement>(`#liste-logiciels li[data-id="${CSS.escape(id)}"]`);
+  if (!li) return;
+  li.classList.toggle("logiciel--en-cours", file?.etats.get(id)?.etat === "en-cours");
+  const ancien = $<HTMLElement>(".logiciel__etat", li);
+  const html = etatLigne(id);
+  if (ancien) ancien.outerHTML = html;
+  else $(".logiciel__corps", li).insertAdjacentHTML("beforeend", html);
+}
+
+const reduit = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/** Amène la ligne en cours à l'écran (au lancement, puis à chaque étape tant que vous ne défilez pas). */
+function allerALigne(id: string, toujours = false) {
+  if (!file || (!file.suivre && !toujours) || $<HTMLElement>("#ecran-maj").hidden) return;
+  const li = document.querySelector<HTMLElement>(`#liste-logiciels li[data-id="${CSS.escape(id)}"]`);
+  li?.scrollIntoView({ block: "center", behavior: reduit() ? "auto" : "smooth" });
+}
+
+function lacher(e: Event) {
+  if (!file) return;
+  if (e instanceof KeyboardEvent && !["PageUp", "PageDown", "Home", "End", "ArrowUp", "ArrowDown", " "].includes(e.key)) return;
+  file.suivre = false;
+}
+
+function ecoule(): string {
+  if (!file) return "";
+  const s = Math.max(0, Math.floor((Date.now() - file.debutCourant) / 1000));
+  return `${Math.floor(s / 60)}\u00a0min\u00a0${String(s % 60).padStart(2, "0")}\u00a0s`;
+}
+
+/** La pastille « 2/5 » de la navigation. */
+function majNav() {
+  const a = avanceeFile();
+  for (const n of document.querySelectorAll<HTMLElement>("[data-file-maj]")) {
+    n.hidden = !a;
+    n.textContent = a ? `${a.fait}/${a.total}` : "";
+    n.title = a ? `Mises à jour en cours\u00a0: ${a.fait} sur ${a.total}` : "";
+  }
+}
+
+/** Le panneau de la file : construit au lancement, puis mis à jour par morceaux (le focus reste). */
+function construireFile() {
+  const zone = $("#file-maj");
+  zone.hidden = false;
+  delete zone.dataset.fini;
+  zone.innerHTML = `<div class="file-maj__tete">
+      <p class="file-maj__titre"><strong data-file-titre></strong><span class="ui-note">Vous pouvez utiliser Clean pendant ce temps.</span></p>
+      <button type="button" class="ui-btn ui-btn--outline ui-btn--sm" id="maj-arreter">Arrêter après celle-ci</button>
+    </div>
+    <div class="progression" role="progressbar" aria-label="Mises à jour faites" aria-valuemin="0" data-file-barre><i></i></div>
+    <div class="file-maj__courant" data-file-courant></div>
+    <p class="sr-only" role="status" data-file-annonce></p>`;
+}
+
+function majFile() {
+  const zone = $("#file-maj");
+  if (!file || !fileEnCours()) return;
+  $("[data-file-titre]", zone).textContent = `Mises à jour\u00a0: ${file.fait} sur ${file.total}`;
+  const barre = $<HTMLElement>("[data-file-barre]", zone);
+  barre.setAttribute("aria-valuemax", String(file.total));
+  barre.setAttribute("aria-valuenow", String(file.fait));
+  barre.setAttribute("aria-valuetext", `${file.fait} sur ${file.total}`);
+  $<HTMLElement>("i", barre).style.width = `${file.total ? (file.fait / file.total) * 100 : 0}%`;
+  const l = file.courant ? file.choisis.find((x) => x.id === file?.courant) : null;
+  const courant = $<HTMLElement>("[data-file-courant]", zone);
+  if (!l) courant.innerHTML = "";
+  else if (courant.dataset.id !== l.id) {
+    courant.innerHTML = `<div class="file-maj__ligne">${vignetteLogiciel(l)}<span class="file-maj__nom"><span class="ui-note">En cours</span> <strong>${echapper(l.nom)}</strong> <span class="logiciel__version">${version(l.version, l.disponible)}</span></span><span class="chiffre ui-note" data-ecoule>${ecoule()}</span></div><div class="progression progression--continue" aria-hidden="true"><i></i></div>`;
+    chargerIcones(courant);
+  }
+  courant.dataset.id = l?.id ?? "";
+}
+
+function finirFile() {
+  const zone = $("#file-maj");
+  if (!file) {
+    zone.hidden = true;
+    zone.innerHTML = "";
+    return;
+  }
+  const r = file.resume;
+  const morceaux = r
+    ? [
+        `${r.faites} ${pluriel(r.faites, "faite", "faites")}`,
+        r.redemarrage ? `${r.redemarrage} à finir au redémarrage` : "",
+        r.ouverts.length ? `${r.ouverts.length} ${pluriel(r.ouverts.length, "programme ouvert", "programmes ouverts")}` : "",
+        r.echecs ? `${r.echecs} ${pluriel(r.echecs, "échec", "échecs")}` : "",
+        r.non_lancees ? `${r.non_lancees} non ${pluriel(r.non_lancees, "lancée", "lancées")}` : "",
+      ].filter(Boolean)
+    : [];
+  const fait = file.total ? file.fait / file.total : 1;
+  zone.hidden = false;
+  zone.dataset.fini = "oui";
+  zone.innerHTML = `<div class="file-maj__tete">
+      <p class="file-maj__titre"><strong>${file.erreur ? "Mises à jour non lancées" : "Mises à jour terminées"}</strong></p>
+      <button type="button" class="ui-btn ui-btn--ghost ui-btn--sm" id="maj-masquer">Masquer</button>
+    </div>
+    <div class="progression" role="progressbar" aria-label="Mises à jour faites" aria-valuemin="0" aria-valuemax="${file.total}" aria-valuenow="${file.fait}"><i style="width:${fait * 100}%"></i></div>
+    ${file.erreur ? alerte("Rien n’a été lancé", echapper(file.erreur)) : `<p role="status">${morceaux.join(", ")}.${r?.redemarre ? " Un installateur redémarre le PC\u00a0: la file s’est arrêtée." : ""}</p>`}
+    ${file.erreur ? "" : `<ul class="file-maj__bilan" aria-label="Résultat de chaque mise à jour">${file.choisis.map((l) => `<li><span>${echapper(l.nom)}</span>${etatLigne(l.id)}</li>`).join("")}</ul>`}
+    ${aReessayer.length ? `<div class="file-maj__actions"><button type="button" class="ui-btn ui-btn--outline ui-btn--sm" id="maj-reessayer">Réessayer ceux qui étaient ouverts</button></div>` : ""}`;
+}
+
+async function executerFile(ids: string[], licence: boolean) {
+  if (!logiciels || fileEnCours()) return;
+  const choisis = logiciels.logiciels.filter((l) => ids.includes(l.id));
+  file = {
+    choisis,
+    etats: new Map(choisis.map((l) => [l.id, { etat: "en-attente" as EtatLigne, message: null }])),
+    fait: 0,
+    total: choisis.length,
+    courant: null,
+    debutCourant: Date.now(),
+    resume: null,
+    erreur: null,
+    arretDemande: false,
+    suivre: true,
+  };
+  aReessayer = [];
+  rendreLogiciels();
+  construireFile();
+  majFile();
+  majNav();
+  auChangement();
+  if (choisis[0]) allerALigne(choisis[0].id, true);
+  const f = file;
+  minuteur = window.setInterval(() => {
+    const n = document.querySelector("#file-maj [data-ecoule]");
+    if (n) n.textContent = ecoule();
+  }, 1000);
+  window.addEventListener("wheel", lacher, { passive: true });
+  window.addEventListener("touchmove", lacher, { passive: true });
+  window.addEventListener("keydown", lacher);
+  try {
+    f.resume = await api.mettreAJourLogiciels(ids, licence, (e) => {
+      f.etats.set(e.id, { etat: e.etat, message: e.message });
+      f.fait = e.fait;
+      f.total = e.total;
+      if (e.etat === "en-cours") {
+        f.courant = e.id;
+        f.debutCourant = Date.now();
+      } else if (f.courant === e.id) f.courant = null;
+      majLigne(e.id);
+      majFile();
+      majNav();
+      const l = f.choisis.find((x) => x.id === e.id);
+      const annonce = document.querySelector("#file-maj [data-file-annonce]");
+      if (annonce && l) annonce.textContent = `${l.nom}\u00a0: ${ETATS[e.etat]}`;
+      if (e.etat === "en-cours") allerALigne(e.id);
+    });
+    aReessayer = f.resume.ouverts;
+  } catch (err) {
+    f.erreur = String(err);
+  }
+  clearInterval(minuteur);
+  window.removeEventListener("wheel", lacher);
+  window.removeEventListener("touchmove", lacher);
+  window.removeEventListener("keydown", lacher);
+  f.courant = null;
+  finirFile();
+  majNav();
+  rendreLogiciels();
+  auChangement();
+  void chercherLogiciels();
 }
 
 // ---------- Pilotes ----------
@@ -362,14 +548,18 @@ export function brancherMisesAJour(surChangement: () => void) {
     else if (b.dataset.action === "apercu-logiciels") ouvrirApercu([...coches]);
     else if (b.dataset.ecarter) void ecarter(b.dataset.ecarter, true);
     else if (b.dataset.reproposer) void ecarter(b.dataset.reproposer, false);
-    else if (b.id === "maj-lancer") void lancerFile();
+    else if (b.id === "maj-lancer") lancerFile();
     else if (b.id === "maj-arreter") {
       void api.arreterMisesAJour();
+      if (file) file.arretDemande = true;
       (b as HTMLButtonElement).disabled = true;
       b.textContent = "Arrêt après celle-ci…";
+    } else if (b.id === "maj-masquer") {
+      file = null;
+      finirFile();
+      rendreLogiciels();
     } else if (b.id === "maj-reessayer") {
       const ids = aReessayer;
-      $<HTMLDialogElement>("#dlg-maj").close();
       for (const id of ids) coches.add(id);
       ouvrirApercu(ids);
     }

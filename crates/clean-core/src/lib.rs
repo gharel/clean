@@ -18,6 +18,7 @@ pub mod diagnostic;
 pub mod disque;
 pub mod doublons;
 pub mod eleve;
+pub mod fermeture;
 pub mod format;
 pub mod gestes;
 pub mod icones;

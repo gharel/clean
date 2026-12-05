@@ -26,7 +26,7 @@
       <a href="#vitesse" data-ecran="vitesse"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></svg>Vitesse</a>
       <a href="#demarrage" data-ecran="demarrage"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.77.04"/></svg>Démarrage</a>
       <p class="nav__groupe">Mettre à jour</p>
-      <a href="#maj" data-ecran="maj"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/></svg>Mises à jour</a>
+      <a href="#maj" data-ecran="maj"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/></svg>Mises à jour<span class="nav__compte nav__compte--file" data-file-maj hidden></span></a>
       <hr class="nav__separation">
       <a href="#journal" data-ecran="journal"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg>Journal et corbeille</a>
       <a href="#reglages" data-ecran="reglages"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7h-9"/><path d="M14 17H5"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/></svg>Réglages</a>
@@ -364,6 +364,7 @@
             </div>
           </div>
           <div id="statut-logiciels" role="status" aria-live="polite"></div>
+          <div class="file-maj" id="file-maj" hidden></div>
           <div id="liste-logiciels"></div>
           <div class="maj__action" id="action-logiciels" hidden>
             <p id="action-logiciels-texte" aria-live="polite"></p>
@@ -534,7 +535,7 @@
   <a href="#bilan" data-ecran="bilan"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/></svg>Bilan</a>
   <a href="#vider" data-ecran="vider"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/><path d="M13 6h8"/><path d="M13 12h8"/><path d="M13 18h8"/></svg>Nettoyage</a>
   <a href="#programmes" data-ecran="programmes"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z"/><path d="M12 22V12"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="m7.5 4.27 9 5.15"/></svg>Programmes</a>
-  <a href="#maj" data-ecran="maj"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/></svg>Mises à jour</a>
+  <a href="#maj" data-ecran="maj"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/></svg>Mises à jour<span class="onglets-bas__compte" data-file-maj hidden></span></a>
   <button type="button" class="onglets-bas__plus" id="bouton-plus" aria-haspopup="dialog" aria-controls="dlg-plus"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg>Plus</button>
 </nav>
 

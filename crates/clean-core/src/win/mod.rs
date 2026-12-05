@@ -34,6 +34,7 @@ use windows_core::implement;
 pub(crate) mod alimentation;
 pub(crate) mod eleve;
 pub(crate) mod empreinte;
+pub(crate) mod fenetres;
 pub(crate) mod fichier;
 pub(crate) mod icone;
 pub(crate) mod notification;
@@ -128,6 +129,14 @@ fn ouvrir_sans_suivre(chemin: &Path) -> io::Result<Poignee> {
 pub struct IdFichier {
     volume: u64,
     id: [u8; 16],
+}
+
+#[cfg(test)]
+impl IdFichier {
+    /// Une identité factice, pour les tests.
+    pub(crate) fn essai(n: u8) -> Self {
+        IdFichier { volume: 1, id: [n; 16] }
+    }
 }
 
 fn id_de(poignee: &Poignee) -> io::Result<IdFichier> {
@@ -593,9 +602,29 @@ pub(crate) fn processus() -> io::Result<Vec<String>> {
     }
 }
 
+/// Identifiant et nom de chaque programme en cours (sans les ouvrir).
+pub(crate) fn processus_pids() -> io::Result<Vec<(u32, String)>> {
+    // SÛRETÉ : instantané fermé par `Poignee` ; `entree` possédée ici avec `dwSize` renseigné.
+    unsafe {
+        let instantane = Poignee(CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0).map_err(erreur_io)?);
+        let mut entree = PROCESSENTRY32W { dwSize: size_of::<PROCESSENTRY32W>() as u32, ..Default::default() };
+        let mut liste = Vec::new();
+        if Process32FirstW(instantane.0, &raw mut entree).is_ok() {
+            loop {
+                liste.push((entree.th32ProcessID, depuis_large(&entree.szExeFile).to_string_lossy().into_owned()));
+                if Process32NextW(instantane.0, &raw mut entree).is_err() {
+                    break;
+                }
+            }
+        }
+        Ok(liste)
+    }
+}
+
 /// Un programme en cours : son nom, et ce qu'on peut en lire sans droits (les programmes d'un
 /// autre utilisateur ou du système restent sans chemin ni ligne de commande).
 pub(crate) struct Processus {
+    pub pid: u32,
     pub nom: String,
     pub image: Option<String>,
     pub ligne: Option<String>,
@@ -612,7 +641,7 @@ pub(crate) fn processus_detailles() -> io::Result<Vec<Processus>> {
             loop {
                 let nom = depuis_large(&entree.szExeFile).to_string_lossy().into_owned();
                 let (image, ligne) = details_processus(entree.th32ProcessID);
-                liste.push(Processus { nom, image, ligne });
+                liste.push(Processus { pid: entree.th32ProcessID, nom, image, ligne });
                 if Process32NextW(instantane.0, &raw mut entree).is_err() {
                     break;
                 }

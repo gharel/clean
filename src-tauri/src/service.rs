@@ -19,10 +19,14 @@ use clean_core::apercu::{self, Apercu};
 use clean_core::catalogue::{self, Catalogue, Famille, Niveau, Perimetre};
 use clean_core::chemins::Interdits;
 use clean_core::corbeille::{self, Corbeille, EtatCorbeille};
+use clean_core::fermeture::{self, Cible, Fermeture};
 use clean_core::journal::Journal;
 use clean_core::mesure::mesurer_emplacement_rapide;
 use clean_core::reglages::{self, Reglages};
 use clean_core::virtuels::{self, Outils};
+
+/// Attente des programmes priés de se fermer (spec 023, ADR 0011).
+pub const ATTENTE_FERMETURE: Duration = Duration::from_secs(8);
 
 /// Un aperçu sert une fois, et dans les dix minutes.
 pub const VALIDITE_APERCU: Duration = Duration::from_secs(10 * 60);
@@ -153,8 +157,42 @@ pub struct ApercuVue {
     pub agrandir: Option<u32>,
     /// Ce qui empêche d'agir (programme ouvert, corbeille trop petite ou désactivée).
     pub blocages: Vec<String>,
+    /// Les programmes ouverts qui bloquent, décrits (spec 023).
+    pub bloquants: Vec<BloquantVue>,
+    /// Préparé en laissant de côté ce que retiennent les programmes ouverts.
+    pub laisser: bool,
     /// Ce qui mérite d'être su sans empêcher d'agir.
     pub avertissements: Vec<String>,
+}
+
+/// Un programme ouvert qui bloque l'aperçu (spec 023).
+#[derive(Debug, Clone, Serialize)]
+pub struct BloquantVue {
+    pub nom: String,
+    pub exemplaires: usize,
+    /// Noms des règles dont il retient des éléments.
+    pub regles: Vec<String>,
+    pub elements: usize,
+    pub taille: u64,
+    /// Clean peut lui demander de se fermer (une fenêtre, ni protégé ni Clean ; ADR 0011).
+    pub fermable: bool,
+}
+
+/// Avancement de la préparation d'un aperçu (spec 023) : `fait` sur `total`, pondérés par les
+/// fichiers de chaque emplacement à la dernière analyse ; les fichiers déjà mesurés ; la règle
+/// en cours.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub struct AvanceeApercu {
+    pub fait: u64,
+    pub total: u64,
+    pub fichiers: u64,
+    pub nom: String,
+}
+
+/// Part faite : les emplacements finis, plus les fichiers comptés dans celui en cours, sans
+/// atteindre son poids avant qu'il soit fini.
+pub(crate) fn part_faite(faits: u64, courant: u64, comptes: u64) -> u64 {
+    faits + comptes.min(courant.saturating_sub(1))
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -213,7 +251,10 @@ pub struct Avancement {
 struct ApercuGarde {
     cree: Instant,
     regles: Vec<(String, Apercu)>,
-    programmes_regles: Vec<String>,
+    /// Programmes à fermer de la règle de chaque aperçu gardé (même ordre que `regles`).
+    programmes: Vec<Vec<String>>,
+    /// Processus qui bloquaient, seuls à pouvoir être priés de se fermer (ADR 0011).
+    cibles: Vec<Cible>,
     /// Doublons (spec 009) : revérifiés juste avant de déplacer quoi que ce soit.
     controles: Vec<crate::vue_doublons::Controle>,
 }
@@ -223,6 +264,8 @@ pub(crate) struct Choix {
     pub regle: String,
     pub nom: String,
     pub exclure: Vec<String>,
+    /// Programmes à fermer avant de vider (règle du catalogue).
+    pub programmes: Vec<String>,
     pub emplacements: Vec<catalogue::Emplacement>,
 }
 
@@ -272,7 +315,7 @@ fn maintenant() -> u64 {
     SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
 }
 
-fn affichable(chemin: &std::path::Path) -> String {
+pub(crate) fn affichable(chemin: &std::path::Path) -> String {
     let texte = chemin.display().to_string();
     texte.strip_prefix(r"\\?\").map(str::to_string).unwrap_or(texte)
 }
@@ -468,37 +511,170 @@ impl Service {
 
     /// Prépare l'aperçu exact de ce qui est coché (règles entières ou emplacements). Ne modifie rien.
     pub fn preparer(&self, regles: &[String]) -> Result<ApercuVue, String> {
+        self.preparer_avec(regles, false, &|_| {})
+    }
+
+    /// Comme [`Service::preparer`] ; `laisser` laisse de côté ce que retiennent les programmes
+    /// ouverts (spec 023), `avancement` reçoit la progression.
+    pub fn preparer_avec(
+        &self,
+        regles: &[String],
+        laisser: bool,
+        avancement: &(dyn Fn(AvanceeApercu) + Sync),
+    ) -> Result<ApercuVue, String> {
         if regles.is_empty() {
             return Err(erreur("Aucune règle cochée."));
         }
-        let mut programmes_regles: Vec<String> = Vec::new();
         let mut choix = Vec::new();
         for (regle, emplacements) in self.choisir(regles)? {
-            programmes_regles.extend(regle.programmes.iter().cloned());
             choix.push(Choix {
                 regle: regle.id.clone(),
                 nom: regle.nom.clone(),
                 exclure: regle.exclure.clone(),
+                programmes: regle.programmes.clone(),
                 emplacements,
             });
         }
-        self.preparer_choix(choix, programmes_regles, Vec::new())
+        self.preparer_choix(choix, Vec::new(), laisser, avancement)
+    }
+
+    /// Mesure chaque emplacement, en envoyant la progression au plus cinq fois par seconde.
+    fn mesurer_emplacements<'c>(
+        &self,
+        choix: &'c [Choix],
+        avancement: &(dyn Fn(AvanceeApercu) + Sync),
+    ) -> Vec<(usize, &'c catalogue::Emplacement, Result<Apercu, clean_core::chemins::Refus>)> {
+        // Poids de chaque emplacement : ses fichiers à la dernière analyse (1 au moins).
+        let connus: HashMap<String, u64> = self
+            .derniere_mesure()
+            .map(|m| {
+                m.lignes.into_iter().flat_map(|l| l.emplacements.into_iter().map(|e| (e.cle, e.fichiers))).collect()
+            })
+            .unwrap_or_default();
+        let taches: Vec<(usize, &catalogue::Emplacement)> =
+            choix.iter().enumerate().flat_map(|(i, c)| c.emplacements.iter().map(move |e| (i, e))).collect();
+        let poids: Vec<u64> = taches.iter().map(|(_, e)| connus.get(&e.cle()).copied().unwrap_or(0).max(1)).collect();
+        let total: u64 = poids.iter().sum();
+        let compteur = AtomicU64::new(0);
+        // (poids des emplacements finis, poids de celui en cours, fichiers des emplacements finis, nom)
+        let suivi = Mutex::new((0u64, 0u64, 0u64, String::new()));
+        let fini = AtomicBool::new(false);
+        let envoyer = |faits: u64, courant: u64, cumul: u64, nom: &str| {
+            let comptes = compteur.load(Ordering::Relaxed);
+            avancement(AvanceeApercu {
+                fait: part_faite(faits, courant, comptes),
+                total,
+                fichiers: cumul + comptes,
+                nom: nom.to_string(),
+            });
+        };
+        let mut resultats = Vec::with_capacity(taches.len());
+        std::thread::scope(|s| {
+            s.spawn(|| {
+                let mut tours = 0u32;
+                while !fini.load(Ordering::Relaxed) {
+                    std::thread::sleep(Duration::from_millis(50));
+                    tours += 1;
+                    if tours.is_multiple_of(4)
+                        && !fini.load(Ordering::Relaxed)
+                        && let Ok(g) = suivi.lock()
+                    {
+                        envoyer(g.0, g.1, g.2, &g.3);
+                    }
+                }
+            });
+            for (k, (i, e)) in taches.iter().enumerate() {
+                let nom = choix[*i].nom.clone();
+                let (faits, cumul) = match suivi.lock() {
+                    Ok(mut g) => {
+                        compteur.store(0, Ordering::Relaxed);
+                        g.1 = poids[k];
+                        g.3.clone_from(&nom);
+                        (g.0, g.2)
+                    }
+                    Err(_) => (0, 0),
+                };
+                envoyer(faits, poids[k], cumul, &nom);
+                let r = apercu::preparer_compte(e, &choix[*i].exclure, &self.interdits, Some(&compteur));
+                if let Ok(mut g) = suivi.lock() {
+                    g.0 += poids[k];
+                    g.1 = 0;
+                    g.2 += compteur.swap(0, Ordering::Relaxed);
+                }
+                resultats.push((*i, *e, r));
+            }
+            fini.store(true, Ordering::Relaxed);
+        });
+        let fichiers = suivi.lock().map(|g| g.2).unwrap_or(0);
+        avancement(AvanceeApercu { fait: total, total, fichiers, nom: String::new() });
+        resultats
     }
 
     /// L'aperçu exact de ces emplacements, gardé pour une seule exécution. Ne modifie rien.
+    /// `laisser` : laisse de côté ce que retiennent les programmes ouverts (spec 023).
     pub(crate) fn preparer_choix(
         &self,
         choix: Vec<Choix>,
-        programmes_regles: Vec<String>,
         controles: Vec<crate::vue_doublons::Controle>,
+        laisser: bool,
+        avancement: &(dyn Fn(AvanceeApercu) + Sync),
     ) -> Result<ApercuVue, String> {
-        let mut gardes: Vec<(String, Apercu)> = Vec::new();
+        enum Ligne {
+            Apercu(usize),
+            Refus(String),
+        }
+        let mut lignes: Vec<(usize, PathBuf, Ligne)> = Vec::new();
+        let mut tous: Vec<Apercu> = Vec::new();
+        let mut programmes_de: Vec<Vec<String>> = Vec::new();
+        for (i, emplacement, r) in self.mesurer_emplacements(&choix, avancement) {
+            match r {
+                Ok(a) => {
+                    lignes.push((i, emplacement.chemin.clone(), Ligne::Apercu(tous.len())));
+                    tous.push(a);
+                    programmes_de.push(choix[i].programmes.clone());
+                }
+                Err(refus) => lignes.push((i, emplacement.chemin.clone(), Ligne::Refus(refus.to_string()))),
+            }
+        }
+        let processus = apercu::en_cours();
+        let mut trouves = apercu::bloquants(&tous, &programmes_de, &processus);
+        let mut sautes: Vec<(usize, String)> = Vec::new();
+        if laisser && !trouves.is_empty() {
+            sautes = apercu::laisser_de_cote(&mut tous, &trouves);
+        }
+        // Les aperçus gardés (sans ceux laissés de côté en entier), et la règle de chacun.
+        let gardes_idx: Vec<usize> = (0..tous.len()).filter(|k| !sautes.iter().any(|(s, _)| s == k)).collect();
+        let mut origine: Vec<usize> = Vec::new();
+        for (i, _, ligne) in &lignes {
+            if let Ligne::Apercu(k) = ligne
+                && gardes_idx.contains(k)
+            {
+                origine.push(*i);
+            }
+        }
+        let apercus: Vec<Apercu> = gardes_idx.iter().map(|&k| tous[k].clone()).collect();
+        let programmes: Vec<Vec<String>> = gardes_idx.iter().map(|&k| programmes_de[k].clone()).collect();
+        if laisser {
+            trouves = apercu::bloquants(&apercus, &programmes, &processus);
+        }
+
         let mut groupes = Vec::new();
-        for regle in choix {
-            for emplacement in &regle.emplacements {
-                match apercu::preparer(emplacement, &regle.exclure, &self.interdits) {
-                    Ok(a) => {
-                        groupes.push(GroupeApercu {
+        for (i, chemin, ligne) in &lignes {
+            let regle = &choix[*i];
+            let groupe = match ligne {
+                Ligne::Apercu(k) => match sautes.iter().find(|(s, _)| s == k) {
+                    Some((_, programme)) => GroupeApercu {
+                        regle: regle.regle.clone(),
+                        nom: regle.nom.clone(),
+                        emplacement: affichable(&tous[*k].emplacement),
+                        elements: Vec::new(),
+                        laisses: Vec::new(),
+                        taille: 0,
+                        refus: Some(format!("laissé de côté : {programme} est ouvert")),
+                    },
+                    None => {
+                        let a = &tous[*k];
+                        GroupeApercu {
                             regle: regle.regle.clone(),
                             nom: regle.nom.clone(),
                             emplacement: affichable(&a.emplacement),
@@ -519,31 +695,72 @@ impl Service {
                                 .collect(),
                             taille: a.taille,
                             refus: None,
-                        });
-                        gardes.push((regle.regle.clone(), a));
+                        }
                     }
-                    Err(refus) => groupes.push(GroupeApercu {
-                        regle: regle.regle.clone(),
-                        nom: regle.nom.clone(),
-                        emplacement: affichable(&emplacement.chemin),
-                        elements: Vec::new(),
-                        laisses: Vec::new(),
-                        taille: 0,
-                        refus: Some(refus.to_string()),
-                    }),
-                }
-            }
+                },
+                Ligne::Refus(refus) => GroupeApercu {
+                    regle: regle.regle.clone(),
+                    nom: regle.nom.clone(),
+                    emplacement: affichable(chemin),
+                    elements: Vec::new(),
+                    laisses: Vec::new(),
+                    taille: 0,
+                    refus: Some(refus.clone()),
+                },
+            };
+            groupes.push(groupe);
         }
-        let apercus: Vec<Apercu> = gardes.iter().map(|(_, a)| a.clone()).collect();
-        let programmes = programmes_bloquants(&programmes_regles, &apercus);
+
+        let avec_fenetre = if trouves.is_empty() { Default::default() } else { fermeture::processus_avec_fenetre() };
+        let moi = std::process::id();
+        let mut cibles: Vec<Cible> = Vec::new();
+        let bloquants: Vec<BloquantVue> = trouves
+            .iter()
+            .map(|b| {
+                let mut retenus: Vec<(usize, usize)> = b.elements.clone();
+                for &k in &b.apercus {
+                    retenus.extend((0..apercus[k].elements.len()).map(|j| (k, j)));
+                }
+                retenus.sort_unstable();
+                retenus.dedup();
+                let mut regles: Vec<String> = Vec::new();
+                for &(k, _) in &retenus {
+                    let nom = &choix[origine[k]].nom;
+                    if !regles.contains(nom) {
+                        regles.push(nom.clone());
+                    }
+                }
+                let taille = retenus.iter().map(|&(k, j)| apercus[k].elements[j].mesure.taille).sum();
+                let mut fermable = false;
+                for &pid in &b.pids {
+                    let cible = Cible { pid, nom: b.nom.clone() };
+                    fermable |= fermeture::fermable(&cible, &avec_fenetre, moi);
+                    cibles.push(cible);
+                }
+                BloquantVue {
+                    nom: b.nom.clone(),
+                    exemplaires: b.pids.len(),
+                    regles,
+                    elements: retenus.len(),
+                    taille,
+                    fermable,
+                }
+            })
+            .collect();
+        let noms_programmes: Vec<String> = bloquants
+            .iter()
+            .map(|b| if b.exemplaires > 1 { format!("{} ({} fois)", b.nom, b.exemplaires) } else { b.nom.clone() })
+            .collect();
         let taille: u64 = apercus.iter().map(|a| a.taille).sum();
         let fichiers: u64 = apercus.iter().map(|a| a.fichiers).sum();
         let elements: usize = apercus.iter().map(|a| a.elements.len()).sum();
+        let gardes: Vec<(String, Apercu)> =
+            origine.iter().zip(apercus).map(|(&i, a)| (choix[i].regle.clone(), a)).collect();
 
         let mut blocages = Vec::new();
         let mut avertissements = Vec::new();
-        if !programmes.is_empty() {
-            blocages.push(format!("Fermez d’abord : {}.", programmes.join(", ")));
+        if !noms_programmes.is_empty() {
+            blocages.push(format!("Fermez d’abord : {}.", noms_programmes.join(", ")));
         }
         let corbeille = self.corbeille.etat(&self.volume).ok();
         let mut agrandir = None;
@@ -572,7 +789,7 @@ impl Service {
         let id = self.prochain_id();
         if let Ok(mut table) = self.apercus.lock() {
             table.retain(|_, g| g.cree.elapsed() < VALIDITE_APERCU);
-            table.insert(id, ApercuGarde { cree: Instant::now(), regles: gardes, programmes_regles, controles });
+            table.insert(id, ApercuGarde { cree: Instant::now(), regles: gardes, programmes, cibles, controles });
         }
         Ok(ApercuVue {
             id,
@@ -580,12 +797,37 @@ impl Service {
             taille,
             fichiers,
             elements,
-            programmes,
+            programmes: noms_programmes,
             corbeille,
             agrandir,
             blocages,
+            bloquants,
+            laisser,
             avertissements,
         })
+    }
+
+    /// Demande aux programmes qui bloquaient l'aperçu `id` de se fermer, comme un clic sur leur
+    /// croix (ADR 0011), puis attend 8 secondes au plus. L'aperçu est consommé : la fenêtre en
+    /// prépare un nouveau. Seuls les processus notés par l'aperçu sont concernés.
+    pub fn fermer_bloquants(&self, id: u64) -> Result<Fermeture, String> {
+        let garde = self
+            .apercus
+            .lock()
+            .map_err(|_| erreur("État interne illisible."))?
+            .remove(&id)
+            .ok_or_else(|| erreur("Cet aperçu n’existe pas ou a déjà servi. Revoyez l’aperçu."))?;
+        if garde.cree.elapsed() >= VALIDITE_APERCU {
+            return Err(erreur("Cet aperçu a plus de dix minutes. Revoyez l’aperçu."));
+        }
+        if garde.cibles.is_empty() {
+            return Err(erreur("Aucun programme ne bloquait cet aperçu."));
+        }
+        let resultat = fermeture::fermer(&garde.cibles, ATTENTE_FERMETURE);
+        if !resultat.demandes.is_empty() {
+            let _ = self.journal.ecrire_fermeture(&resultat.demandes, &resultat.fermes);
+        }
+        Ok(resultat)
     }
 
     /// Met à la corbeille exactement ce que l'aperçu `id` listait. L'aperçu est consommé, même
@@ -601,9 +843,10 @@ impl Service {
             return Err(erreur("Cet aperçu a plus de dix minutes. Revoyez l’aperçu."));
         }
         let apercus: Vec<Apercu> = garde.regles.iter().map(|(_, a)| a.clone()).collect();
-        let programmes = programmes_bloquants(&garde.programmes_regles, &apercus);
-        if !programmes.is_empty() {
-            return Err(format!("Rien n’a été déplacé : fermez d’abord {}.", programmes.join(", ")));
+        let trouves = apercu::bloquants(&apercus, &garde.programmes, &apercu::en_cours());
+        if !trouves.is_empty() {
+            let noms: Vec<&str> = trouves.iter().map(|b| b.nom.as_str()).collect();
+            return Err(format!("Rien n’a été déplacé : fermez d’abord {}.", noms.join(", ")));
         }
         for controle in &garde.controles {
             controle.verifier().map_err(|e| format!("Rien n’a été déplacé. {e}"))?;
@@ -684,6 +927,20 @@ impl Service {
                     "desinstalle" => Some(format!("Désinstallé : {}", l["issue"].as_str().unwrap_or("retiré"))),
                     "demarrage-desactive" => Some("Ne se lance plus à l’ouverture de session".to_string()),
                     "demarrage-reactive" => Some("Se lance de nouveau à l’ouverture de session".to_string()),
+                    "fermeture" => {
+                        let liste = |cle: &str| {
+                            l[cle]
+                                .as_array()
+                                .map(|v| v.iter().filter_map(|x| x.as_str()).collect::<Vec<_>>().join(", "))
+                                .unwrap_or_default()
+                        };
+                        let fermes = liste("fermes");
+                        Some(if fermes.is_empty() {
+                            format!("Fermeture demandée à {}, sans effet", liste("demandes"))
+                        } else {
+                            format!("Fermés à votre demande : {fermes}")
+                        })
+                    }
                     "geste" => {
                         let message = l["message"].as_str().unwrap_or_default();
                         Some(match l["issue"].as_str() {
@@ -768,19 +1025,22 @@ impl Service {
     }
 }
 
-fn programmes_bloquants(programmes_regles: &[String], apercus: &[Apercu]) -> Vec<String> {
-    let mut ouverts = apercu::programmes_ouverts(programmes_regles);
-    for lance in apercu::programmes_dans(apercus) {
-        if !ouverts.iter().any(|o| lance.starts_with(o.as_str())) {
-            ouverts.push(lance);
-        }
-    }
-    ouverts
-}
-
 /// Chemins par défaut : `%LOCALAPPDATA%\Clean\…`.
 pub fn dossier_donnees() -> io::Result<PathBuf> {
     std::env::var_os("LOCALAPPDATA")
         .map(|d| PathBuf::from(d).join("Clean"))
         .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "LOCALAPPDATA absent"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::part_faite;
+
+    #[test]
+    fn la_part_faite_n_atteint_le_poids_qu_a_la_fin() {
+        assert_eq!(part_faite(0, 100, 0), 0);
+        assert_eq!(part_faite(0, 100, 40), 40);
+        assert_eq!(part_faite(0, 100, 500), 99, "plus de fichiers qu'à la dernière analyse");
+        assert_eq!(part_faite(250, 1, 9), 250, "poids inconnu : avance à la fin seulement");
+    }
 }

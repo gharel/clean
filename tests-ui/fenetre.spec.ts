@@ -87,7 +87,7 @@ test("parcours complet : cocher, voir l’aperçu, corbeille, journal, vidage", 
   // La fenêtre n'a envoyé que des noms de règles et un identifiant d'aperçu.
   const liste = await appels(page);
   const preparer = liste.find((a) => a.commande === "preparer");
-  expect(preparer?.args).toEqual({ regles: ["npm", "temp"] });
+  expect(preparer?.args).toEqual({ regles: ["npm", "temp"], laisser: false });
   const executer = liste.find((a) => a.commande === "executer");
   expect(Object.keys(executer?.args as object)).toEqual(["id"]);
   expect(JSON.stringify(liste)).not.toContain("\\\\");
@@ -114,9 +114,69 @@ test("un programme lancé depuis la cible bloque l’action", async ({ page }) =
   await finDeMesure(page);
   await page.getByLabel("Cocher Outils lancés par npx").check();
   await page.getByRole("button", { name: "Voir l’aperçu" }).click();
-  await expect(page.locator("#apercu-blocages")).toContainText("Fermez d’abord : node.exe (18 fois)");
+  const blocages = page.locator("#apercu-blocages");
+  await expect(blocages).toContainText("Des programmes ouverts utilisent ces fichiers");
+  await expect(blocages).toContainText("node.exe");
+  // node.exe n'a pas de fenêtre : Clean ne propose pas de le fermer, seulement de laisser de côté.
+  await expect(blocages).toContainText("À fermer vous-même");
+  await expect(blocages.getByRole("button", { name: /Fermer/ })).toHaveCount(0);
+  await expect(blocages.getByRole("button", { name: "Laisser ces éléments de côté" })).toBeVisible();
   await expect(page.locator("#apercu-valider")).toBeDisabled();
   await expect(page.locator("#apercu-raison")).toHaveText("Fermez d’abord : node.exe (18 fois).");
+});
+
+test("programmes qui bloquent : fermer poliment celui qui a une fenêtre, laisser de côté l’autre (spec 023)", async ({
+  page,
+}) => {
+  const erreurs = erreursConsole(page);
+  await page.goto("/?scenario=programme#vider");
+  await finDeMesure(page);
+  await toutDecocher(page);
+  await page.getByLabel("Cocher Outils lancés par npx").check();
+  await page.getByLabel("Cocher Cache npm").check();
+  await page.getByRole("button", { name: "Voir l’aperçu" }).click();
+  const blocages = page.locator("#apercu-blocages");
+  await expect(blocages.locator(".bloquants__liste li")).toHaveCount(2);
+  await expect(blocages).toContainText("ne force jamais");
+  for (const theme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme: theme });
+    await finDesTransitions(page);
+    expect((await new AxeBuilder({ page }).include("#dlg-apercu").analyze()).violations).toEqual([]);
+  }
+
+  await blocages.getByRole("button", { name: "Fermer le programme" }).click();
+  await expect(blocages).toContainText("Fermé à votre demande : Editeur.exe");
+  await expect(blocages.locator(".bloquants__liste li")).toHaveCount(1);
+  const ferme = (await appels(page)).find((a) => a.commande === "fermer_bloquants")?.args as { id: number };
+  expect(typeof ferme.id).toBe("number");
+
+  await blocages.getByRole("button", { name: "Laisser ces éléments de côté" }).click();
+  await expect(blocages).toContainText("Fichiers des programmes ouverts laissés en place");
+  await expect(page.locator("#apercu-groupes")).toContainText("utilisé par node.exe");
+  await expect(page.locator("#apercu-valider")).toBeEnabled();
+  const preparations = (await appels(page)).filter((a) => a.commande === "preparer").map((a) => (a.args as { laisser: boolean }).laisser);
+  expect(preparations).toEqual([false, false, true]);
+  expect(erreurs).toEqual([]);
+});
+
+test("préparation de l’aperçu : barre et pourcentage qui ne reculent pas (spec 023)", async ({ page }) => {
+  await page.goto("/?scenario=apercu-lent#vider");
+  await finDeMesure(page);
+  await page.locator('[data-action="apercu"]').click();
+  const barre = page.locator("#apercu-groupes").getByRole("progressbar", { name: "Préparation de l’aperçu" });
+  await expect(barre).toBeVisible();
+  await expect(page.locator("#apercu-groupes")).toContainText("fichiers mesurés");
+  const valeurs: number[] = [];
+  for (let i = 0; i < 6; i++) {
+    const v = await barre.getAttribute("aria-valuenow").catch(() => null);
+    if (v === null) break;
+    valeurs.push(Number(v));
+    await page.waitForTimeout(300);
+  }
+  expect(valeurs.length).toBeGreaterThan(1);
+  expect(valeurs.every((v, i) => i === 0 || v >= valeurs[i - 1])).toBe(true);
+  expect(Math.max(...valeurs)).toBeGreaterThan(0);
+  await expect(page.locator("#apercu-valider")).toBeEnabled({ timeout: 60_000 });
 });
 
 test("une corbeille trop petite bloque l’action, et s’agrandit depuis l’aperçu", async ({ page }) => {
@@ -385,6 +445,19 @@ test.describe("Espace disque", () => {
     await page.locator("#choix-volume").selectOption("D:\\");
     await expect(page.locator('[data-action="scan-rapide"]')).toBeDisabled();
     await expect(page.locator("#aide-rapide")).toContainText("D: n’est pas en NTFS");
+  });
+
+  test("scan rapide qui échoue : la cause est dite, avec l’analyse standard (spec 023)", async ({ page }) => {
+    const erreurs = erreursConsole(page);
+    await page.goto("/?scenario=mft-illisible#disque");
+    await page.locator('[data-action="scan-rapide"]').click();
+    const statut = page.locator("#statut-disque");
+    await expect(statut).toContainText("Le scan rapide n’a pas abouti");
+    await expect(statut).toContainText("MFT");
+    await expect(statut).toContainText("L’analyse standard lit le même disque");
+    await page.locator('[data-action="scanner-sans-droits"]').click();
+    await expect(page.locator("#vue-disque")).toBeVisible({ timeout: 15_000 });
+    expect(erreurs).toEqual([]);
   });
 
   test("arrêter l’analyse garde la carte partielle", async ({ page }) => {

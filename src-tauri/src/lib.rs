@@ -81,9 +81,27 @@ async fn etat_corbeille(etat: State<'_, Etat>) -> Result<EtatCorbeille, String> 
     a_part(&etat, |s| s.etat_corbeille()).await
 }
 
+/// Prépare l'aperçu ; la progression arrive par l'événement `apercu-avancee` (spec 023).
+/// `laisser` : laisse de côté ce que retiennent les programmes ouverts.
 #[tauri::command]
-async fn preparer(regles: Vec<String>, etat: State<'_, Etat>) -> Result<ApercuVue, String> {
-    a_part(&etat, move |s| s.preparer(&regles)).await
+async fn preparer(
+    regles: Vec<String>,
+    laisser: Option<bool>,
+    app: AppHandle,
+    etat: State<'_, Etat>,
+) -> Result<ApercuVue, String> {
+    a_part(&etat, move |s| {
+        s.preparer_avec(&regles, laisser.unwrap_or(false), &|a| {
+            let _ = app.emit("apercu-avancee", a);
+        })
+    })
+    .await
+}
+
+/// Demande aux programmes qui bloquaient l'aperçu `id` de se fermer (ADR 0011).
+#[tauri::command]
+async fn fermer_bloquants(id: u64, etat: State<'_, Etat>) -> Result<clean_core::fermeture::Fermeture, String> {
+    a_part(&etat, move |s| s.fermer_bloquants(id)).await
 }
 
 /// Exécute l'aperçu `id` ; l'avancement arrive par l'événement `avancement`.
@@ -169,6 +187,20 @@ async fn annuler_disque(etat: State<'_, Etat>) -> Result<(), String> {
 #[tauri::command]
 async fn niveau_disque(generation: u32, noeud: u32, etat: State<'_, Etat>) -> Result<NiveauDisque, String> {
     a_part(&etat, move |s| s.niveau_disque(generation, noeud)).await
+}
+
+/// Ouvre le dossier d'un programme dans l'Explorateur (spec 023).
+#[tauri::command]
+async fn ouvrir_dossier_programme(id: String, etat: State<'_, Etat>) -> Result<(), String> {
+    use std::os::windows::process::CommandExt;
+    let chemin = a_part(&etat, move |s| s.dossier_programme(&id)).await?;
+    let texte = chemin.display().to_string();
+    let texte = texte.strip_prefix(r"\\?\").unwrap_or(&texte).replace('"', "");
+    std::process::Command::new("explorer.exe")
+        .raw_arg(format!("\"{texte}\""))
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| e.to_string())
 }
 
 /// Montre un élément de l'arbre dans l'Explorateur, sélectionné.
@@ -471,6 +503,8 @@ pub fn lancer() {
             espace,
             etat_corbeille,
             preparer,
+            fermer_bloquants,
+            ouvrir_dossier_programme,
             executer,
             journal,
             demander_vidage,

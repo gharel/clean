@@ -21,7 +21,7 @@ import {
 import { age, date, depuis, duree, echapper, nombre, pluriel, taille } from "./format";
 import { barre, frise, jauge, legende, TONS } from "./graphiques";
 import { I } from "./icones";
-import type { ApercuVue, EmplacementMesure, LigneMesure, RegleVue } from "./types";
+import type { ApercuVue, AvanceeApercu, EmplacementMesure, Fermeture, LigneMesure, RegleVue } from "./types";
 
 // ---------------------------------------------------------------------------------------------
 // Mesure
@@ -382,15 +382,24 @@ let apercu: ApercuVue | null = null;
 let enAction = false;
 let rafraichir: () => Promise<void> = async () => {};
 
+/** Comment préparer : laisser de côté ce que retiennent les programmes ouverts, et la progression. */
+export interface OptionsApercu {
+  laisser: boolean;
+  surAvancee: (a: AvanceeApercu) => void;
+}
+
 /** D’où vient l’aperçu : le catalogue coché, ou les copies cochées des doublons (spec 009). */
 export interface Source {
-  preparer: () => Promise<ApercuVue>;
+  preparer: (o: OptionsApercu) => Promise<ApercuVue>;
   /** Après une mise à la corbeille réussie. */
   apres: () => void;
+  /** Sait laisser de côté ce que retiennent les programmes ouverts (spec 023). */
+  peutLaisser?: boolean;
 }
 const sourceCatalogue: Source = {
-  preparer: () => api.preparer(choixPourLeCoeur()),
+  preparer: (o) => api.preparer(choixPourLeCoeur(), o.laisser, o.surAvancee),
   apres: () => etat.coches.clear(),
+  peutLaisser: true,
 };
 let source = sourceCatalogue;
 
@@ -418,8 +427,9 @@ function rendreApercu(a: ApercuVue) {
         (l) =>
           `<li class="laisse"><span>${echapper(nomCourt(l.chemin))}<small>Laissé en place\u00a0: ${echapper(l.raison)}</small></span><span></span></li>`,
       );
+      const deCote = g.refus?.startsWith("laissé de côté");
       const corps = g.refus
-        ? `<p class="ui-note">Refusé\u00a0: ${echapper(g.refus)}</p>`
+        ? `<p class="ui-note">${deCote ? `Laissé de côté\u00a0: ${echapper(g.refus.replace(/^laissé de côté\s*:\s*/, ""))}` : `Refusé\u00a0: ${echapper(g.refus)}`}</p>`
         : elements.length + laisses.length
           ? `<ul class="dialogue__liste" tabindex="0" aria-label="${echapper(g.nom)} : fichiers sélectionnés">${[...elements, ...laisses].join("")}</ul>`
           : `<p class="ui-note">Rien à mettre à la corbeille ici.</p>`;
@@ -428,8 +438,11 @@ function rendreApercu(a: ApercuVue) {
     })
     .join("");
   // Ce qui bloque l'action vient en tête, avant la liste ; sa raison est redite dans le pied (spec 022).
+  const bloque = a.bloquants.length > 0;
+  const autres = bloque ? a.blocages.filter((b) => !b.startsWith("Fermez d’abord")) : a.blocages;
   const blocages = [
-    ...a.blocages.map((b) => alerte("Clean ne peut pas agir maintenant", echapper(b))),
+    ...(bloque ? [carteBloquants(a)] : []),
+    ...autres.map((b) => alerte("Clean ne peut pas agir maintenant", echapper(b))),
     ...(a.agrandir
       ? [
           `<div class="agrandir"><button type="button" class="ui-btn ui-btn--outline" data-agrandir="${a.agrandir}">Agrandir la corbeille à ${a.agrandir}\u00a0Go</button><p class="ui-note">Une corbeille plus grande ne réserve aucune place\u00a0: elle fixe seulement ce qu’elle peut garder. L’aperçu sera refait.</p></div>`,
@@ -456,11 +469,87 @@ function rendreApercu(a: ApercuVue) {
       ])}</div>`,
     );
   }
+  if (a.laisser) {
+    $("#apercu-blocages").insertAdjacentHTML(
+      "afterbegin",
+      alerte(
+        "Fichiers des programmes ouverts laissés en place",
+        "Les éléments concernés sont marqués «\u00a0Laissé en place\u00a0» ou «\u00a0Laissé de côté\u00a0». Fermez ces programmes plus tard pour les vider aussi.",
+        "info",
+      ),
+    );
+  }
   $("#apercu-alertes").innerHTML = alertes.join("");
   const valider = $<HTMLButtonElement>("#apercu-valider");
   valider.innerHTML = `${I.corbeille}Mettre ${taille(a.taille)} à la corbeille`;
   valider.disabled = a.blocages.length > 0;
   valider.dataset.mode = "agir";
+}
+
+/** Les programmes ouverts qui bloquent (spec 023) : ce que chacun retient, et les deux issues. */
+function carteBloquants(a: ApercuVue) {
+  const lignes = a.bloquants.map((b) => {
+    const exemplaires = b.exemplaires > 1 ? ` · ${nombre(b.exemplaires)} exemplaires` : "";
+    const de = b.regles.length ? ` de ${b.regles.map((r) => echapper(r)).join(", ")}` : "";
+    const retient = b.elements
+      ? `Utilise ${nombre(b.elements)} ${pluriel(b.elements, "élément", "éléments")} (${taille(b.taille)})${de}`
+      : "Doit être fermé avant de vider";
+    const etat = b.fermable
+      ? ""
+      : `<span class="ui-badge ui-badge--outline" title="Sans fenêtre\u00a0: Clean ne peut pas lui demander de se fermer.">À fermer vous-même</span>`;
+    return `<li><span><strong>${echapper(b.nom)}</strong>${exemplaires}<small>${retient}</small></span>${etat}</li>`;
+  });
+  const fermables = a.bloquants.filter((b) => b.fermable).length;
+  const boutons = [
+    fermables
+      ? `<button type="button" class="ui-btn" data-action="fermer-bloquants">Fermer ${fermables > 1 ? "les programmes" : "le programme"}</button>`
+      : "",
+    source.peutLaisser
+      ? `<button type="button" class="ui-btn ui-btn--outline" data-action="laisser-de-cote">Laisser ces éléments de côté</button>`
+      : "",
+  ].join("");
+  const note = fermables
+    ? "Clean demande à chaque programme de se fermer, comme un clic sur sa croix, et ne force jamais\u00a0: enregistrez d’abord votre travail."
+    : "";
+  return `<div class="ui-alert ui-alert--attention bloquants">${I.alerte}<p class="ui-alert__title">Des programmes ouverts utilisent ces fichiers</p><div class="ui-alert__description"><ul class="bloquants__liste">${lignes.join("")}</ul>${boutons ? `<div class="bloquants__actions">${boutons}</div>` : ""}${note ? `<p class="ui-note">${note}</p>` : ""}</div></div>`;
+}
+
+/** Ce qu'a donné « Fermer les programmes », affiché en tête du nouvel aperçu. */
+function messageFermeture(r: Fermeture) {
+  const morceaux: string[] = [];
+  if (r.fermes.length) {
+    morceaux.push(alerte(`Fermé à votre demande\u00a0: ${r.fermes.map((n) => echapper(n)).join(", ")}`, "L’aperçu a été refait.", "info"));
+  }
+  if (r.restes.length) {
+    morceaux.push(
+      alerte(
+        `Toujours ouvert\u00a0: ${r.restes.map((n) => echapper(n)).join(", ")}`,
+        "Une question attend peut-être votre réponse dans sa fenêtre (enregistrer\u00a0?). Répondez-y, puis revoyez l’aperçu.",
+      ),
+    );
+  }
+  return morceaux.join("");
+}
+
+/** « Fermer les programmes » : Clean les prie de se fermer, attend, puis refait l'aperçu. */
+async function fermerBloquants(bouton: HTMLElement) {
+  if (!apercu || enAction) return;
+  const id = apercu.id;
+  apercu = null;
+  const carte = bouton.closest(".bloquants");
+  for (const b of carte ? $$<HTMLButtonElement>("button", carte as HTMLElement) : []) b.disabled = true;
+  bouton.textContent = "Fermeture demandée…";
+  carte?.querySelector(".ui-alert__description")?.insertAdjacentHTML(
+    "beforeend",
+    `<div class="progression progression--continue"><i></i></div><p class="ui-note" role="status">Clean attend que les programmes se ferment (8\u00a0secondes au plus).</p>`,
+  );
+  let message: string;
+  try {
+    message = messageFermeture(await api.fermerBloquants(id));
+  } catch (e) {
+    message = alerte("Fermeture impossible", echapper(String(e)));
+  }
+  await ouvrirApercu(source, false, message);
 }
 
 /** La raison d'un bouton grisé, à côté de lui : la première phrase du blocage. */
@@ -473,13 +562,33 @@ function raison(blocage: string | null) {
 /** Le parcours d'un nettoyage : seul le vidage de la corbeille est définitif. */
 const ETAPES = ["Cocher", "Aperçu", "Corbeille", "Vider la corbeille"];
 
-export async function ouvrirApercu(s: Source = source) {
+/** La préparation (spec 023) : une barre, un pourcentage qui ne recule jamais, la règle en cours. */
+function suivrePreparation() {
+  $("#apercu-groupes").innerHTML = `<div class="apercu-preparation">
+    <div class="progression" role="progressbar" aria-label="Préparation de l’aperçu" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div>
+    <p class="apercu-preparation__texte"><strong class="chiffre" data-part>0\u00a0%</strong><span data-detail>Clean mesure exactement les fichiers sélectionnés. Rien ne bouge.</span></p>
+  </div>`;
+  let max = 0;
+  return (a: AvanceeApercu) => {
+    const zone = $<HTMLElement>("#apercu-groupes .apercu-preparation");
+    if (!zone) return;
+    max = Math.max(max, a.total ? Math.min(100, Math.floor((a.fait / a.total) * 100)) : 0);
+    const barre = $<HTMLElement>(".progression", zone);
+    barre.setAttribute("aria-valuenow", String(max));
+    $<HTMLElement>("i", barre).style.width = `${max}%`;
+    $("[data-part]", zone).textContent = `${max}\u00a0%`;
+    const fichiers = `${nombre(a.fichiers)} ${pluriel(a.fichiers, "fichier mesuré", "fichiers mesurés")}`;
+    $("[data-detail]", zone).textContent = a.nom ? `${a.nom} · ${fichiers}` : fichiers;
+  };
+}
+
+export async function ouvrirApercu(s: Source = source, laisser = false, message = "") {
   const dialogue = $<HTMLDialogElement>("#dlg-apercu");
   source = s;
   apercu = null;
   $("#apercu-frise").innerHTML = frise(ETAPES, 1, "Étapes du nettoyage");
   $("#apercu-titre").textContent = "Préparation de l’aperçu…";
-  $("#apercu-groupes").innerHTML = `<p class="ui-note">Clean mesure exactement les fichiers sélectionnés. Rien ne bouge.</p>`;
+  const surAvancee = suivrePreparation();
   $("#apercu-alertes").innerHTML = "";
   $("#apercu-blocages").innerHTML = "";
   raison(null);
@@ -492,8 +601,11 @@ export async function ouvrirApercu(s: Source = source) {
   annuler.hidden = false;
   if (!dialogue.open) dialogue.showModal();
   try {
-    apercu = await s.preparer();
-    if (dialogue.open) rendreApercu(apercu);
+    apercu = await s.preparer({ laisser, surAvancee });
+    if (dialogue.open) {
+      rendreApercu(apercu);
+      if (message) $("#apercu-blocages").insertAdjacentHTML("afterbegin", message);
+    }
   } catch (e) {
     $("#apercu-titre").textContent = "Aperçu impossible";
     $("#apercu-groupes").innerHTML = alerte("Rien n’a été déplacé", echapper(String(e)));
@@ -645,6 +757,10 @@ export function brancherVider(apresAction: () => Promise<void>) {
       void ouvrirLien(b.dataset.lien, b.dataset.lienCle ?? null);
     } else if (b.dataset.agrandir) {
       void agrandir(Number(b.dataset.agrandir), b as HTMLButtonElement);
+    } else if (b.dataset.action === "fermer-bloquants") {
+      void fermerBloquants(b);
+    } else if (b.dataset.action === "laisser-de-cote") {
+      void ouvrirApercu(source, true);
     }
   });
   $("#apercu-valider").addEventListener("click", (e) => {

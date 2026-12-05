@@ -80,6 +80,12 @@ svg.ico { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColo
 .nav a[aria-current='page'] { background: var(--sidebar-accent); color: var(--sidebar-accent-foreground); }
 .nav a[aria-current='page'] svg { color: var(--primary); }
 .nav__compte { margin-left: auto; font-size: var(--text-xs); color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+/* File des mises à jour en cours (spec 023) : « 2/5 » dans la navigation. */
+.nav__compte--file { padding: 0 6px; border-radius: 9px; background: var(--primary); color: var(--primary-foreground); font-weight: 500; line-height: 18px; }
+.nav__compte[hidden] { display: none; }
+.onglets-bas a { position: relative; }
+.onglets-bas__compte { position: absolute; top: 2px; left: calc(50% + 6px); padding: 0 5px; border-radius: 8px; background: var(--primary); color: var(--primary-foreground); font-size: 10px; font-weight: 600; line-height: 16px; font-variant-numeric: tabular-nums; }
+.onglets-bas__compte[hidden] { display: none; }
 .laterale__bas { margin-top: auto; display: grid; gap: 12px; }
 /* Lien d'évitement : caché jusqu'au focus clavier (spec 022). */
 .evitement { position: absolute; z-index: 20; top: 8px; left: 8px; padding: 8px 12px; border-radius: var(--radius-md); background: var(--primary); color: var(--primary-foreground); font-weight: 500; text-decoration: none; transform: translateY(-200%); }
@@ -356,6 +362,41 @@ dialog.dialogue[open] { display: flex; flex-direction: column; }
 .groupe-apercu .ui-note { overflow-wrap: anywhere; }
 .dialogue__liste li.laisse { color: var(--muted-foreground); }
 .progression { height: 6px; border-radius: 3px; background: var(--muted); overflow: hidden; }
+/* File des mises à jour, en ligne dans l'écran (spec 023) : elle reste en vue pendant le défilement. */
+.file-maj { position: sticky; top: 64px; z-index: 2; display: grid; gap: 10px; margin: 0 0 12px; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--card); box-shadow: var(--shadow-sm, 0 1px 3px rgb(0 0 0 / 0.08)); }
+.file-maj[hidden] { display: none; }
+.file-maj[data-fini] { position: relative; top: auto; box-shadow: none; }
+.file-maj__tete { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
+.file-maj__titre { display: grid; gap: 2px; margin: 0; }
+.file-maj__titre .ui-note { font-size: var(--text-xs); }
+.file-maj .progression { height: 8px; border-radius: 4px; }
+.file-maj__courant { display: grid; gap: 6px; }
+.file-maj__courant:empty { display: none; }
+.file-maj__ligne { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; }
+.file-maj__nom { overflow-wrap: anywhere; }
+.file-maj__courant .progression { height: 4px; }
+.file-maj__actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.file-maj__bilan { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.file-maj__bilan li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; font-size: var(--text-sm); }
+.file-maj p { margin: 0; }
+.logiciel--en-cours { background: color-mix(in oklab, var(--primary) 6%, transparent); }
+.logiciel__etat { justify-self: start; }
+.maj-confirmation { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.maj-confirmation li { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 12px; padding: 6px 0; border-bottom: 1px solid var(--border); }
+.maj-confirmation li:last-child { border-bottom: 0; }
+/* Préparation de l'aperçu (spec 023). */
+.apercu-preparation { display: grid; gap: 8px; padding: 12px 0; }
+.apercu-preparation .progression { height: 8px; border-radius: 4px; }
+.apercu-preparation__texte { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin: 0; color: var(--muted-foreground); font-size: var(--text-sm); }
+.apercu-preparation__texte strong { color: var(--foreground); font-size: var(--text-lg); }
+/* Programmes qui bloquent l'aperçu (spec 023). */
+.bloquants__liste { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 8px; }
+.bloquants__liste li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px; }
+.bloquants__liste small { display: block; font-size: var(--text-xs); }
+/* Sur le fond chaud de l'alerte, le gris atténué passe sous 4,5:1 : un cran plus foncé. */
+.bloquants .ui-alert__description, .bloquants .ui-note { color: color-mix(in oklab, var(--muted-foreground) 60%, var(--foreground)); }
+.bloquants__actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 4px; }
+.bloquants .progression { margin-top: 10px; }
 .progression i { display: block; height: 100%; width: 0; background: var(--primary); transition: width 200ms var(--ease); }
 @media (prefers-reduced-motion: reduce) { .progression i { transition: none; } }
 

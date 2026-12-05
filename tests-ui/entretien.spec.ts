@@ -214,6 +214,22 @@ test.describe("Programmes (spec 010)", () => {
     expect(erreurs).toEqual([]);
   });
 
+  test("ouvrir le dossier d’un programme dans l’Explorateur, par son identifiant (spec 023)", async ({ page }) => {
+    const erreurs = erreursConsole(page);
+    await page.goto("/#programmes");
+    const liste = page.locator("#liste-programmes");
+    await expect(liste.locator(".programme")).toHaveCount(19);
+    const bouton = liste.getByRole("button", { name: "Ouvrir le dossier de VLC media player" });
+    await expect(bouton).toBeVisible();
+    await bouton.click();
+    expect((await appels(page)).find((a) => a.commande === "ouvrir_dossier_programme")?.args).toEqual({
+      id: "hklm:VLC media player",
+    });
+    // Ni une appli du Store, ni Clean lui-même : pas de bouton.
+    await expect(liste.locator('[data-id="msix:Microsoft.WindowsStore"] [data-dossier]')).toHaveCount(0);
+    expect(erreurs).toEqual([]);
+  });
+
   test("désinstaller : l’assistant de l’éditeur, puis les fichiers laissés, par clés opaques et la corbeille", async ({ page }) => {
     const erreurs = erreursConsole(page);
     await page.goto("/#programmes");
@@ -376,22 +392,66 @@ test.describe("Mises à jour (specs 012 et 013)", () => {
     await expect(d).toContainText("Enregistrez votre travail");
     const lancer = d.locator("#maj-lancer");
     await expect(lancer).toBeDisabled();
+    await expect(d.locator(".maj-confirmation li")).toHaveCount(4);
     await d.getByLabel("J’accepte les conditions de licence de ces programmes").check();
     await lancer.click();
-    await expect(page.locator("#maj-titre")).toHaveText("Mises à jour terminées", { timeout: 10_000 });
-    await expect(d.locator('[data-maj="Notepad++.Notepad++"] .maj__etat')).toHaveText(
+    // La file se suit dans l'écran, sans popup (spec 023).
+    await expect(d).toBeHidden();
+    const file = page.locator("#file-maj");
+    await expect(file).toBeVisible();
+    await expect(file.locator(".file-maj__titre strong")).toHaveText("Mises à jour terminées", { timeout: 10_000 });
+    await expect(file.getByRole("status")).toHaveText("3 faites, 1 à finir au redémarrage.");
+    await expect(file.locator(".file-maj__bilan li")).toHaveCount(4);
+    await expect(file.locator(".file-maj__bilan li", { hasText: "Notepad++" }).locator(".logiciel__etat")).toHaveText(
       "Redémarrage nécessaire : redémarrez le PC pour terminer",
     );
-    await expect(d.getByRole("status")).toHaveText("3 faites, 1 à finir au redémarrage.");
+    await expect(file.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "4");
     const maj = (await appels(page)).find((a) => a.commande === "mettre_a_jour_logiciels")?.args as {
       ids: string[];
       accepter_licences: boolean;
     };
     expect(maj.accepter_licences).toBe(true);
     expect(maj.ids.sort()).toEqual(["7zip.7zip", "Microsoft.AppInstaller", "Mozilla.Firefox", "Notepad++.Notepad++"]);
-    await d.getByRole("button", { name: "Fermer" }).click();
     // La liste est relue : il ne reste que ce qui n'a pas été fait.
     await expect(liste.locator(".logiciel")).toHaveCount(2);
+    await file.getByRole("button", { name: "Masquer" }).click();
+    await expect(file).toBeHidden();
+    expect(erreurs).toEqual([]);
+  });
+
+  test("pendant la file : barre globale, ligne en cours, navigation libre, un seul ascenseur", async ({ page }) => {
+    const erreurs = erreursConsole(page);
+    await page.setViewportSize({ width: 1440, height: 600 });
+    await page.goto("/?scenario=maj-lente#maj");
+    await page.locator('[data-action="chercher-logiciels"]').click();
+    await expect(page.locator("#liste-logiciels .logiciel")).toHaveCount(6);
+    await page.getByRole("button", { name: "Mettre à jour 4 programmes" }).click();
+    await page.getByLabel("J’accepte les conditions de licence de ces programmes").check();
+    await page.locator("#maj-lancer").click();
+    const file = page.locator("#file-maj");
+    await expect(page.locator("#dlg-maj")).toBeHidden();
+    await expect(file.getByRole("progressbar")).toHaveAttribute("aria-valuemax", "4");
+    await expect(file).toContainText("En cours");
+    await expect(page.locator("#liste-logiciels .logiciel--en-cours")).toHaveCount(1);
+    await expect(page.locator("#liste-logiciels .logiciel--en-cours")).toBeInViewport();
+    await expect(page.locator("#liste-logiciels input[data-logiciel]").first()).toBeDisabled();
+    // Un seul ascenseur : aucun bloc de la file ne défile à part.
+    const defilants = await page.evaluate(() =>
+      [...document.querySelectorAll("#ecran-maj *")].filter((n) => {
+        const s = getComputedStyle(n);
+        return /(auto|scroll)/.test(s.overflowY) && n.scrollHeight > n.clientHeight + 1;
+      }).length,
+    );
+    expect(defilants).toBe(0);
+    // Le reste de Clean reste utilisable, la pastille suit la file.
+    await page.locator('.laterale [data-ecran="programmes"]').click();
+    await expect(page.locator("#ecran-programmes")).toBeVisible();
+    await expect(page.locator(".laterale [data-file-maj]")).toHaveText(/^\d\/4$/);
+    expect(await axe(page)).toEqual([]);
+    await page.locator('.laterale [data-ecran="maj"]').click();
+    await expect(file.locator(".file-maj__titre strong")).toHaveText("Mises à jour terminées", { timeout: 20_000 });
+    await expect(page.locator(".laterale [data-file-maj]")).toBeHidden();
+    expect(await axe(page, "#file-maj")).toEqual([]);
     expect(erreurs).toEqual([]);
   });
 
@@ -404,9 +464,11 @@ test.describe("Mises à jour (specs 012 et 013)", () => {
     await page.getByRole("button", { name: "Mettre à jour 1 programme" }).click();
     await page.getByLabel("J’accepte les conditions de licence de ces programmes").check();
     await page.locator("#maj-lancer").click();
-    await expect(page.locator("#maj-titre")).toHaveText("Mises à jour terminées");
-    await expect(page.locator("#dlg-maj").getByRole("status")).toHaveText("0 faite, 1 programme ouvert.");
+    const file = page.locator("#file-maj");
+    await expect(file.locator(".file-maj__titre strong")).toHaveText("Mises à jour terminées");
+    await expect(file.getByRole("status")).toHaveText("0 faite, 1 programme ouvert.");
     await page.getByRole("button", { name: "Réessayer ceux qui étaient ouverts" }).click();
+    await expect(page.locator("#dlg-maj")).toBeVisible();
     await expect(page.locator("#maj-titre")).toHaveText("Mettre à jour 1 programme ?");
   });
 
@@ -953,6 +1015,8 @@ test.describe("Vocabulaire (spec 016)", () => {
 for (const largeur of [320, 390, 820, 1440]) {
   for (const theme of ["light", "dark"] as const) {
     test(`entretien, ${largeur} px, thème ${theme === "light" ? "clair" : "sombre"} : accessible, sans débordement`, async ({ page }) => {
+      // Sept écrans, chacun passé à axe : une vingtaine de secondes seul, davantage en parallèle.
+      test.slow();
       const erreurs = erreursConsole(page);
       await page.setViewportSize({ width: largeur, height: 900 });
       await page.emulateMedia({ colorScheme: theme });

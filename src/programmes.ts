@@ -88,9 +88,13 @@ function ligne(p: ProgrammeVue, carte = false): string {
     p.protection === null || p.protection === "necessaire-a-clean"
       ? `<button type="button" class="ui-btn ui-btn--link ui-btn--sm" data-outil="applis">Ouvrir les Paramètres</button>`
       : "";
+  // Spec 023 : le dossier du programme, dans l'Explorateur ; le cœur le revérifie au clic.
+  const dossier = p.dossier
+    ? `<button type="button" class="ui-btn ui-btn--ghost ui-btn--icon" data-dossier="${echapper(p.id)}" aria-label="Ouvrir le dossier de ${echapper(p.nom)}" title="Ouvrir le dossier\u00a0: ${echapper(p.dossier)}">${I.dossier}</button>`
+    : "";
   const action = p.refus
-    ? `<span class="ui-note programme__refus">${echapper(p.refus.charAt(0).toUpperCase() + p.refus.slice(1))}</span>${parametres}`
-    : `<button type="button" class="ui-btn ui-btn--outline ui-btn--sm" data-desinstaller="${echapper(p.id)}" aria-label="Désinstaller ${echapper(p.nom)}">Désinstaller…</button>`;
+    ? `<span class="ui-note programme__refus">${echapper(p.refus.charAt(0).toUpperCase() + p.refus.slice(1))}</span>${parametres}${dossier}`
+    : `${dossier}<button type="button" class="ui-btn ui-btn--outline ui-btn--sm" data-desinstaller="${echapper(p.id)}" aria-label="Désinstaller ${echapper(p.nom)}">Désinstaller…</button>`;
   return `<li class="programme" data-id="${echapper(p.id)}">
     <div class="programme__corps avec-vignette">${vignette({ categorie: p.categorie, cle: `programme:${p.id}`, icone: iconeConnue(`programme:${p.id}`) })}<span class="programme__nom">${echapper(p.nom)}</span>${protection}${vieille}<span class="programme__meta">${meta}</span>${conseil}</div>
     <div class="programme__taille"><span class="chiffre">${t.texte}</span>${t.valeur && plusGros ? barre(t.valeur / plusGros) : ""}</div>
@@ -374,6 +378,11 @@ export function brancherProgrammes(surChargement: (n: number, anciennes: number)
   $("#cherche-programme").addEventListener("input", rendre);
   $("#tri-programmes").addEventListener("change", rendre);
   const desinstaller = (e: Event) => {
+    const d = (e.target as HTMLElement).closest<HTMLElement>("[data-dossier]");
+    if (d?.dataset.dossier) {
+      api.ouvrirDossierProgramme(d.dataset.dossier).catch((err) => statut(alerte("Dossier non ouvert", echapper(String(err)))));
+      return;
+    }
     const b = (e.target as HTMLElement).closest<HTMLElement>("[data-desinstaller]");
     const p = b && liste.find((x) => x.id === b.dataset.desinstaller);
     if (p) ouvrirConfirmation(p);

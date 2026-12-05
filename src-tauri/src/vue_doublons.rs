@@ -308,6 +308,7 @@ impl Service {
                     regle: REGLE.into(),
                     nom: NOM.into(),
                     exclure: Vec::new(),
+                    programmes: Vec::new(),
                     emplacements: vec![Emplacement {
                         fichiers: vec![copie.chemin.clone()],
                         libelle: Some(nom_de(&copie.chemin)),
@@ -318,7 +319,7 @@ impl Service {
             controles.push(controle);
         }
         drop(derniere);
-        self.preparer_choix(choix, Vec::new(), controles)
+        self.preparer_choix(choix, controles, false, &|_| {})
     }
 
     /// Les plus gros fichiers de l'arbre `generation`, avec la règle du catalogue de chacun.

@@ -10,7 +10,8 @@ use serde::Serialize;
 use clean_core::anciennes::{self, Ancienne};
 use clean_core::catalogue::{Emplacement, Methode};
 use clean_core::categories::{self, Categorie};
-use clean_core::chemins::Interdits;
+use clean_core::chemins::{self, Interdits};
+use clean_core::icones;
 use clean_core::mesure::mesurer_rapide;
 use clean_core::programmes::{self, Desinstallation, Lancement, Origine, Programme, Protection, Recherche};
 
@@ -44,6 +45,8 @@ pub struct ProgrammeVue {
     pub categorie: Categorie,
     /// Ancienne version installée à côté d'une plus récente (spec 021).
     pub ancienne: Option<AncienneVue>,
+    /// Son dossier, que « Ouvrir le dossier » montre dans l'Explorateur (spec 023).
+    pub dossier: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -145,7 +148,32 @@ fn vue(p: &Programme, interdits: &Interdits, ancienne: Option<AncienneVue>) -> P
         lanceur: p.lanceur.clone(),
         categorie: categories::du_programme(p),
         ancienne,
+        dossier: dossier_a_ouvrir(p, interdits).map(|d| crate::service::affichable(&d)),
     }
+}
+
+/// Le dossier à ouvrir dans l'Explorateur (spec 023) : l'`InstallLocation` déclaré, sinon celui
+/// du fichier de son icône. Jamais une appli du Store, une racine, un dossier trop large
+/// (`Program Files`), ni un dossier de Windows.
+fn dossier_a_ouvrir(p: &Programme, interdits: &Interdits) -> Option<PathBuf> {
+    if p.origine == Origine::Store {
+        return None;
+    }
+    let permis =
+        |d: &Path| d.is_absolute() && d.parent().is_some() && !interdits.trop_large(d) && !de_windows(d) && d.is_dir();
+    if let Some(d) = p.emplacement.as_deref().filter(|d| permis(d)) {
+        return Some(d.to_path_buf());
+    }
+    let icone = icones::depuis_display_icon(p.display_icon.as_deref()?, &|s: &str| s.to_string())?;
+    let icones::Source::Fichier { chemin, .. } = icone else { return None };
+    chemin.parent().filter(|d| permis(d)).map(Path::to_path_buf)
+}
+
+/// Un dossier de Windows ou des applications du Store.
+fn de_windows(d: &Path) -> bool {
+    let systeme = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
+    let programmes = std::env::var("ProgramFiles").unwrap_or_else(|_| r"C:\Program Files".into());
+    chemins::est_dans(d, Path::new(&systeme)) || chemins::est_dans(d, &Path::new(&programmes).join("WindowsApps"))
 }
 
 /// Le dossier mesuré : le dossier de données d'une appli du Store, sinon l'`InstallLocation`.
@@ -192,6 +220,13 @@ impl Service {
 
     /// Lance la désinstallation officielle de `id` et attend la fin de l'assistant lancé (qui
     /// peut se relancer ailleurs et rendre la main tout de suite : la fenêtre vérifie ensuite).
+    /// Le dossier d'un programme de la liste, revérifié (spec 023) : la fenêtre ne donne que
+    /// l'identifiant.
+    pub fn dossier_programme(&self, id: &str) -> Result<PathBuf, String> {
+        let p = self.programme(id)?;
+        dossier_a_ouvrir(&p, &self.interdits).ok_or_else(|| format!("Le dossier de {} n’est pas connu.", p.nom))
+    }
+
     pub fn desinstaller_programme(&self, id: &str) -> Result<DesinstallationVue, String> {
         let p = self.programme(id)?;
         programmes::commande_de(&p).map_err(|e| format!("Clean ne lance pas cette désinstallation : {e}."))?;
@@ -310,12 +345,13 @@ impl Service {
                 regle: REGLE_RESTES.into(),
                 nom: format!("Fichiers laissés par {}", p.nom),
                 exclure: Vec::new(),
+                programmes: Vec::new(),
                 emplacements: vec![Emplacement {
                     libelle: chemin.file_name().map(|n| n.to_string_lossy().into_owned()),
                     ..Emplacement::simple(chemin.clone(), Methode::Dossier)
                 }],
             });
         }
-        self.preparer_choix(choix, Vec::new(), Vec::new())
+        self.preparer_choix(choix, Vec::new(), false, &|_| {})
     }
 }

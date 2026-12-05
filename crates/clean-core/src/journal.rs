@@ -93,6 +93,14 @@ impl Journal {
         }))
     }
 
+    /// Une demande de fermeture polie des programmes qui bloquaient un aperçu (spec 023, ADR 0011).
+    pub fn ecrire_fermeture(&self, demandes: &[String], fermes: &[String]) -> io::Result<()> {
+        self.ajouter(&serde_json::json!({
+            "horodatage": maintenant(), "regle": "apercu", "action": "fermeture", "nom": "Programmes qui bloquaient",
+            "demandes": demandes, "fermes": fermes,
+        }))
+    }
+
     /// Une mise à jour lancée par winget (spec 012) : versions et issue.
     pub fn ecrire_mise_a_jour(
         &self,

@@ -31,6 +31,8 @@ jobs:
       CLEAN_ESSAI_ALIMENTATION: "1"
       CLEAN_ESSAI_TRIM: "1"
       CLEAN_ESSAI_DEFENDER: "1"
+      # Spec 023 (ADR 0011) : un Bloc-notes lancé par le test, fermé poliment (WM_CLOSE).
+      CLEAN_ESSAI_FERMETURE: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
