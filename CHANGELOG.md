@@ -2,7 +2,7 @@
 
 Ce qui change pour vous, version par version. Les versions sont publiées sur la page [Releases](https://github.com/gharel/clean/releases) du dépôt.
 
-## À venir
+## 0.8.0 (6 décembre 2026)
 
 - **Retours d'usage n° 5** : ce qui se recrée seul est de nouveau coché d'office (sauf les builds d'un projet actif et ce que vous avez décoché), avec un interrupteur « Cocher ce qui se recrée seul » retenu d'un lancement à l'autre. Chaque élément du Nettoyage dit en une phrase ce qu'il est, et une icône ouvre son dossier dans l'Explorateur. Un programme qui tourne sans fenêtre, en arrière-plan (un navigateur qui reste actif une fois fermé, par exemple), est expliqué avec la façon de le quitter (réglage d'arrière-plan du navigateur, relance à l'ouverture de session, Gestionnaire des tâches à un clic), et « Vérifier à nouveau » relit les programmes sans remesurer. Chaque refus de la corbeille dit pourquoi et quoi faire. Nouveaux caches : Electron, outils de Tauri, Antigravity, ChatGPT et Codex, images générées par Invoke (jamais cochées d'office), OpenCode, Open Design, caches du client Steam (et, si Steam est dans Program Files, son propre outil pour vider le cache de téléchargement), documents et médias reçus par Hermes (jamais cochés d'office, avec un avertissement) ; pnpm, Invoke (dossier lu dans ses réglages), Hermes (journaux, navigateur de travail) et Unsloth couvrent plus d'emplacements. Le compactage de WSL dit en clair quand WSL a désactivé le mode creux ou quand fstrim manque dans la distribution, le compactage classique ayant pris le relais. Le dossier des clés de signature de Tauri n'est jamais touché.
 
