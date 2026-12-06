@@ -2,6 +2,7 @@
 id = "playwright"
 famille = "dev"
 nom = "Navigateurs de Playwright"
+explication = "Navigateurs (Chromium, Firefox, WebKit) téléchargés par Playwright pour ses tests automatiques."
 niveau = "a-verifier"
 consequence = "Les tests Playwright ne se lancent plus avant « npx playwright install »."
 methode = "contenu"

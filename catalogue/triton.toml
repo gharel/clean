@@ -2,6 +2,7 @@
 id = "triton"
 famille = "ia"
 nom = "Cache de compilation de Triton"
+explication = "Noyaux de calcul que Triton compile pour la carte graphique, utilisés par des applis d’IA."
 niveau = "se-recree"
 consequence = "Les noyaux se recompilent à la prochaine utilisation."
 methode = "contenu"

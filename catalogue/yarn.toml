@@ -2,6 +2,7 @@
 id = "yarn"
 famille = "dev"
 nom = "Cache Yarn"
+explication = "Copies des paquets que Yarn a téléchargés, gardées pour les installations suivantes."
 niveau = "se-recree"
 consequence = "Yarn retélécharge les paquets à la prochaine installation."
 methode = "contenu"

@@ -828,9 +828,11 @@ test.describe("Visuels (spec 017)", () => {
   });
 
   test("Aperçu et désinstallation : frises d'étapes et jauge de la corbeille", async ({ page }) => {
-    // Les projets dormants, cochés d'office : un lot qui tient dans la corbeille.
     await page.goto("/#vider");
     await expect(page.locator('#ecran-vider [data-quand="nettoyage"]')).toHaveText("Dernière analyse\u00a0: à l’instant", { timeout: 10_000 });
+    // Un lot qui tient dans la corbeille : le cache npm seul (spec 028 : « Se recrée seul » est coché d’office).
+    await page.getByRole("button", { name: "Tout décocher" }).click();
+    await page.getByLabel("Cocher Cache npm").check();
     await page.locator("#barre-action").getByRole("button", { name: "Voir l’aperçu" }).click();
     await expect(page.locator("#apercu-valider")).toBeEnabled();
     await expect(page.locator('#apercu-frise [aria-current="step"]')).toContainText("Aperçu");
@@ -857,6 +859,9 @@ test.describe("Visuels (spec 017)", () => {
       expect(await axe(page)).toEqual([]);
       await page.goto("/#vider");
       await expect(page.locator('#ecran-vider [data-quand="nettoyage"]')).toHaveText("Dernière analyse\u00a0: à l’instant", { timeout: 10_000 });
+      // Un lot qui tient dans la corbeille : le cache npm seul (spec 028 : « Se recrée seul » est coché d’office).
+      await page.getByRole("button", { name: "Tout décocher" }).click();
+      await page.getByLabel("Cocher Cache npm").check();
       await page.locator("#barre-action").getByRole("button", { name: "Voir l’aperçu" }).click();
       await expect(page.locator("#apercu-valider")).toBeEnabled();
       expect(await deborde(page)).toBe(false);

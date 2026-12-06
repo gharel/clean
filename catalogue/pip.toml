@@ -2,6 +2,7 @@
 id = "pip"
 famille = "dev"
 nom = "Cache pip"
+explication = "Copies des paquets Python que pip a téléchargés, gardées pour les installations suivantes."
 niveau = "se-recree"
 consequence = "pip retélécharge les paquets à la prochaine installation."
 methode = "contenu"

@@ -2,6 +2,7 @@
 id = "temp"
 famille = "systeme"
 nom = "Fichiers temporaires"
+explication = "Fichiers que Windows et les applis créent pour un usage passager et oublient souvent de retirer."
 niveau = "se-recree"
 consequence = "Les fichiers en cours d’utilisation sont laissés en place ; le reste n’est plus utile."
 methode = "contenu"

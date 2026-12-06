@@ -153,6 +153,7 @@ test("vider la corbeille : progression dans le panneau, navigation libre (spec 0
 test("un programme lancé depuis la cible bloque l’action", async ({ page }) => {
   await page.goto("/?scenario=programme#vider");
   await finDeMesure(page);
+  await toutDecocher(page);
   await page.getByLabel("Cocher Outils lancés par npx").check();
   await page.getByRole("button", { name: "Voir l’aperçu" }).click();
   const blocages = page.locator("#apercu-blocages");
@@ -206,13 +207,18 @@ test("programmes qui bloquent : fermer poliment celui qui a une fenêtre, laisse
 test("préparation de l’aperçu : barre et pourcentage qui ne reculent pas (spec 023)", async ({ page }) => {
   await page.goto("/?scenario=apercu-lent#vider");
   await finDeMesure(page);
+  await toutDecocher(page);
+  await page.locator('[data-deplier="rust-target"]').click();
+  await page.getByLabel("Cocher projet-b").check();
+  await page.getByLabel("Cocher Cache npm").check();
   await page.locator('[data-action="apercu"]').click();
   const barre = page.locator("#apercu-groupes").getByRole("progressbar", { name: "Préparation de l’aperçu" });
   await expect(barre).toBeVisible();
   await expect(page.locator("#apercu-groupes")).toContainText("fichiers mesurés");
   const valeurs: number[] = [];
   for (let i = 0; i < 6; i++) {
-    const v = await barre.getAttribute("aria-valuenow").catch(() => null);
+    if (!(await barre.count())) break;
+    const v = await barre.getAttribute("aria-valuenow", { timeout: 1000 }).catch(() => null);
     if (v === null) break;
     valeurs.push(Number(v));
     await page.waitForTimeout(300);
@@ -251,6 +257,7 @@ test("une corbeille trop petite bloque l’action, et s’agrandit depuis l’ap
 test("un refus du cœur est dit, et l’aperçu se refait", async ({ page }) => {
   await page.goto("/?scenario=refus#vider");
   await finDeMesure(page);
+  await toutDecocher(page);
   await page.getByLabel("Cocher Cache npm").check();
   await page.getByRole("button", { name: "Voir l’aperçu" }).click();
   await page.locator("#apercu-valider").click();
@@ -263,11 +270,14 @@ test("un refus du cœur est dit, et l’aperçu se refait", async ({ page }) => 
   await expect(activite).toBeHidden();
 });
 
-test("seuls les projets dormants sont cochés d’office ; « Tout cocher » ne coche que les emplacements affichés", async ({ page }) => {
+test("cochés d’office : ce qui se recrée seul et les projets dormants ; « Tout cocher » ne coche que les emplacements affichés", async ({ page }) => {
   await page.goto("/#vider");
   await finDeMesure(page);
+  // Spec 028 : « Se recrée seul » coché d'office, « À vérifier » jamais.
+  await expect(page.getByLabel("Cocher Cache npm")).toBeChecked();
+  await expect(page.getByLabel("Cocher Cache uv")).toBeChecked();
+  await expect(page.getByLabel("Cocher Modèles Hugging Face")).not.toBeChecked();
   // projet-b (151 jours) et projet-c (210 jours) dépassent les 90 jours par défaut.
-  await expect(page.locator("#action-texte")).toContainText("2 emplacements");
   await expect(page.locator('.ligne[data-id="rust-target"] .ligne__meta')).toContainText("1 projet dormant, coché d’office");
   await page.locator('[data-deplier="rust-target"]').click();
   await expect(page.getByLabel("Cocher projet-b")).toBeChecked();
@@ -418,6 +428,7 @@ test("le lanceur qui refuse de s’ouvrir est dit", async ({ page }) => {
 test("clavier seul : cocher, ouvrir l’aperçu, Échap le ferme", async ({ page }) => {
   await page.goto("/#vider");
   await finDeMesure(page);
+  await toutDecocher(page);
   const caseNpm = page.getByLabel("Cocher Cache npm");
   await caseNpm.focus();
   await page.keyboard.press("Space");
@@ -438,6 +449,7 @@ for (const largeur of [320, 390, 820, 1440]) {
       await page.emulateMedia({ colorScheme: theme });
       await page.goto("/#vider");
       await finDeMesure(page);
+      await toutDecocher(page);
       await page.getByLabel("Cocher Cache npm").check();
       await page.locator('[data-deplier="rust-target"]').click();
       await page.locator('[data-deplier="steam"]').click();
@@ -1178,4 +1190,50 @@ test.describe("Retours d'usage n° 4 (spec 027)", () => {
     expect(colonnes.size).toBe(2);
     for (const col of colonnes.values()) for (let i = 1; i < col.length; i++) expect(col[i]!.y - col[i - 1]!.b).toBeLessThan(20);
   });
+});
+
+test.describe("Retours d'usage n° 5 (spec 028)", () => {
+  test("programme sans fenêtre : expliqué, puis « Vérifier à nouveau » débloque sans remesurer", async ({ page }) => {
+    const erreurs = erreursConsole(page);
+    await page.goto("/?scenario=arriere-plan#vider");
+    await finDeMesure(page);
+    await toutDecocher(page);
+    await page.getByLabel("Cocher Cache npm").check();
+    await page.getByRole("button", { name: "Voir l’aperçu" }).click();
+    const blocages = page.locator("#apercu-blocages");
+    await expect(blocages).toContainText("Navigateur.exe");
+    await expect(blocages).toContainText("Tourne sans fenêtre, sans doute en arrière-plan");
+    await expect(blocages.getByRole("button", { name: /Fermer/ })).toHaveCount(0);
+    await expect(page.locator("#apercu-valider")).toBeDisabled();
+    await blocages.getByRole("button", { name: "Vérifier à nouveau" }).click();
+    await expect(blocages).toContainText("Plus aucun programme ne bloque");
+    await expect(page.locator("#apercu-valider")).toBeEnabled();
+    const commandes = (await appels(page)).map((a) => a.commande);
+    expect(commandes.filter((c) => c === "preparer")).toHaveLength(1);
+    expect(commandes).toContain("reverifier_apercu");
+    expect(erreurs).toEqual([]);
+  });
+
+  test("les règles disent ce qu’elles sont", async ({ page }) => {
+    await page.goto("/#vider");
+    await finDeMesure(page);
+    await expect(page.locator('.ligne[data-id="caches-applis"] .ligne__explication')).toContainText("Chromium");
+  });
+});
+
+
+test("icône dossier : ouvre l’emplacement par sa règle et sa clé, jamais par son chemin (spec 028)", async ({ page }) => {
+  const erreurs = erreursConsole(page);
+  await page.goto("/#vider");
+  await finDeMesure(page);
+  const npm = page.locator('.ligne[data-id="npm"]');
+  await npm.locator("[data-deplier]").click();
+  const bouton = npm.getByRole("button", { name: /^Ouvrir le dossier de / }).first();
+  await expect(bouton).toBeVisible();
+  await bouton.click();
+  const appel = (await appels(page)).find((a) => a.commande === "ouvrir_emplacement");
+  expect(appel?.args).toMatchObject({ regle: "npm" });
+  expect(Object.keys(appel?.args ?? {}).sort()).toEqual(["cle", "regle"]);
+  expect(JSON.stringify(appel?.args)).not.toContain("\\\\");
+  expect(erreurs).toEqual([]);
 });

@@ -47,6 +47,8 @@ pub struct RegleVue {
     pub nom: String,
     pub famille: Famille,
     pub niveau: Niveau,
+    /// Ce que c'est, en une phrase (spec 028).
+    pub explication: Option<String>,
     pub consequence: String,
     /// Texte du bouton qui ouvre l'outil concerné (lanceur de jeux), s'il y en a un.
     pub lien_texte: Option<String>,
@@ -406,6 +408,7 @@ impl Service {
                 nom: r.nom.clone(),
                 famille: r.famille,
                 niveau: r.niveau,
+                explication: r.explication.clone(),
                 consequence: r.consequence.clone(),
                 lien_texte: r.lien_texte.clone(),
                 compacter: r.methode == catalogue::Methode::Compacter,
@@ -666,6 +669,16 @@ impl Service {
     /// Laisse de côté ce que retiennent les programmes ouverts dans l'aperçu `id`, sans
     /// remesurer (spec 025) : l'aperçu est consommé et remplacé par un nouveau.
     pub fn laisser_de_cote(&self, id: u64) -> Result<ApercuVue, String> {
+        self.reprendre_apercu(id, true)
+    }
+
+    /// Relit les programmes ouverts pour l'aperçu `id`, sans remesurer (spec 028) : après avoir
+    /// fermé soi-même un programme, l'aperçu se débloque. Consommé et remplacé par un nouveau.
+    pub fn reverifier(&self, id: u64) -> Result<ApercuVue, String> {
+        self.reprendre_apercu(id, false)
+    }
+
+    fn reprendre_apercu(&self, id: u64, laisser: bool) -> Result<ApercuVue, String> {
         let garde = {
             let mut table = self.apercus.lock().map_err(|_| erreur("État interne illisible."))?;
             match table.get(&id) {
@@ -680,7 +693,7 @@ impl Service {
             return Err(erreur("Cet aperçu a plus de dix minutes. Revoyez l’aperçu."));
         }
         let brut = garde.brut.ok_or_else(|| erreur("Cet aperçu ne peut plus changer. Revoyez l’aperçu."))?;
-        self.assembler(brut, garde.controles, true)
+        self.assembler(brut, garde.controles, laisser)
     }
 
     /// Construit l'aperçu à partir de ses mesures ; `laisser` laisse de côté ce que retiennent
@@ -961,6 +974,22 @@ impl Service {
             None => regle.lien.clone(),
         };
         lien.filter(|l| catalogue::lien_permis(l)).ok_or_else(|| erreur("Aucun lien pour cet emplacement."))
+    }
+
+    /// Le dossier d'un emplacement du Nettoyage (spec 028) : la fenêtre ne donne que la règle et
+    /// la clé ; le chemin vient du catalogue, avec les réglages, et doit encore exister.
+    pub fn dossier_emplacement(&self, regle: &str, cle: &str) -> Result<PathBuf, String> {
+        let r = self.catalogue.regle(regle).ok_or_else(|| format!("Règle inconnue : {regle}."))?;
+        let e = self
+            .catalogue
+            .emplacements_dans(r, &*self.env, &self.perimetre())
+            .into_iter()
+            .find(|e| e.cle() == cle)
+            .ok_or_else(|| erreur("Cet emplacement n’est plus là : relancez l’analyse."))?;
+        if !e.chemin.exists() {
+            return Err(erreur("Ce dossier n’existe plus : relancez l’analyse."));
+        }
+        Ok(e.chemin)
     }
 
     /// Nom affiché d'une règle du journal (« Doublons » n'est pas une règle du catalogue).

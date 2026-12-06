@@ -2,6 +2,7 @@
 id = "rapports-erreurs"
 famille = "systeme"
 nom = "Rapports d’erreurs de Windows"
+explication = "Rapports que Windows prépare quand une appli plante, pour les envoyer à Microsoft."
 niveau = "se-recree"
 consequence = "Les rapports déjà envoyés ou en attente ne servent plus."
 methode = "contenu"

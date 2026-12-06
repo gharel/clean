@@ -2,6 +2,7 @@
 id = "puppeteer"
 famille = "dev"
 nom = "Navigateurs de Puppeteer"
+explication = "Navigateurs téléchargés par Puppeteer pour piloter des pages automatiquement."
 niveau = "a-verifier"
 consequence = "Puppeteer ne se lance plus avant « npx puppeteer browsers install »."
 methode = "contenu"

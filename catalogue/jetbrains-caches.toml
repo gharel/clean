@@ -2,6 +2,7 @@
 id = "jetbrains-caches"
 famille = "dev"
 nom = "JetBrains : caches et index"
+explication = "Index et caches que les outils JetBrains reconstruisent en ouvrant un projet."
 niveau = "se-recree"
 consequence = "L’IDE réindexe les projets à sa prochaine ouverture (quelques minutes). Réglages et historique local restent en place."
 methode = "contenu"

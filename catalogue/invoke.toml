@@ -2,8 +2,9 @@
 id = "invoke"
 famille = "ia"
 nom = "Invoke : téléchargements en cache"
+explication = "Téléchargements de modèles qu’Invoke garde en cache pendant et après leur installation."
 niveau = "a-verifier"
 consequence = "Les téléchargements en cours ou terminés se refont ; vos modèles installés restent en place."
 methode = "contenu"
-emplacements = ['%INVOKEAI_ROOT%\models\.download_cache', '%USERPROFILE%\invokeai\models\.download_cache']
+emplacements = ['%INVOKE_RACINE%\models\.download_cache', '%INVOKEAI_ROOT%\models\.download_cache', '%USERPROFILE%\invokeai\models\.download_cache']
 programmes = ["Invoke Community Edition.exe"]

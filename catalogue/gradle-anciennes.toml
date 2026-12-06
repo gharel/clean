@@ -2,6 +2,7 @@
 id = "gradle-anciennes"
 famille = "dev"
 nom = "Gradle : anciennes distributions"
+explication = "Versions de Gradle téléchargées par d’anciens projets et que plus aucun projet récent n’utilise."
 niveau = "se-recree"
 consequence = "Un projet qui demande une de ces versions la retélécharge à sa prochaine construction."
 methode = "dossier"

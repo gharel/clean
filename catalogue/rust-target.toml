@@ -2,6 +2,7 @@
 id = "rust-target"
 famille = "dev"
 nom = "Dossiers de build Rust (target)"
+explication = "Fichiers produits par la compilation d’un projet Rust ; le code source n’y est pas."
 niveau = "se-recree"
 consequence = "La prochaine compilation du projet repart de zéro et prend plus de temps."
 methode = "dossier"

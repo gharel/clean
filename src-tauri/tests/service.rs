@@ -195,6 +195,24 @@ fn preparer_ne_bouge_rien_et_refuse_l_inconnu() {
     assert!(m.service.preparer(&["..\\..\\Windows".to_string()]).is_err());
 }
 
+/// Spec 028 : « Vérifier à nouveau » relit les programmes sans remesurer, et remplace l'aperçu.
+#[test]
+fn reverifier_sans_remesurer() {
+    let m = monde("reverifier");
+    let apercu = m.service.preparer(&["npm".to_string()]).unwrap();
+    fs::write(npm(&m).join("apres.bin"), vec![0u8; 4096]).unwrap();
+    let revu = m.service.reverifier(apercu.id).unwrap();
+    assert!(!revu.laisser && revu.bloquants.is_empty());
+    assert_ne!(revu.id, apercu.id);
+    assert_eq!((revu.taille, revu.fichiers, revu.elements), (apercu.taille, apercu.fichiers, apercu.elements));
+    assert!(m.service.reverifier(apercu.id).is_err(), "l'ancien aperçu est consommé");
+    // Encore revérifiable, puis exécutable.
+    let encore = m.service.reverifier(revu.id).unwrap();
+    let rapport = m.service.executer(encore.id, &|_| {}).unwrap();
+    assert_eq!(rapport.deplaces, 2);
+    assert!(npm(&m).join("apres.bin").exists(), "seul ce que l'aperçu listait part");
+}
+
 /// Spec 025 : laisser de côté reprend les mesures de l'aperçu, sans remesurer, et le remplace.
 #[test]
 fn laisser_de_cote_sans_remesurer() {
@@ -405,7 +423,10 @@ fn aucune_commande_ne_prend_de_chemin() {
                 || parametre == "processus: bool"
                 || parametre == "geste: Geste"
                 // Spec 023 : laisser de côté ce que retiennent les programmes ouverts, ou non.
-                || parametre == "laisser: Option<bool>";
+                || parametre == "laisser: Option<bool>"
+                // Spec 028 : l'icône dossier donne la règle et la clé opaque d'un emplacement,
+                // retrouvé dans le catalogue par Service::dossier_emplacement.
+                || parametre == "cle: String";
             assert!(permis, "paramètre non prévu dans une commande : {parametre}");
         }
     }
@@ -885,4 +906,19 @@ fn rappel_compte_ce_qui_se_vide_dans_la_derniere_mesure() {
     let bilan = m.service.bilan();
     assert_eq!(bilan.se_recree, Some(se_recree));
     assert_eq!(bilan.recuperable, Some(recuperable));
+}
+
+/// Spec 028 : l'icône dossier n'envoie que la règle et la clé ; le chemin vient du catalogue.
+#[test]
+fn le_dossier_d_un_emplacement_vient_du_catalogue() {
+    let m = monde("dossier-emplacement");
+    m.bac.fichier(r"Utilisateur\.cache\huggingface\hub\models--org--a\blobs\x", &[1u8; 4000]);
+    let mesure = m.service.mesurer(&|_| {}).unwrap();
+    let hf = mesure.lignes.iter().find(|l| l.id == "huggingface").unwrap();
+    let a = &hf.emplacements[0];
+    let chemin = m.service.dossier_emplacement("huggingface", &a.cle).unwrap();
+    assert!(chemin.ends_with("models--org--a"), "{}", chemin.display());
+    assert!(m.service.dossier_emplacement("huggingface", "0000000000000000").is_err(), "clé inconnue");
+    assert!(m.service.dossier_emplacement("npm", &a.cle).is_err(), "clé d’une autre règle");
+    assert!(m.service.dossier_emplacement("inconnue", &a.cle).is_err());
 }

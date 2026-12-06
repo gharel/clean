@@ -1,0 +1,9 @@
+id = "antigravity"
+famille = "ia"
+nom = "Antigravity : caches et journaux"
+explication = "Données en cache, extensions téléchargées et journaux de l’éditeur Antigravity ; ses caches de pages sont avec ceux des autres applis."
+niveau = "se-recree"
+consequence = "Antigravity recrée ses caches et retélécharge ses extensions au besoin ; vos projets, réglages et conversations restent en place."
+methode = "contenu"
+emplacements = ['%APPDATA%\Antigravity\CachedData', '%APPDATA%\Antigravity\CachedExtensionVSIXs', '%APPDATA%\Antigravity\logs', '%APPDATA%\Antigravity\Crashpad']
+programmes = ["Antigravity.exe"]

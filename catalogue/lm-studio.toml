@@ -2,6 +2,7 @@
 id = "lm-studio"
 famille = "ia"
 nom = "Modèles LM Studio"
+explication = "Modèles d’IA téléchargés dans LM Studio."
 niveau = "a-verifier"
 consequence = "Chaque modèle retiré se retélécharge depuis LM Studio."
 methode = "contenu"

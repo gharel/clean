@@ -2,6 +2,7 @@
 id = "hermes"
 famille = "ia"
 nom = "Hermes : caches et téléchargements"
+explication = "Outils, paquets et fichiers audio que l’agent Hermes télécharge ou produit pour travailler."
 niveau = "a-verifier"
 consequence = "Hermes retélécharge ses outils et paquets au prochain usage. Ses sessions, réglages et données restent en place."
 methode = "contenu"

@@ -2,6 +2,7 @@
 id = "gradle"
 famille = "dev"
 nom = "Caches de Gradle"
+explication = "Bibliothèques Java et résultats de compilation que Gradle garde pour les compilations suivantes."
 niveau = "se-recree"
 consequence = "Gradle retélécharge les dépendances à la prochaine construction."
 methode = "contenu"

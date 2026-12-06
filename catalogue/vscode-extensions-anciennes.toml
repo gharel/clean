@@ -2,6 +2,7 @@
 id = "vscode-extensions-anciennes"
 famille = "dev"
 nom = "Éditeurs de code : anciennes versions des extensions"
+explication = "Après une mise à jour d’extension, les éditeurs de code gardent parfois l’ancienne version à côté."
 niveau = "se-recree"
 consequence = "L’éditeur utilise la version qu’il cite dans son extensions.json ; celles-ci ne servent plus (VS Code, Cursor, Windsurf, VSCodium)."
 methode = "dossier"

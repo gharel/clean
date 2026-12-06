@@ -2,6 +2,7 @@
 id = "npx"
 famille = "dev"
 nom = "Outils lancés par npx"
+explication = "Outils que npx a téléchargés pour les lancer une fois ; ils se retéléchargent au prochain usage."
 niveau = "a-verifier"
 consequence = "Les outils lancés par npx (serveurs MCP, générateurs) se retéléchargent à leur prochain lancement ; ceux qui tournent doivent être fermés d’abord."
 methode = "contenu"

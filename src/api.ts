@@ -45,6 +45,7 @@ export const api: Api = {
     ),
   fermerBloquants: (id) => invoke("fermer_bloquants", { id }),
   laisserDeCote: (id) => invoke("laisser_de_cote", { id }),
+  reverifier: (id) => invoke("reverifier_apercu", { id }),
   executer: (id, surAvancement) =>
     avecEvenement<RapportVue, Avancement>("avancement", surAvancement, () => invoke("executer", { id })),
   journal: () => invoke("journal"),
@@ -53,6 +54,7 @@ export const api: Api = {
     avecEvenement<number, AvanceeVidage>("vidage-avancee", surAvancee, () => invoke("vider_corbeille", { jeton })),
   ouvrirCorbeille: () => invoke("ouvrir_corbeille"),
   ouvrirLien: (regle, cle) => invoke("ouvrir_lien", { regle, cle }),
+  ouvrirEmplacement: (regle, cle) => invoke("ouvrir_emplacement", { regle, cle }),
   volumes: () => invoke("volumes"),
   scannerDisque: (volume, surAvancee) =>
     avecEvenement<ResumeDisque, AvanceeDisque>("disque-avancee", surAvancee, () => invoke("scanner_disque", { volume })),

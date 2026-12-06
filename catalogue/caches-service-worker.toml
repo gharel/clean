@@ -2,6 +2,7 @@
 id = "caches-service-worker"
 famille = "nav"
 nom = "Caches hors connexion des applis (Service Worker)"
+explication = "Données que les applis web gardent pour fonctionner hors connexion ; elles se retéléchargent à la prochaine ouverture."
 niveau = "se-recree"
 consequence = "Les pages des applis se retéléchargent à la prochaine ouverture."
 methode = "contenu"

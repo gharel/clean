@@ -2,6 +2,7 @@
 id = "onedrive"
 famille = "sync"
 nom = "OneDrive : fichiers gardés sur ce PC"
+explication = "Fichiers OneDrive gardés sur ce PC pour être disponibles hors connexion."
 niveau = "information"
 consequence = "Clean n’y touche jamais. Dans OneDrive, « Libérer de l’espace » sur un dossier le garde en ligne seulement."
 methode = "contenu"

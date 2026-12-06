@@ -2,6 +2,7 @@
 id = "rembg"
 famille = "ia"
 nom = "Modèles de rembg"
+explication = "Modèles téléchargés par rembg pour détourer les images."
 niveau = "a-verifier"
 consequence = "Le modèle de détourage se retélécharge à sa prochaine utilisation."
 methode = "contenu"

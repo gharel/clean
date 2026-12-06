@@ -2,6 +2,7 @@
 id = "bun"
 famille = "dev"
 nom = "Cache Bun"
+explication = "Copies des paquets que Bun a téléchargés, gardées pour les installations suivantes."
 niveau = "se-recree"
 consequence = "Bun retélécharge les paquets à la prochaine installation."
 methode = "contenu"

@@ -2,6 +2,7 @@
 id = "go"
 famille = "dev"
 nom = "Caches de Go (modules et compilation)"
+explication = "Modules Go téléchargés et résultats de compilation gardés pour aller plus vite la fois suivante."
 niveau = "se-recree"
 consequence = "Go retélécharge les modules et recompile au prochain « go build »."
 methode = "contenu"

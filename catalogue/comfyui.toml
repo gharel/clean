@@ -2,6 +2,7 @@
 id = "comfyui"
 famille = "ia"
 nom = "ComfyUI : cache et journaux"
+explication = "Fichiers temporaires et journaux de ComfyUI ; vos modèles et images ne sont pas dedans."
 niveau = "a-verifier"
 consequence = "ComfyUI recrée son cache au prochain lancement. Vos modèles et images restent en place."
 methode = "contenu"

@@ -2,6 +2,7 @@
 id = "uv"
 famille = "dev"
 nom = "Cache uv"
+explication = "Copies des paquets Python que uv a téléchargés, gardées pour les installations suivantes."
 niveau = "se-recree"
 consequence = "uv retélécharge les paquets Python à la prochaine installation ; les environnements existants continuent de marcher."
 methode = "contenu"

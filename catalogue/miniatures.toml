@@ -2,6 +2,7 @@
 id = "miniatures"
 famille = "systeme"
 nom = "Miniatures de l’Explorateur"
+explication = "Petites images que l’Explorateur garde pour afficher vite l’aperçu des photos et vidéos."
 niveau = "se-recree"
 consequence = "Windows les recrée en parcourant les dossiers ; celles que l’Explorateur utilise restent en place."
 methode = "contenu"

@@ -2,6 +2,7 @@
 id = "huggingface"
 famille = "ia"
 nom = "Modèles Hugging Face"
+explication = "Modèles d’IA téléchargés depuis Hugging Face par des bibliothèques Python ou des applis."
 niveau = "a-verifier"
 consequence = "Chaque modèle retiré se retélécharge à sa prochaine utilisation, parfois plusieurs Go."
 methode = "contenu"

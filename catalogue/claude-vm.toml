@@ -2,6 +2,7 @@
 id = "claude-vm"
 famille = "ia"
 nom = "Claude : machines virtuelles"
+explication = "Machines virtuelles que l’appli Claude crée pour exécuter du code à l’écart de Windows."
 niveau = "a-verifier"
 consequence = "L’appli Claude retélécharge sa machine virtuelle (plusieurs Go) à la prochaine tâche qui en a besoin. Fermez l’appli d’abord."
 methode = "contenu"

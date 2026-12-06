@@ -2,6 +2,7 @@
 id = "copies-pytorch"
 famille = "ia"
 nom = "Copies de PyTorch embarquées par les applis"
+explication = "Plusieurs applis d’IA embarquent chacune leur propre copie de PyTorch, souvent plusieurs gigaoctets."
 niveau = "information"
 consequence = "Chaque appli d’IA embarque sa propre copie de PyTorch (souvent 5 Go). Clean les montre ensemble ; seule la désinstallation de l’appli les retire."
 methode = "dossier"

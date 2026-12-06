@@ -7,11 +7,11 @@ Windows 11 x64. Licence MIT. Présentation : [gharel.github.io/clean](https://gh
 ## Fonctions
 
 - **Bilan** : l'état du PC en une page, d'après des mesures et les rapports de Windows (place libre et état des disques, place à récupérer, vitesse, mises à jour, démarrage, programmes). Ni note globale ni pourcentage de « santé ».
-- **Nettoyage** : 69 emplacements connus, mesurés en quelques secondes et rangés par famille (IA, développement, jeux, système, navigateurs et applis, synchronisation) et par niveau :
-  - **Se recrée seul** : caches et builds, que l'outil concerné recrée quand il en a besoin ;
+- **Nettoyage** : 82 règles d'emplacements connus, chacune expliquée en une phrase, mesurés en quelques secondes et rangés par famille (IA, développement, jeux, système, navigateurs et applis, synchronisation) et par niveau :
+  - **Se recrée seul** : caches et builds, que l'outil concerné recrée quand il en a besoin ; cochés d'office, sauf les builds d'un projet actif et ce que vous avez décoché ;
   - **À vérifier** : modèles, navigateurs de test, fichiers d'applis, à vous de juger ;
   - **Information** : géré par Windows ou par une autre appli, Clean explique sans y toucher.
-- **Emplacement par emplacement** : chaque projet, modèle ou appli se coche à part ; les projets que vous n'avez pas touchés depuis 90 jours sont signalés « dormants ». Vos cases sont retenues pour la fois suivante, et les éléments vides se masquent.
+- **Emplacement par emplacement** : chaque projet, modèle ou appli se coche à part ; les projets que vous n'avez pas touchés depuis 90 jours sont signalés « dormants ». Vos cases sont retenues pour la fois suivante, et les éléments vides se masquent. Une icône ouvre chaque emplacement dans l'Explorateur. Caches couverts entre autres : npm, pnpm, Yarn, Bun, Deno, Cargo, pip, uv, Electron, Tauri, Playwright, VS Code, JetBrains, Steam, navigateurs, Hugging Face, Ollama, LM Studio, Invoke, Unsloth, Antigravity, ChatGPT et Codex, OpenCode, Open Design.
 - **Espace disque** : la carte de l'espace, colorée par famille (IA, développement, jeux, système…), et les 100 plus gros fichiers.
 - **Doublons** : les fichiers de plus de 100 Mo en copies identiques, dans un écran à part ; la dernière copie ne part jamais.
 - **Programmes** : les programmes installés et les applis du Store, avec leur taille mesurée. Clean ouvre l'assistant de désinstallation de l'éditeur (jamais en silence), puis montre les fichiers laissés dans votre profil ; ils passent par l'aperçu et la corbeille. Une carte « Anciennes versions » propose celles qui sont installées à côté d'une version plus récente du même programme, avec un conseil (remplacée, ou à vérifier : environnements Python, projets Unity, bases de données…). Runtimes, redistribuables et pilotes ne sont jamais proposés.

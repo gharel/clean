@@ -2,6 +2,7 @@
 id = "maven"
 famille = "dev"
 nom = "Dépôt local de Maven"
+explication = "Bibliothèques Java que Maven a téléchargées, gardées pour les compilations suivantes."
 niveau = "se-recree"
 consequence = "Maven retélécharge les dépendances à la prochaine construction."
 methode = "contenu"

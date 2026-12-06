@@ -151,7 +151,8 @@ impl Interdits {
             interdits.ajouter_exact(&local.join("Programs"));
         }
         if let Some(profil) = variable("USERPROFILE") {
-            for sous in ["Dropbox", "iCloudDrive", "Google Drive", "OneDrive"] {
+            // Les clés (SSH, GnuPG, signature des mises à jour de Tauri) ne partent jamais (spec 028).
+            for sous in ["Dropbox", "iCloudDrive", "Google Drive", "OneDrive", ".ssh", ".gnupg", ".tauri"] {
                 interdits.ajouter_arbre(&profil.join(sous));
             }
             // Les dossiers connus peuvent être redirigés (OneDrive…) : les dossiers locaux

@@ -28,7 +28,7 @@ import { barre, frise, jauge, legende, TONS } from "./graphiques";
 import { I } from "./icones";
 import { Chrono, demarrer, etapesDe, type Fin } from "./activite";
 import { avancer, commencer, finir, noter } from "./analyses";
-import { regrouperRefus, resumeGroupe } from "./activite-calcul";
+import { expliquerRefus, regrouperRefus, resumeGroupe } from "./activite-calcul";
 import type { ApercuVue, AvanceeApercu, EmplacementMesure, Fermeture, LigneMesure, RapportVue, RegleVue } from "./types";
 
 // ---------------------------------------------------------------------------------------------
@@ -264,10 +264,11 @@ function emplacementHTML(r: RegleVue, groupe: EmplacementMesure[]): string {
     e.lien && r.lien_texte
       ? `<button type="button" class="ui-btn ui-btn--outline ui-btn--sm" data-lien="${r.id}" data-lien-cle="${echapper(e.cle)}" aria-label="${echapper(r.lien_texte)} : ${echapper(nom)}">${echapper(r.lien_texte)}</button>`
       : "";
+  const dossier = `<button type="button" class="ui-btn ui-btn--ghost ui-btn--icon" data-emplacement="${r.id}" data-emplacement-cle="${echapper(e.cle)}" aria-label="Ouvrir le dossier de ${echapper(nom)}" title="Ouvrir le dossier\u00a0: ${echapper(e.chemin)}">${I.dossier}</button>`;
   return `<li class="enfant">
     ${caseHTML}
     <div class="enfant__corps"><span class="enfant__nom">${echapper(nom)}</span>${meta ? `<span class="enfant__meta">${meta}</span>` : ""}</div>
-    <div class="enfant__droite"><span class="chiffre">${taille(somme(groupe))}</span>${lien}${virtuel}</div>
+    <div class="enfant__droite"><span class="enfant__chiffre"><span class="chiffre">${taille(somme(groupe))}</span>${dossier}</span>${lien}${virtuel}</div>
   </li>`;
 }
 
@@ -313,6 +314,7 @@ function ligneHTML(r: RegleVue): string {
     ${caseHTML}
     <div class="ligne__corps">
       <div class="ligne__titre"><span class="ligne__nom">${echapper(r.nom)}</span><span class="ui-badge ui-badge--${n.badge}">${n.nom}</span></div>
+      ${r.explication ? `<p class="ligne__explication">${echapper(r.explication)}</p>` : ""}
       <p class="ligne__desc">${echapper(r.consequence)}</p>
       <p class="ligne__meta">${meta}</p>
       ${deplier}
@@ -473,7 +475,7 @@ function rendreApercu(a: ApercuVue) {
       );
       const deCote = g.refus?.startsWith("laissé de côté");
       const corps = g.refus
-        ? `<p class="ui-note">${deCote ? `Laissé de côté\u00a0: ${echapper(g.refus.replace(/^laissé de côté\s*:\s*/, ""))}` : `Refusé\u00a0: ${echapper(g.refus)}`}</p>`
+        ? `<p class="ui-note">${deCote ? `Laissé de côté\u00a0: ${echapper(g.refus.replace(/^laissé de côté\s*:\s*/, ""))}` : `Refusé\u00a0: ${echapper(g.refus)}`}</p>${expliquerRefus(g.refus) ? `<p class="ui-note">${echapper(expliquerRefus(g.refus) ?? "")}</p>` : ""}`
         : elements.length + laisses.length
           ? `<ul class="dialogue__liste" tabindex="0" aria-label="${echapper(g.nom)} : fichiers sélectionnés">${[...elements, ...laisses].join("")}</ul>`
           : `<p class="ui-note">Rien à mettre à la corbeille ici.</p>`;
@@ -538,16 +540,19 @@ function carteBloquants(a: ApercuVue) {
     const retient = b.elements
       ? `Utilise ${nombre(b.elements)} ${pluriel(b.elements, "élément", "éléments")} (${taille(b.taille)})${de}`
       : "Doit être fermé avant de vider";
-    const etat = b.fermable
+    const etat = b.fermable ? "" : `<span class="ui-badge ui-badge--outline">À fermer vous-même</span>`;
+    // Sans fenêtre (spec 028) : souvent resté en arrière-plan après avoir fermé sa fenêtre.
+    const fond = b.fermable
       ? ""
-      : `<span class="ui-badge ui-badge--outline" title="Sans fenêtre\u00a0: Clean ne peut pas lui demander de se fermer.">À fermer vous-même</span>`;
-    return `<li><span><strong>${echapper(b.nom)}</strong>${exemplaires}<small>${retient}</small></span>${etat}</li>`;
+      : `<small class="bloquants__fond">Tourne sans fenêtre, sans doute en arrière-plan. Quittez-le depuis son icône près de l’horloge (clic droit, Quitter) ou depuis le Gestionnaire des tâches, puis cliquez sur «\u00a0Vérifier à nouveau\u00a0».</small>`;
+    return `<li><span><strong>${echapper(b.nom)}</strong>${exemplaires}<small>${retient}</small>${fond}</span>${etat}</li>`;
   });
   const fermables = a.bloquants.filter((b) => b.fermable).length;
   const boutons = [
     fermables
       ? `<button type="button" class="ui-btn" data-action="fermer-bloquants">Fermer ${fermables > 1 ? "les programmes" : "le programme"}</button>`
       : "",
+    `<button type="button" class="ui-btn ui-btn--outline" data-action="reverifier">Vérifier à nouveau</button>`,
     `<button type="button" class="ui-btn ui-btn--outline" data-action="laisser-de-cote">Laisser ces éléments de côté</button>`,
   ].join("");
   const note = fermables
@@ -592,6 +597,25 @@ async function fermerBloquants(bouton: HTMLElement) {
     message = alerte("Fermeture impossible", echapper(String(e)));
   }
   await ouvrirApercu(source, false, message);
+}
+
+/** « Vérifier à nouveau » (spec 028) : relit les programmes ouverts, sans remesurer. */
+async function reverifier(bouton: HTMLButtonElement) {
+  if (!apercu || enAction) return;
+  const id = apercu.id;
+  apercu = null;
+  bouton.disabled = true;
+  bouton.textContent = "Vérification…";
+  try {
+    apercu = await api.reverifier(id);
+    const libres = apercu.bloquants.length === 0;
+    if ($<HTMLDialogElement>("#dlg-apercu").open) {
+      rendreApercu(apercu);
+      if (libres) $("#apercu-blocages").insertAdjacentHTML("afterbegin", alerte("Plus aucun programme ne bloque", "Vous pouvez mettre à la corbeille.", "info"));
+    }
+  } catch {
+    await ouvrirApercu(source, false);
+  }
 }
 
 /** Laisse de côté ce que retiennent les programmes ouverts, sans remesurer (spec 025). */
@@ -774,6 +798,16 @@ async function agir() {
   }
 }
 
+async function ouvrirEmplacement(regle: string, cle: string) {
+  try {
+    await api.ouvrirEmplacement(regle, cle);
+  } catch (err) {
+    const statut = $("#statut-vider");
+    statut.dataset.message = "1";
+    statut.innerHTML = alerte("Dossier non ouvert", echapper(String(err)));
+  }
+}
+
 async function ouvrirLien(regle: string, cle: string | null) {
   const statut = $("#statut-vider");
   try {
@@ -839,6 +873,8 @@ export function brancherVider(apresAction: () => Promise<void>) {
       void ouvrirApercu(sourceCatalogue);
     } else if (b.dataset.action === "relancer") {
       void mesurer();
+    } else if (b.dataset.emplacement) {
+      void ouvrirEmplacement(b.dataset.emplacement, b.dataset.emplacementCle ?? "");
     } else if (b.dataset.lien) {
       void ouvrirLien(b.dataset.lien, b.dataset.lienCle ?? null);
     } else if (b.dataset.agrandir) {
@@ -847,6 +883,8 @@ export function brancherVider(apresAction: () => Promise<void>) {
       void fermerBloquants(b);
     } else if (b.dataset.action === "laisser-de-cote") {
       void laisserDeCote(b as HTMLButtonElement);
+    } else if (b.dataset.action === "reverifier") {
+      void reverifier(b as HTMLButtonElement);
     }
   });
   $("#apercu-valider").addEventListener("click", (e) => {

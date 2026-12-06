@@ -2,6 +2,7 @@
 id = "firefox"
 famille = "nav"
 nom = "Firefox : caches"
+explication = "Copies des pages, images et scripts que Firefox garde pour afficher plus vite les sites déjà visités."
 niveau = "se-recree"
 consequence = "Firefox recrée son cache ; mots de passe, historique et sessions restent en place."
 methode = "contenu"

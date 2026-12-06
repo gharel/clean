@@ -2,6 +2,7 @@
 id = "ubisoft"
 famille = "jeux"
 nom = "Jeux Ubisoft"
+explication = "Jeux installés par Ubisoft Connect."
 niveau = "information"
 consequence = "Un jeu se désinstalle avec Ubisoft Connect."
 methode = "dossier"

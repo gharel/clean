@@ -2,6 +2,7 @@
 id = "gog"
 famille = "jeux"
 nom = "Jeux GOG"
+explication = "Jeux installés par GOG Galaxy."
 niveau = "information"
 consequence = "Un jeu se désinstalle avec GOG Galaxy ou dans les applications installées de Windows."
 methode = "dossier"

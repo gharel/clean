@@ -1,0 +1,8 @@
+id = "tauri-outils"
+famille = "dev"
+nom = "Tauri : outils de construction téléchargés"
+explication = "Outils (NSIS, WiX) que Tauri télécharge pour fabriquer les installateurs ; vos clés de signature, dans un autre dossier, ne sont jamais touchées."
+niveau = "se-recree"
+consequence = "La prochaine construction d’un installateur Tauri retélécharge ces outils."
+methode = "contenu"
+emplacements = ['%LOCALAPPDATA%\tauri']

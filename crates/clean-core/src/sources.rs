@@ -559,9 +559,22 @@ pub(crate) fn cache_npmrc(texte: &str) -> Option<String> {
     })
 }
 
+/// Dossier d'installation d'Invoke, d'après les réglages de son lanceur (`installDir`, spec 028).
+pub(crate) fn racine_invoke(json: &str) -> Option<String> {
+    let v: serde_json::Value = serde_json::from_str(json).ok()?;
+    v.get("installDir")?.as_str().map(str::to_string).filter(|s| !s.trim().is_empty())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn racine_d_invoke() {
+        assert_eq!(racine_invoke(r#"{"installDir": "D:\\IA\\Invoke"}"#).as_deref(), Some(r"D:\IA\Invoke"));
+        assert_eq!(racine_invoke(r#"{"installDir": ""}"#), None);
+        assert_eq!(racine_invoke("pas du json"), None);
+    }
 
     #[test]
     fn versions_des_logiciels() {

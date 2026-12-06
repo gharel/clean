@@ -278,7 +278,7 @@ impl Service {
                 etape("Mode creux");
                 match self.outils.rendre_creux(d) {
                     Ok(()) => rendu_creux = true,
-                    Err(e) => notes.push(format!("WSL a refusé le mode creux ({e}) : compactage classique.")),
+                    Err(e) => notes.push(note_creux(&e)),
                 }
             }
             etape("Espace libre rendu au disque (fstrim)");
@@ -288,7 +288,7 @@ impl Service {
                     classique = false;
                 }
                 Ok(()) => {}
-                Err(e) => notes.push(format!("fstrim n’a pas abouti ({e}).")),
+                Err(e) => notes.push(note_fstrim(d, &e)),
             }
             if classique {
                 arreter(etape)?;
@@ -352,5 +352,44 @@ impl Service {
             note: "Cette place reste dans le disque virtuel de Docker : elle ne revient à Windows qu’après un compactage. Quittez Docker Desktop, puis « Compacter… »."
                 .into(),
         })
+    }
+}
+
+/// Le refus du mode creux, en clair (spec 028) : WSL le désactive souvent par prudence, et le
+/// compactage classique qui suit est aussi sûr.
+pub(crate) fn note_creux(erreur: &str) -> String {
+    let bas = erreur.to_lowercase();
+    if ["sparse", "espac", "désactivé", "disabled"].iter().any(|m| bas.contains(m)) {
+        "WSL a désactivé le mode creux par prudence : compactage classique, aussi sûr.".into()
+    } else {
+        format!("WSL a refusé le mode creux ({erreur}) : compactage classique.")
+    }
+}
+
+/// L'échec de fstrim, en clair (spec 028) : le plus souvent, l'outil manque dans la distribution.
+pub(crate) fn note_fstrim(distribution: &str, erreur: &str) -> String {
+    let bas = erreur.to_lowercase();
+    let absent = bas.contains("execvpe")
+        || ["no such file", "not found", "introuvable", "aucun fichier"].iter().any(|m| bas.contains(m));
+    if absent {
+        format!("fstrim n’est pas installé dans {distribution} (paquet util-linux) : compactage classique.")
+    } else {
+        format!("fstrim n’a pas abouti ({erreur}) : compactage classique.")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn messages_de_wsl_en_clair() {
+        let fr = "La prise en charge des VHD espacés est actuellement désactivée en raison d’une possible corruption des données.";
+        assert_eq!(note_creux(fr), "WSL a désactivé le mode creux par prudence : compactage classique, aussi sûr.");
+        assert_eq!(note_creux("Sparse VHD support is currently disabled"), note_creux(fr));
+        assert!(note_creux("autre chose").contains("(autre chose)"));
+        let absent = note_fstrim("Ubuntu", "execvpe(fstrim) failed: No such file or directory");
+        assert_eq!(absent, "fstrim n’est pas installé dans Ubuntu (paquet util-linux) : compactage classique.");
+        assert!(note_fstrim("Ubuntu", "délai dépassé").contains("(délai dépassé)"));
     }
 }

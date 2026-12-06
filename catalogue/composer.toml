@@ -2,6 +2,7 @@
 id = "composer"
 famille = "dev"
 nom = "Cache Composer"
+explication = "Copies des paquets PHP que Composer a téléchargés, gardées pour les installations suivantes."
 niveau = "se-recree"
 consequence = "Composer retélécharge les paquets à la prochaine installation."
 methode = "contenu"

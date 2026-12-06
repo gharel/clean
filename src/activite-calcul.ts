@@ -57,14 +57,26 @@ export interface GroupeRefus {
 }
 
 const EXPLICATIONS: [RegExp, string][] = [
-  [
-    /en cours d’utilisation/,
-    "Des programmes ouverts les utilisent (navigateur, miniatures de l’Explorateur, applis en arrière-plan)\u00a0: ils partiront au prochain nettoyage, une fois ces programmes fermés.",
-  ],
-  [/accès refusé/, "Windows protège ces fichiers\u00a0: Clean ne force jamais."],
-  [/chemin trop long/, "La corbeille de Windows n’accepte pas ces chemins trop longs."],
+  [/en cours d’utilisation/, "Des programmes ouverts les utilisent (navigateur, miniatures de l’Explorateur, applis en arrière-plan)\u00a0: ils partiront au prochain nettoyage, une fois ces programmes fermés."],
+  [/^utilisé par /, "Ce programme tourne encore, parfois sans fenêtre\u00a0: quittez-le (icône près de l’horloge ou Gestionnaire des tâches), puis cliquez sur «\u00a0Vérifier à nouveau\u00a0». Clean ne le ferme jamais de force."],
+  [/^laissé de côté/, "Vous avez choisi de garder ce programme ouvert\u00a0: ces éléments partiront à un prochain nettoyage."],
+  [/accès refusé/, "Windows protège ces fichiers et Clean ne force jamais\u00a0: ils appartiennent souvent à un autre compte ou à un service. Ouvrez le dossier pour voir de quoi il s’agit."],
+  [/chemin trop long/, "La corbeille de Windows n’accepte pas ces chemins trop longs\u00a0: supprimez-les vous-même depuis l’Explorateur si vous le souhaitez."],
+  [/disparu/, "Déjà retirés par leur programme entre l’aperçu et la corbeille\u00a0: rien à faire."],
+  [/refusé par Windows/, "Windows a refusé de les déplacer sans dire pourquoi\u00a0: réessayez plus tard ou après un redémarrage."],
+  [/garde-fous/, "Juste avant de les déplacer, Clean les a revérifiés et les a jugés risqués\u00a0: ils restent en place, par sécurité."],
+  [/non traité/, "Le nettoyage s’est arrêté avant d’y arriver\u00a0: relancez-le pour les traiter."],
+  [/illisible/, "Clean n’a pas pu les lire (droits ou disque occupé)\u00a0: rien n’a été touché."],
+  [/protégé/, "Cet emplacement fait partie de ceux que Clean ne touche jamais (système, synchronisation, clés, jeux)."],
+  [/terminé par un point/, "La corbeille de Windows ne sait pas traiter ces noms\u00a0: renommez-les ou supprimez-les depuis l’Explorateur."],
+  [/exclu par la règle/, "Cette règle écarte volontairement cet élément\u00a0: il reste en place."],
   [/remplacé|lien|jonction/, "Changés depuis l’aperçu\u00a0: Clean ne les a pas touchés, par sécurité."],
 ];
+
+/** L'explication en clair d'une raison de refus, avec le geste à faire quand il y en a un. */
+export function expliquerRefus(raison: string): string | null {
+  return EXPLICATIONS.find(([motif]) => motif.test(raison))?.[1] ?? null;
+}
 
 /** Les refus regroupés par raison, du plus lourd au plus léger. */
 export function regrouperRefus(refus: Refus[]): GroupeRefus[] {
@@ -76,7 +88,7 @@ export function regrouperRefus(refus: Refus[]): GroupeRefus[] {
       nombre: 0,
       taille: 0,
       chemins: [],
-      explication: EXPLICATIONS.find(([motif]) => motif.test(r.raison))?.[1] ?? null,
+      explication: expliquerRefus(r.raison),
     };
     g.nombre += 1;
     g.taille += r.taille;

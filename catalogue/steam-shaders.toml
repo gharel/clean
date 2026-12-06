@@ -2,6 +2,7 @@
 id = "steam-shaders"
 famille = "jeux"
 nom = "Steam : caches de shaders"
+explication = "Programmes graphiques que Steam précompile pour vos jeux."
 niveau = "se-recree"
 consequence = "Steam les retélécharge ou les recompile au prochain lancement de chaque jeu."
 methode = "contenu"

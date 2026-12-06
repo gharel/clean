@@ -2,6 +2,7 @@
 id = "wsl"
 famille = "dev"
 nom = "WSL : disques virtuels"
+explication = "Les disques virtuels des distributions Linux de WSL ; ils grossissent sans rendre la place libérée."
 niveau = "a-verifier"
 consequence = "Ils grossissent sans jamais rétrécir seuls : supprimer des fichiers dans Linux ne rend rien à Windows. Compacter rend l’espace libre sans retirer aucune donnée, mais arrête WSL le temps de l’opération."
 methode = "compacter"

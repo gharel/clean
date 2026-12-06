@@ -1,0 +1,9 @@
+id = "openai-applis"
+famille = "ia"
+nom = "ChatGPT et Codex : caches et journaux"
+explication = "Les applis ChatGPT et Codex du Microsoft Store gardent des copies de leurs pages, du code compilé et des journaux."
+niveau = "se-recree"
+consequence = "L’appli recrée ses caches à sa prochaine ouverture ; vos conversations, connexions et réglages restent en place."
+methode = "contenu"
+emplacements = ['%LOCALAPPDATA%\Packages\OpenAI.*\LocalCache\Roaming\*\Cache', '%LOCALAPPDATA%\Packages\OpenAI.*\LocalCache\Roaming\*\Code Cache', '%LOCALAPPDATA%\Packages\OpenAI.*\LocalCache\Roaming\*\GPUCache', '%LOCALAPPDATA%\Packages\OpenAI.*\LocalCache\Local\*\Logs', '%LOCALAPPDATA%\Packages\OpenAI.*\TempState']
+programmes = ["ChatGPT.exe", "Codex.exe"]

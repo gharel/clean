@@ -2,6 +2,7 @@
 id = "ea"
 famille = "jeux"
 nom = "Jeux EA"
+explication = "Jeux installés par l’appli EA."
 niveau = "information"
 consequence = "Un jeu se désinstalle avec l’appli EA ou dans les applications installées de Windows."
 methode = "contenu"

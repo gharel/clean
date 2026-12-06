@@ -2,6 +2,7 @@
 id = "nuget"
 famille = "dev"
 nom = "Caches NuGet"
+explication = "Paquets .NET que NuGet a téléchargés, gardés pour les compilations suivantes."
 niveau = "se-recree"
 consequence = "NuGet retélécharge les paquets à la prochaine restauration."
 methode = "contenu"

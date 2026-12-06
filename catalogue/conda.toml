@@ -2,6 +2,7 @@
 id = "conda"
 famille = "dev"
 nom = "Paquets téléchargés de Conda"
+explication = "Archives des paquets que Conda a téléchargés ; les environnements installés n’en ont plus besoin."
 niveau = "a-verifier"
 consequence = "Les environnements existants restent utilisables ; un nouvel environnement retélécharge ses paquets. « conda clean » fait la même chose, sans corbeille."
 methode = "contenu"

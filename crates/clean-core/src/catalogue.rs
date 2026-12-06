@@ -139,6 +139,9 @@ pub struct Regle {
     pub id: String,
     pub famille: Famille,
     pub nom: String,
+    /// Ce que c'est, en une phrase (spec 028) ; `consequence` dit ce qui se passe si on vide.
+    #[serde(default)]
+    pub explication: Option<String>,
     pub niveau: Niveau,
     pub consequence: String,
     pub methode: Methode,
@@ -179,7 +182,8 @@ pub type Environnement<'a> = &'a (dyn Fn(&str) -> Option<String> + Sync);
 
 /// L'environnement réel du processus, plus quelques variables propres à Clean :
 /// `NPMRC_CACHE` (cache réglé dans `%USERPROFILE%\.npmrc`), `STEAM_PATH` (registre),
-/// `GOG_JEUX` et `UBISOFT_JEUX` (jeux installés, lus dans le registre).
+/// `GOG_JEUX` et `UBISOFT_JEUX` (jeux installés, lus dans le registre), `INVOKE_RACINE` (dossier
+/// d'installation d'Invoke, lu dans les réglages de son lanceur, spec 028).
 pub fn environnement_reel(nom: &str) -> Option<String> {
     match nom {
         "NPMRC_CACHE" => {
@@ -190,6 +194,11 @@ pub fn environnement_reel(nom: &str) -> Option<String> {
             .map(|s| s.replace('/', "\\")),
         "GOG_JEUX" => sources::jeux_du_registre(true),
         "UBISOFT_JEUX" => sources::jeux_du_registre(false),
+        "INVOKE_RACINE" => {
+            let appdata = std::env::var("APPDATA").ok()?;
+            let reglages = Path::new(&appdata).join(r"Invoke Community Edition\config.json");
+            sources::racine_invoke(&fs::read_to_string(reglages).ok()?)
+        }
         _ => std::env::var(nom).ok().filter(|v| !v.is_empty()),
     }
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { pourcentage, regrouperRefus, restant, restantTexte, resumeGroupe, temps } from "./activite-calcul";
+import { expliquerRefus, pourcentage, regrouperRefus, restant, restantTexte, resumeGroupe, temps } from "./activite-calcul";
 
 const MO = 1024 * 1024;
 
@@ -42,6 +42,28 @@ describe("refus de Windows regroupés (spec 025)", () => {
     expect(groupes[0].nombre).toBe(2);
     expect(resumeGroupe(groupes[0])).toBe("2 éléments, 100\u00a0Mo");
     expect(groupes[0].explication).toContain("une fois ces programmes fermés");
-    expect(groupes[1].explication).toBeNull();
+    expect(groupes[1].explication).toContain("redémarrage");
+  });
+});
+
+describe("refus expliqués (spec 028)", () => {
+  it("chaque raison du cœur a une explication, avec le geste quand il y en a un", () => {
+    const raisons = [
+      "fichier en cours d’utilisation",
+      "accès refusé",
+      "disparu entre-temps",
+      "chemin trop long pour la corbeille",
+      "refusé par Windows (0x80070005)",
+      "refusé au dernier moment par les garde-fous",
+      "non traité (opération interrompue)",
+      "illisible : erreur",
+      "utilisé par Navigateur.exe",
+      "laissé de côté : Navigateur.exe est ouvert",
+      "exclu par la règle",
+      "protégé : dossier système",
+    ];
+    for (const r of raisons) expect(expliquerRefus(r), r).toBeTruthy();
+    expect(expliquerRefus("utilisé par Navigateur.exe")).toContain("Vérifier à nouveau");
+    expect(expliquerRefus("raison inconnue")).toBeNull();
   });
 });

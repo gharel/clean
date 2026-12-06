@@ -172,14 +172,18 @@ export function apresNettoyage() {
 }
 
 /**
- * Coche ce qui était retenu et, d'office, les dossiers de build des projets dormants (spec 007),
- * sauf ce qu'on a décoché à la main.
+ * Coche ce qui était retenu et, d'office, ce qui se recrée seul (spec 028) et les dossiers de build
+ * des projets dormants (spec 007), sauf ce qu'on a décoché à la main. Rien n'est recoché après une
+ * mise à la corbeille dans la même session.
  */
 export function appliquerSelection() {
   for (const r of etat.regles) {
     for (const e of choisissables(r.id)) {
       const cle = cleDe(r.id, e);
-      if ((e.dormant || (avecRetenues && retenues.has(cle))) && !etat.decoches.has(cle)) etat.coches.add(cle);
+      // Un dossier de build d'un projet actif n'est jamais coché d'office : seulement s'il dort.
+      const recree = r.niveau === "se-recree" && e.projet_modifie === null;
+      const office = e.dormant || (avecRetenues && (recree || retenues.has(cle)));
+      if (office && !etat.decoches.has(cle)) etat.coches.add(cle);
     }
   }
 }

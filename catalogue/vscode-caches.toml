@@ -2,6 +2,7 @@
 id = "vscode-caches"
 famille = "dev"
 nom = "VS Code : caches"
+explication = "Caches que VS Code reconstruit à l’ouverture : extensions compilées, données des fenêtres, mises à jour téléchargées."
 niveau = "se-recree"
 consequence = "VS Code recrée ces caches à sa prochaine ouverture."
 methode = "contenu"

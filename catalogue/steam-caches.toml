@@ -1,0 +1,9 @@
+id = "steam-caches"
+famille = "jeux"
+nom = "Steam : caches du client"
+explication = "Pages de la boutique et de la communauté gardées par le navigateur intégré de Steam, et fichiers de téléchargement déjà installés."
+niveau = "se-recree"
+consequence = "Steam recrée ses caches à son prochain lancement, un peu plus lent ; vos jeux et sauvegardes ne sont jamais touchés."
+methode = "contenu"
+emplacements = ['%LOCALAPPDATA%\Steam\htmlcache', '%STEAM_PATH%\appcache\httpcache', '%STEAM_PATH%\depotcache', '%STEAM_PATH%\logs', '%STEAM_PATH%\dumps']
+programmes = ["steam.exe", "steamwebhelper.exe"]

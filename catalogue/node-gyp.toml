@@ -2,6 +2,7 @@
 id = "node-gyp"
 famille = "dev"
 nom = "En-têtes de node-gyp"
+explication = "En-têtes de Node.js téléchargés pour compiler des modules natifs."
 niveau = "se-recree"
 consequence = "node-gyp retélécharge les en-têtes de Node à la prochaine compilation d’un module natif."
 methode = "contenu"

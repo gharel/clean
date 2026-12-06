@@ -2,6 +2,7 @@
 id = "steam"
 famille = "jeux"
 nom = "Jeux Steam"
+explication = "Jeux installés par Steam."
 niveau = "information"
 consequence = "Un jeu se désinstalle avec Steam, qui libère aussi ses fichiers ailleurs. Ses sauvegardes dans le nuage restent."
 methode = "dossier"

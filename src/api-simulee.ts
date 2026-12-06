@@ -1,6 +1,7 @@
 // Faux cœur pour le mode « essai » (tests Playwright, essais dans un navigateur) : mesures du
 // 3 décembre 2026, anonymisées. Rien ne touche au disque. Scénario choisi par `?scenario=` :
-// normal, premier (aucune mesure enregistrée), programme (un programme bloque),
+// normal, premier (aucune mesure enregistrée), programme (un programme bloque), arriere-plan (un
+// programme sans fenêtre bloque, quitté avant « Vérifier à nouveau », spec 028),
 // trop-gros (la corbeille est trop petite), refus (le cœur refuse d'agir), lien (le lanceur refuse),
 // selecteur-annule (le sélecteur de dossiers est fermé), dossier-refuse (le dossier choisi est
 // interdit en dossier de projets), rapide-ouverture (le scan rapide se lance à l'ouverture),
@@ -35,6 +36,8 @@ const fermables = new Set<number>();
 /** Choix de chaque aperçu simulé, pour laisser de côté sans remesurer (spec 025). */
 const choixDe = new Map<number, string[]>();
 let editeurFerme = false;
+/** `?scenario=arriere-plan` (spec 028) : un programme resté en arrière-plan, quitté avant le 1er « Vérifier à nouveau ». */
+let verifications = 0;
 const maintenant = () => Math.floor(Date.now() / 1000);
 
 const reglages: ReglagesVue = {
@@ -79,7 +82,29 @@ const r = (
   consequence: string,
   lien_texte: string | null = null,
   compacter = false,
-): RegleVue => ({ id, nom, famille, niveau, consequence, lien_texte, compacter });
+): RegleVue => ({ id, nom, famille, niveau, explication: EXPLICATIONS[id] ?? null, consequence, lien_texte, compacter });
+
+/** Ce que c'est, en une phrase (spec 028) : repris du catalogue. */
+const EXPLICATIONS: Record<string, string> = {
+  "caches-applis": "Les applis de bureau construites sur Chromium (Electron, Tauri, WebView2) gardent comme un navigateur des copies de leurs pages et du code déjà compilé.",
+  "cargo": "Copies des bibliothèques Rust (crates) que Cargo a téléchargées, gardées pour les compilations suivantes.",
+  "claude-code-temp": "Fichiers de travail que Claude Code crée pendant ses sessions et ne retire pas toujours ensuite.",
+  "google-drive": "Fichiers Google Drive gardés sur ce PC pour aller plus vite ou être disponibles hors connexion.",
+  "huggingface": "Modèles d’IA téléchargés depuis Hugging Face par des bibliothèques Python ou des applis.",
+  "node-modules": "Bibliothèques installées dans chaque projet JavaScript ; elles se réinstallent depuis le fichier package.json.",
+  "npm": "Copies des paquets que npm a téléchargés, gardées pour les installations suivantes.",
+  "npx": "Outils que npx a téléchargés pour les lancer une fois ; ils se retéléchargent au prochain usage.",
+  "ollama": "Modèles d’IA téléchargés dans Ollama.",
+  "pip": "Copies des paquets Python que pip a téléchargés, gardées pour les installations suivantes.",
+  "playwright": "Navigateurs (Chromium, Firefox, WebKit) téléchargés par Playwright pour ses tests automatiques.",
+  "pnpm": "Le magasin où pnpm range une seule copie de chaque paquet, partagée par tous les projets.",
+  "rust-target": "Fichiers produits par la compilation d’un projet Rust ; le code source n’y est pas.",
+  "steam": "Jeux installés par Steam.",
+  "temp": "Fichiers que Windows et les applis créent pour un usage passager et oublient souvent de retirer.",
+  "uv": "Copies des paquets Python que uv a téléchargés, gardées pour les installations suivantes.",
+  "wsl": "Les disques virtuels des distributions Linux de WSL ; ils grossissent sans rendre la place libérée.",
+  "docker": "Le disque virtuel où Docker Desktop range ses images, conteneurs et volumes ; il grossit sans rendre la place libérée.",
+};
 
 const REGLES: RegleVue[] = [
   r("caches-applis", "Caches des applis (Electron et Chromium)", "nav", "se-recree", "Chaque appli recrée ses caches à sa prochaine ouverture, un peu plus lente. Ses conversations, réglages et sessions ne sont jamais touchés."),
@@ -366,6 +391,10 @@ function construireApercu(choix: string[], laisser: boolean): ApercuVue {
     }
     if (!bloquants.length) bloquants.push({ nom: "node.exe", exemplaires: 18, regles: [], elements: 1, taille: 0, fermable: false });
   }
+  if (scenario === "arriere-plan" && !laisser && verifications === 0 && groupes.some((g) => g.regle === "npm")) {
+    const npm = groupes.filter((g) => g.regle === "npm");
+    bloquants.push({ nom: "Navigateur.exe", exemplaires: 6, regles: [npm[0].nom], elements: 0, taille: 0, fermable: false });
+  }
   const programmes = bloquants.map((b) => (b.exemplaires > 1 ? `${b.nom} (${b.exemplaires} fois)` : b.nom));
   const blocages: string[] = [];
   if (programmes.length) blocages.push(`Fermez d’abord : ${programmes.join(", ")}.`);
@@ -436,6 +465,17 @@ export const api: Api = {
     }
     surAvancee({ fait: total, total, fichiers: total, nom: "" });
     return construireApercu(choix, laisser);
+  },
+  async reverifier(id) {
+    noter("reverifier_apercu", { id });
+    const choix = choixDe.get(id);
+    if (!choix) throw "Cet aperçu n’existe pas ou a déjà servi. Revoyez l’aperçu.";
+    choixDe.delete(id);
+    apercus.delete(id);
+    fermables.delete(id);
+    await attendre(80);
+    verifications++;
+    return construireApercu(choix, false);
   },
   async laisserDeCote(id) {
     noter("laisser_de_cote", { id });
@@ -548,6 +588,9 @@ export const api: Api = {
   },
   async ouvrirCorbeille() {
     noter("ouvrir_corbeille");
+  },
+  async ouvrirEmplacement(regle, c) {
+    noter("ouvrir_emplacement", { regle, cle: c });
   },
   async ouvrirLien(regle, c) {
     noter("ouvrir_lien", { regle, cle: c });
@@ -697,7 +740,7 @@ export const api: Api = {
     }
     if (disque !== "docker" && scenario !== "creux-refuse") methode = "creux";
     else {
-      if (disque !== "docker") notes.push("WSL a refusé le mode creux (Sparse VHD support is currently disabled) : compactage classique.");
+      if (disque !== "docker") notes.push("WSL a désactivé le mode creux par prudence : compactage classique, aussi sûr.");
       surEtape("Compactage (autorisation de Windows)");
       await attendre(200);
     }

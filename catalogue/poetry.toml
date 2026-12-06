@@ -2,6 +2,7 @@
 id = "poetry"
 famille = "dev"
 nom = "Cache Poetry"
+explication = "Copies des paquets Python que Poetry a téléchargés, gardées pour les installations suivantes."
 niveau = "se-recree"
 consequence = "Poetry retélécharge les paquets à la prochaine installation."
 methode = "contenu"

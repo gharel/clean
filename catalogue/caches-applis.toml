@@ -2,6 +2,7 @@
 id = "caches-applis"
 famille = "nav"
 nom = "Caches des applis (Electron et Chromium)"
+explication = "Les applis de bureau construites sur Chromium (Electron, Tauri, WebView2) gardent comme un navigateur des copies de leurs pages et du code déjà compilé."
 niveau = "se-recree"
 consequence = "Chaque appli recrée ses caches à sa prochaine ouverture, un peu plus lente. Ses conversations, réglages et sessions ne sont jamais touchés."
 methode = "contenu"

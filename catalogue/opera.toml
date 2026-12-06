@@ -2,6 +2,7 @@
 id = "opera"
 famille = "nav"
 nom = "Opera : caches"
+explication = "Copies des pages, images et scripts que Opera garde pour afficher plus vite les sites déjà visités."
 niveau = "se-recree"
 consequence = "Opera recrée ses caches ; mots de passe, historique et sessions restent en place."
 methode = "contenu"

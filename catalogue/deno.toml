@@ -2,6 +2,7 @@
 id = "deno"
 famille = "dev"
 nom = "Cache Deno"
+explication = "Copies des modules que Deno a téléchargés, gardées pour les lancements suivants."
 niveau = "se-recree"
 consequence = "Deno retélécharge les modules au prochain lancement."
 methode = "contenu"

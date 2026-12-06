@@ -2,6 +2,7 @@
 id = "google-drive"
 famille = "sync"
 nom = "Google Drive : cache"
+explication = "Fichiers Google Drive gardés sur ce PC pour aller plus vite ou être disponibles hors connexion."
 niveau = "information"
 consequence = "Clean n’y touche jamais : un fichier pas encore envoyé serait perdu. Réduisez le cache dans les préférences de Google Drive (dossiers disponibles hors connexion)."
 methode = "contenu"

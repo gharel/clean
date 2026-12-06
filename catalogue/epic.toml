@@ -2,6 +2,7 @@
 id = "epic"
 famille = "jeux"
 nom = "Jeux Epic Games"
+explication = "Jeux installés par Epic Games Launcher."
 niveau = "information"
 consequence = "Un jeu se désinstalle avec le lanceur Epic Games."
 methode = "dossier"

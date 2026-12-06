@@ -2,6 +2,10 @@
 
 Ce qui change pour vous, version par version. Les versions sont publiées sur la page [Releases](https://github.com/gharel/clean/releases) du dépôt.
 
+## À venir
+
+- **Retours d'usage n° 5** : ce qui se recrée seul est de nouveau coché d'office (sauf les builds d'un projet actif et ce que vous avez décoché). Chaque élément du Nettoyage dit en une phrase ce qu'il est, et une icône ouvre son dossier dans l'Explorateur. Un programme qui tourne sans fenêtre, en arrière-plan (un navigateur qui reste actif une fois fermé, par exemple), est expliqué avec la façon de le quitter, et « Vérifier à nouveau » relit les programmes sans remesurer. Chaque refus de la corbeille dit pourquoi et quoi faire. Nouveaux caches : Electron, outils de Tauri, Antigravity, ChatGPT et Codex, images générées par Invoke (jamais cochées d'office), OpenCode, Open Design, caches du client Steam ; pnpm, Invoke (dossier lu dans ses réglages) et Unsloth couvrent plus d'emplacements. Le compactage de WSL dit en clair quand WSL a désactivé le mode creux ou quand fstrim manque dans la distribution, le compactage classique ayant pris le relais. Le dossier des clés de signature de Tauri n'est jamais touché.
+
 ## 0.7.1 (6 décembre 2026)
 
 - **Retours d'usage n° 4** : dans le journal, le long détail d'une mise à jour ou d'une désinstallation passe sous le nom ; la colonne « Résultat » ne dit plus qu'un mot ou une taille (« Échec », « Désinstallé », « 11,5 Go ») et reste visible. La carte de l'Espace disque se colore par famille (IA, développement, jeux, système, applis, synchronisation), d'après le catalogue et des noms connus (`node_modules`, `steamapps`, `Windows`, fichiers `.gguf`…), sans ouvrir aucun fichier ; une légende, la bulle et la liste nomment chaque famille avec sa taille. Le Bilan range ses cartes en colonnes, sans trou sous une carte courte.

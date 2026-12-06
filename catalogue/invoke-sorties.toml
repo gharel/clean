@@ -1,0 +1,9 @@
+id = "invoke-sorties"
+famille = "ia"
+nom = "Invoke : images générées"
+explication = "Les images, vidéos et fichiers intermédiaires produits par Invoke, rangés dans son dossier « outputs »."
+niveau = "a-verifier"
+consequence = "Vos créations partent à la corbeille : la galerie d’Invoke peut ensuite montrer des vignettes manquantes. Restaurez depuis la corbeille si besoin."
+methode = "contenu"
+emplacements = ['%INVOKE_RACINE%\outputs', '%INVOKEAI_ROOT%\outputs', '%USERPROFILE%\invokeai\outputs']
+programmes = ["Invoke Community Edition.exe"]

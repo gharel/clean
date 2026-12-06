@@ -2,6 +2,7 @@
 id = "squirrel-anciennes"
 famille = "systeme"
 nom = "Applis : anciennes versions gardées après une mise à jour"
+explication = "Après une mise à jour, certaines applis (Discord, Slack, Teams…) gardent l’ancienne version à côté de la nouvelle."
 niveau = "se-recree"
 consequence = "L’appli démarre toujours sur sa version la plus récente ; un dossier d’où elle tourne encore est laissé."
 methode = "dossier"

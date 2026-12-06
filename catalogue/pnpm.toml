@@ -2,7 +2,8 @@
 id = "pnpm"
 famille = "dev"
 nom = "Magasin pnpm"
+explication = "Le magasin où pnpm range une seule copie de chaque paquet, partagée par tous les projets."
 niveau = "se-recree"
 consequence = "pnpm retélécharge les paquets à la prochaine installation ; les node_modules existants gardent leurs fichiers."
 methode = "contenu"
-emplacements = ['%PNPM_HOME%\store', '%LOCALAPPDATA%\pnpm\store', '%LOCALAPPDATA%\pnpm-store']
+emplacements = ['%PNPM_HOME%\store', '%LOCALAPPDATA%\pnpm\store', '%LOCALAPPDATA%\pnpm-store', '%LOCALAPPDATA%\pnpm-cache', '%LOCALAPPDATA%\pnpm-state']

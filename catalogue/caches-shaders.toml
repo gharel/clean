@@ -2,6 +2,7 @@
 id = "caches-shaders"
 famille = "jeux"
 nom = "Caches de shaders (DirectX, NVIDIA, AMD)"
+explication = "Programmes graphiques précompilés par Windows et la carte graphique pour éviter de les recompiler à chaque lancement d’un jeu ou d’une appli."
 niveau = "se-recree"
 consequence = "Les jeux recompilent leurs shaders au prochain lancement : les premières minutes peuvent saccader."
 methode = "contenu"

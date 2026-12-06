@@ -2,6 +2,7 @@
 id = "docker"
 famille = "dev"
 nom = "Docker Desktop : disque virtuel"
+explication = "Le disque virtuel où Docker Desktop range ses images, conteneurs et volumes ; il grossit sans rendre la place libérée."
 niveau = "a-verifier"
 consequence = "Il grossit sans jamais rétrécir seul. Compacter rend l’espace libre sans rien retirer (Docker Desktop doit être quitté) ; retirer les données inutilisées (images sans nom, conteneurs arrêtés, cache de construction) est définitif, et les volumes n’en font jamais partie."
 methode = "compacter"

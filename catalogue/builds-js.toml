@@ -2,6 +2,7 @@
 id = "builds-js"
 famille = "dev"
 nom = "Dossiers de build des projets JavaScript (dist, build)"
+explication = "Fichiers produits par la compilation d’un projet JavaScript ; le code source n’y est pas."
 niveau = "se-recree"
 consequence = "La prochaine construction du projet les recrée. Seuls ceux que le .gitignore du projet cite sont proposés."
 methode = "dossier"

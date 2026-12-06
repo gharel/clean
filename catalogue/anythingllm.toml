@@ -2,6 +2,7 @@
 id = "anythingllm"
 famille = "ia"
 nom = "AnythingLLM : modèles téléchargés et fichiers temporaires"
+explication = "Les modèles qu’AnythingLLM a téléchargés pour fonctionner hors ligne, et ses fichiers de travail temporaires."
 niveau = "a-verifier"
 consequence = "Les modèles se retéléchargent depuis AnythingLLM ; vos espaces de travail et documents restent en place."
 methode = "contenu"

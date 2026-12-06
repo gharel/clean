@@ -53,6 +53,9 @@ fn le_catalogue_integre_est_valide() {
     assert_eq!(catalogue.regles.len(), INTEGRE.len());
     for regle in &catalogue.regles {
         assert!(!regle.consequence.is_empty());
+        // Spec 028 : chaque règle dit ce que c'est, en une phrase.
+        let explication = regle.explication.as_deref().unwrap_or_default();
+        assert!(explication.ends_with('.') && explication.len() > 20, "{} : explication manquante", regle.id);
     }
 }
 
@@ -208,4 +211,71 @@ fn regle_absente_du_pc() {
     let catalogue = Catalogue::charger(INTEGRE, &Interdits::du_systeme(), &|n| profil.lire(n)).unwrap();
     assert!(profil.emplacements(&catalogue, "npm").is_empty());
     assert!(profil.emplacements(&catalogue, "rust-target").is_empty());
+}
+
+/// Spec 028 : les nouveaux caches sont vus, et jamais les données ni les clés à côté.
+#[test]
+fn nouveaux_caches_de_la_spec_028() {
+    let mut profil = FauxProfil::nouveau();
+    let b = &profil.bac;
+    for relatif in [
+        r"Utilisateur\AppData\Local\electron\Cache\electron-v1.zip",
+        r"Utilisateur\AppData\Local\tauri\NSIS\makensis.exe",
+        r"Utilisateur\.tauri\cle.key",
+        r"Utilisateur\AppData\Roaming\Antigravity\CachedExtensionVSIXs\ext.vsix",
+        r"Utilisateur\AppData\Roaming\Antigravity\User\settings.json",
+        r"Utilisateur\AppData\Local\Packages\OpenAI.Exemple_abc\LocalCache\Roaming\Exemple\Cache\x",
+        r"Utilisateur\AppData\Local\Packages\OpenAI.Exemple_abc\LocalCache\Roaming\Exemple\Local Storage\x",
+        r"Utilisateur\Invoke\outputs\images\a.png",
+        r"Utilisateur\Invoke\models\.download_cache\x",
+        r"Utilisateur\Invoke\databases\invokeai.db",
+        r"Utilisateur\.local\share\opencode\snapshot\x",
+        r"Utilisateur\.local\share\opencode\opencode.db",
+        r"Utilisateur\AppData\Roaming\Open Design\namespaces\stable\cache\x",
+        r"Utilisateur\AppData\Roaming\Open Design\namespaces\stable\data\projects\p.json",
+        r"Utilisateur\AppData\Local\Steam\htmlcache\x",
+        r"Jeux\Steam\appcache\httpcache\x",
+        r"Jeux\Steam\userdata\1\config.vdf",
+        r"Utilisateur\AppData\Local\pnpm-cache\metadata\x",
+    ] {
+        b.fichier(relatif, b"x");
+    }
+    let sans = |p: PathBuf| chemins_sans_prefixe(&p).display().to_string();
+    let roaming = sans(b.dossier(r"Utilisateur\AppData\Roaming"));
+    let invoke = sans(b.chemin(r"Utilisateur\Invoke"));
+    let steam = sans(b.chemin(r"Jeux\Steam"));
+    profil.env.insert("APPDATA".into(), roaming);
+    profil.env.insert("INVOKE_RACINE".into(), invoke);
+    profil.env.insert("STEAM_PATH".into(), steam);
+    let catalogue = Catalogue::charger(INTEGRE, &Interdits::du_systeme(), &|n| profil.lire(n)).unwrap();
+    let vus = |id: &str| profil.emplacements(&catalogue, id);
+    let contient = |id: &str, fin: &str| {
+        let liste = vus(id);
+        assert!(liste.iter().any(|c| c.ends_with(fin)), "{id} devrait voir {fin} : {liste:?}");
+    };
+    contient("electron", r"electron\Cache");
+    contient("tauri-outils", r"AppData\Local\tauri");
+    contient("antigravity", r"Antigravity\CachedExtensionVSIXs");
+    contient("openai-applis", r"Exemple\Cache");
+    contient("invoke", r"models\.download_cache");
+    contient("invoke-sorties", r"Invoke\outputs");
+    contient("opencode", r"opencode\snapshot");
+    contient("open-design", r"stable\cache");
+    contient("steam-caches", r"Steam\htmlcache");
+    contient("steam-caches", r"appcache\httpcache");
+    contient("pnpm", "pnpm-cache");
+    let tout: Vec<String> =
+        catalogue.regles.iter().flat_map(|r| vus(&r.id)).map(|c| c.display().to_string().to_lowercase()).collect();
+    for jamais in [
+        r"\.tauri",
+        r"antigravity\user",
+        "local storage",
+        r"invoke\databases",
+        "opencode.db",
+        r"\data\projects",
+        r"\userdata",
+    ] {
+        assert!(!tout.iter().any(|c| c.contains(jamais)), "{jamais} ne doit jamais être proposé");
+    }
+    assert_eq!(catalogue.regle("invoke-sorties").unwrap().niveau, Niveau::AVerifier);
 }

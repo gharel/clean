@@ -1,0 +1,9 @@
+id = "opencode"
+famille = "ia"
+nom = "OpenCode : paquets, instantanés et journaux"
+explication = "Outils d’analyse de code téléchargés par OpenCode, instantanés qui servent à annuler ses modifications, sorties de ses outils et journaux."
+niveau = "a-verifier"
+consequence = "Les outils se retéléchargent au besoin ; les modifications passées d’OpenCode ne pourront plus être annulées. Vos sessions, connexions et réglages restent en place."
+methode = "contenu"
+emplacements = ['%USERPROFILE%\.cache\opencode\packages', '%USERPROFILE%\.local\share\opencode\log', '%USERPROFILE%\.local\share\opencode\snapshot', '%USERPROFILE%\.local\share\opencode\tool-output', '%APPDATA%\ai.opencode.desktop\logs', '%APPDATA%\ai.opencode.desktop\compile-cache']
+programmes = ["opencode.exe", "OpenCode.exe"]

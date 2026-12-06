@@ -2,6 +2,7 @@
 id = "installateurs-gardes"
 famille = "systeme"
 nom = "Installateurs de mises à jour déjà appliquées"
+explication = "Installateurs que des applis gardent après s’être mises à jour, au cas où."
 niveau = "se-recree"
 consequence = "Ces installateurs ont déjà servi ; l’appli retélécharge sa prochaine mise à jour."
 methode = "contenu"

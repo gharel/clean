@@ -8,6 +8,8 @@ export interface RegleVue {
   nom: string;
   famille: Famille;
   niveau: Niveau;
+  /** Ce que c’est, en une phrase (spec 028). */
+  explication?: string | null;
   consequence: string;
   /** Texte du bouton qui ouvre l’outil concerné (lanceur de jeux), s’il y en a un. */
   lien_texte: string | null;
@@ -731,6 +733,8 @@ export interface Api {
   fermerBloquants(id: number): Promise<Fermeture>;
   /** Laisse de côté ce que retiennent les programmes ouverts, sans remesurer (spec 025). */
   laisserDeCote(id: number): Promise<ApercuVue>;
+  /** Relit les programmes ouverts, sans remesurer (spec 028). */
+  reverifier(id: number): Promise<ApercuVue>;
   executer(id: number, surAvancement: (a: Avancement) => void): Promise<RapportVue>;
   journal(): Promise<EntreeJournal[]>;
   demanderVidage(): Promise<DemandeVidage>;
@@ -738,6 +742,8 @@ export interface Api {
   ouvrirCorbeille(): Promise<void>;
   /** Ouvre l’outil d’une règle ou d’un emplacement (lanceur de jeux) : le lien vient du catalogue. */
   ouvrirLien(regle: string, cle: string | null): Promise<void>;
+  /** Ouvre un emplacement du Nettoyage dans l'Explorateur (spec 028). */
+  ouvrirEmplacement(regle: string, cle: string): Promise<void>;
   /** Volumes qu’on peut parcourir (disques fixes NTFS ou ReFS). */
   volumes(): Promise<VolumeDisque[]>;
   scannerDisque(volume: string, surAvancee: (a: AvanceeDisque) => void): Promise<ResumeDisque>;

@@ -2,6 +2,7 @@
 id = "cargo"
 famille = "dev"
 nom = "Registre Cargo"
+explication = "Copies des bibliothèques Rust (crates) que Cargo a téléchargées, gardées pour les compilations suivantes."
 niveau = "se-recree"
 consequence = "Cargo retélécharge les crates à la prochaine compilation."
 methode = "contenu"

@@ -2,6 +2,7 @@
 id = "edge"
 famille = "nav"
 nom = "Edge : caches"
+explication = "Copies des pages, images et scripts que Edge garde pour afficher plus vite les sites déjà visités."
 niveau = "se-recree"
 consequence = "Edge recrée ses caches ; les pages se rechargent un peu plus lentement. Mots de passe, historique et sessions restent en place."
 methode = "contenu"

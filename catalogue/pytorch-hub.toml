@@ -2,6 +2,7 @@
 id = "pytorch-hub"
 famille = "ia"
 nom = "Modèles de PyTorch Hub"
+explication = "Modèles d’IA téléchargés par PyTorch Hub."
 niveau = "a-verifier"
 consequence = "Chaque modèle se retélécharge à sa prochaine utilisation."
 methode = "contenu"

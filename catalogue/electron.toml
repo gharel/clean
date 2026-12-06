@@ -1,0 +1,8 @@
+id = "electron"
+famille = "dev"
+nom = "Electron : binaires téléchargés"
+explication = "Versions d’Electron et outils que les projets d’applis de bureau téléchargent au moment de construire."
+niveau = "se-recree"
+consequence = "La prochaine construction d’une appli Electron retélécharge ce dont elle a besoin."
+methode = "contenu"
+emplacements = ['%ELECTRON_CACHE%', '%LOCALAPPDATA%\electron\Cache', '%LOCALAPPDATA%\electron-builder\Cache']

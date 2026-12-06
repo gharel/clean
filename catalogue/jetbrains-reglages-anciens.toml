@@ -2,6 +2,7 @@
 id = "jetbrains-reglages-anciens"
 famille = "dev"
 nom = "JetBrains : réglages des anciennes versions"
+explication = "Réglages des versions précédentes des outils JetBrains, déjà copiés dans la version actuelle."
 niveau = "a-verifier"
 consequence = "Une version plus récente du même IDE est installée et a repris ces réglages à son premier lancement ; seuls ceux de l’ancienne partent."
 methode = "dossier"

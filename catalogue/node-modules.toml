@@ -2,6 +2,7 @@
 id = "node-modules"
 famille = "dev"
 nom = "Dépendances des projets JavaScript (node_modules)"
+explication = "Bibliothèques installées dans chaque projet JavaScript ; elles se réinstallent depuis le fichier package.json."
 niveau = "se-recree"
 consequence = "Le projet ne se lance plus avant « npm install » (ou pnpm, yarn, bun)."
 methode = "dossier"

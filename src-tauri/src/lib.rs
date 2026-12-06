@@ -107,6 +107,11 @@ async fn laisser_de_cote(id: u64, etat: State<'_, Etat>) -> Result<ApercuVue, St
     a_part(&etat, move |s| s.laisser_de_cote(id)).await
 }
 
+#[tauri::command]
+async fn reverifier_apercu(id: u64, etat: State<'_, Etat>) -> Result<ApercuVue, String> {
+    a_part(&etat, move |s| s.reverifier(id)).await
+}
+
 /// Demande aux programmes qui bloquaient l'aperçu `id` de se fermer (ADR 0011).
 #[tauri::command]
 async fn fermer_bloquants(id: u64, etat: State<'_, Etat>) -> Result<clean_core::fermeture::Fermeture, String> {
@@ -202,6 +207,19 @@ async fn annuler_disque(etat: State<'_, Etat>) -> Result<(), String> {
 #[tauri::command]
 async fn niveau_disque(generation: u32, noeud: u32, etat: State<'_, Etat>) -> Result<NiveauDisque, String> {
     a_part(&etat, move |s| s.niveau_disque(generation, noeud)).await
+}
+
+/// Ouvre un emplacement du Nettoyage dans l'Explorateur (spec 028) ; un fichier (disque virtuel)
+/// est montré sélectionné dans son dossier.
+#[tauri::command]
+async fn ouvrir_emplacement(regle: String, cle: String, etat: State<'_, Etat>) -> Result<(), String> {
+    use std::os::windows::process::CommandExt;
+    let chemin = a_part(&etat, move |s| s.dossier_emplacement(&regle, &cle)).await?;
+    let dossier = chemin.is_dir();
+    let texte = chemin.display().to_string();
+    let texte = texte.strip_prefix(r"\?\").unwrap_or(&texte).replace('"', "");
+    let argument = if dossier { format!("\"{texte}\"") } else { format!("/select,\"{texte}\"") };
+    std::process::Command::new("explorer.exe").raw_arg(argument).spawn().map(|_| ()).map_err(|e| e.to_string())
 }
 
 /// Ouvre le dossier d'un programme dans l'Explorateur (spec 023).
@@ -557,6 +575,7 @@ pub fn lancer() {
             preparer,
             fermer_bloquants,
             laisser_de_cote,
+            reverifier_apercu,
             ouvrir_dossier_programme,
             executer,
             journal,
@@ -564,6 +583,7 @@ pub fn lancer() {
             vider_corbeille,
             ouvrir_corbeille,
             ouvrir_lien,
+            ouvrir_emplacement,
             volumes,
             scanner_disque,
             scan_rapide,

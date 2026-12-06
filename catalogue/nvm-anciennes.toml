@@ -2,6 +2,7 @@
 id = "nvm-anciennes"
 famille = "dev"
 nom = "Node.js : versions installées par nvm"
+explication = "Versions de Node.js installées avec nvm, en plus de celle utilisée."
 niveau = "a-verifier"
 consequence = "La version active est gardée ; « nvm install » remet une version retirée."
 methode = "dossier"

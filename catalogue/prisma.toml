@@ -2,6 +2,7 @@
 id = "prisma"
 famille = "dev"
 nom = "Moteurs de Prisma"
+explication = "Moteurs de base de données téléchargés par Prisma, une version par projet."
 niveau = "se-recree"
 consequence = "Prisma retélécharge ses moteurs à la prochaine commande."
 methode = "contenu"

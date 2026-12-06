@@ -2,6 +2,7 @@
 id = "vidages-memoire"
 famille = "systeme"
 nom = "Vidages mémoire des applis plantées"
+explication = "Copies de la mémoire d’une appli au moment où elle a planté, pour l’analyse d’un développeur."
 niveau = "se-recree"
 consequence = "Ils ne servent qu’à analyser un plantage passé."
 methode = "contenu"

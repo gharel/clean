@@ -1,0 +1,9 @@
+id = "open-design"
+famille = "ia"
+nom = "Open Design : cache, journaux et mises à jour"
+explication = "Fichiers en cache, journaux et mises à jour déjà téléchargées d’Open Design ; vos projets et réglages sont dans un autre dossier."
+niveau = "a-verifier"
+consequence = "Open Design recrée son cache et retélécharge une mise à jour si besoin ; vos projets, marques et réglages restent en place."
+methode = "contenu"
+emplacements = ['%APPDATA%\Open Design\namespaces\*\cache', '%APPDATA%\Open Design\namespaces\*\logs', '%APPDATA%\Open Design\namespaces\*\updates\downloads', '%APPDATA%\Open Design\namespaces\*\updates\staging']
+programmes = ["Open Design.exe"]

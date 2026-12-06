@@ -2,6 +2,7 @@
 id = "lm-studio-moteurs"
 famille = "ia"
 nom = "LM Studio : anciennes versions des moteurs"
+explication = "Anciennes versions des moteurs d’exécution que LM Studio garde après une mise à jour."
 niveau = "se-recree"
 consequence = "LM Studio garde la version la plus récente de chaque moteur et celle que vous avez choisie ; une ancienne se retélécharge depuis sa page des moteurs."
 methode = "dossier"

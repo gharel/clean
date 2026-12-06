@@ -2,6 +2,7 @@
 id = "ollama"
 famille = "ia"
 nom = "Modèles Ollama"
+explication = "Modèles d’IA téléchargés dans Ollama."
 niveau = "a-verifier"
 consequence = "Chaque modèle retiré se retélécharge avec « ollama pull ». Les couches partagées par plusieurs modèles restent en place."
 methode = "contenu"

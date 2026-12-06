@@ -2,6 +2,7 @@
 id = "python-venv"
 famille = "dev"
 nom = "Environnements Python des projets (.venv)"
+explication = "Environnements Python propres à chaque projet ; ils se recréent depuis la liste des dépendances."
 niveau = "se-recree"
 consequence = "Le projet ne se lance plus avant « uv sync » (ou pip install)."
 methode = "dossier"

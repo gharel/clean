@@ -197,6 +197,7 @@ main { flex: 1; width: 100%; max-width: 1100px; padding: 24px 16px calc(96px + v
 .ligne__corps { display: grid; gap: 4px; min-width: 0; }
 .ligne__titre { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
 .ligne__nom { font-weight: 500; }
+.ligne__explication { margin: 0; font-size: var(--text-sm); }
 .ligne__desc { color: var(--muted-foreground); font-size: var(--text-sm); }
 .ligne__meta { display: flex; flex-wrap: wrap; gap: 2px 12px; color: var(--muted-foreground); font-size: var(--text-xs); }
 .ligne__meta .mono { overflow-wrap: anywhere; }
@@ -363,6 +364,7 @@ dialog.dialogue[open] { display: flex; flex-direction: column; }
 .enfant__meta { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; font-size: var(--text-xs); color: var(--muted-foreground); }
 .enfant__meta .mono { overflow-wrap: anywhere; min-width: 0; }
 .enfant__droite { display: grid; justify-items: end; gap: 6px; }
+.enfant__chiffre { display: flex; align-items: center; gap: 2px; }
 .enfant__droite .chiffre { font-size: var(--text-sm); white-space: nowrap; }
 @media (max-width: 480px) { .enfant { grid-template-columns: auto minmax(0, 1fr); } .enfant__droite { grid-column: 2; justify-items: start; } }
 .groupe-apercu { display: grid; gap: 6px; }

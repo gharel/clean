@@ -2,8 +2,9 @@
 id = "unsloth"
 famille = "ia"
 nom = "Unsloth Studio : caches et journaux"
+explication = "Fichiers compilés, paquets et journaux qu’Unsloth Studio garde entre deux lancements."
 niveau = "a-verifier"
 consequence = "Les noyaux et paquets se recompilent ou se retéléchargent au prochain lancement. Vos modèles et sorties restent en place."
 methode = "contenu"
-emplacements = ['%USERPROFILE%\.unsloth\studio\cache', '%USERPROFILE%\.unsloth\studio\logs']
+emplacements = ['%USERPROFILE%\.unsloth\studio\cache', '%USERPROFILE%\.unsloth\studio\logs', '%USERPROFILE%\.unsloth\studio\TORCHINDUCTOR_CACHE_DIR', '%USERPROFILE%\.unsloth\studio\compiled_cache']
 programmes = ["unsloth.exe"]

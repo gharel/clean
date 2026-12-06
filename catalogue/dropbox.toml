@@ -2,6 +2,7 @@
 id = "dropbox"
 famille = "sync"
 nom = "Dropbox : fichiers gardés sur ce PC"
+explication = "Fichiers Dropbox gardés sur ce PC pour être disponibles hors connexion."
 niveau = "information"
 consequence = "Clean n’y touche jamais. Dans Dropbox, « Rendre disponible en ligne uniquement » libère la place."
 methode = "contenu"
