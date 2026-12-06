@@ -94,6 +94,16 @@ pub struct Controle {
 }
 
 impl Controle {
+    /// Le nom du fichier en double, pour dire quel groupe est écarté (spec 031).
+    pub fn nom(&self) -> &str {
+        &self.nom
+    }
+
+    /// Les copies qui partent : seules elles sont écartées si le groupe a changé (spec 031).
+    pub fn chemins_partants(&self) -> Vec<&Path> {
+        self.partent.iter().map(|c| c.chemin.as_path()).collect()
+    }
+
     pub fn verifier(&self) -> Result<(), String> {
         if let Some(c) = self.partent.iter().find(|c| !doublons::inchangee(c, self.longueur)) {
             return Err(format!(
@@ -319,7 +329,7 @@ impl Service {
             controles.push(controle);
         }
         drop(derniere);
-        self.preparer_choix(choix, controles, false, &|_| {})
+        self.preparer_choix(choix, controles, Vec::new(), false, &|_| {})
     }
 
     /// Les plus gros fichiers de l'arbre `generation`, avec la règle du catalogue de chacun.

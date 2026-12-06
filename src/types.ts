@@ -93,8 +93,32 @@ export interface GroupeApercu {
   refus: string | null;
 }
 
+/** Un élément coché écarté à la préparation (spec 031) : les autres continuent. */
+export interface EcarteVue {
+  regle: string;
+  nom: string;
+  cle: string | null;
+  raison: string;
+}
+
+/** Un élément laissé de côté au moment d'agir (spec 031) : programme rouvert, doublon changé. */
+export interface MisDeCoteVue {
+  nom: string;
+  chemin: string;
+  raison: string;
+}
+
+/** L'erreur typée de `executer` (spec 031) : la fenêtre refait l'aperçu ou relance sans `cle`. */
+export interface ErreurNettoyage {
+  genre: "expire" | "introuvable" | "general";
+  message: string;
+  /** L'élément en cause, au format des choix envoyés au cœur (« regle » ou « regle/cle »). */
+  cle: string | null;
+}
+
 export interface ApercuVue {
   id: number;
+  ecartes: EcarteVue[];
   groupes: GroupeApercu[];
   taille: number;
   fichiers: number;
@@ -153,6 +177,7 @@ export interface RapportVue {
   erreurs: string[];
   /** Déjà supprimés par leur programme avant le clic (spec 025). */
   disparus: number;
+  mis_de_cote: MisDeCoteVue[];
 }
 
 export interface EntreeJournal {
@@ -472,6 +497,33 @@ export interface ProgrammeVue {
   ancienne: AncienneVue | null;
   /** Son dossier, que « Ouvrir le dossier » montre dans l'Explorateur (spec 023). */
   dossier: string | null;
+  /** Dernier lancement connu, en secondes depuis 1970 (spec 029), et leur nombre. */
+  derniere_utilisation: number | null;
+  lancements: number | null;
+  /** « menu » : d’après l’historique du menu Démarrer ; « approximative » : dossier de l’appli. */
+  source_utilisation: "menu" | "approximative" | null;
+  /** Composant dont d’autres programmes dépendent : jamais « pas utilisé ». */
+  composant: boolean;
+  /** Le rôle du catalogue des conseils (« lecteur PDF »). */
+  role: string | null;
+  conseil: ConseilVue | null;
+}
+
+/** Un conseil sur l’utilité d’un programme (spec 029). */
+export interface ConseilVue {
+  genre: "garder" | "preinstalle" | "doublon" | "inutilise";
+  titre: string;
+  raison: string;
+}
+
+/** Une inscription du Centre de sécurité de Windows (spec 029). */
+export interface InscriptionVue {
+  genre: "antivirus" | "pare-feu" | "anti-espions";
+  nom: string;
+  etat: string;
+  chemin: string | null;
+  orpheline: boolean;
+  commande: string | null;
 }
 
 /** Une ancienne version : celle qui la remplace, son niveau et son conseil (spec 021). */
@@ -787,6 +839,8 @@ export interface Api {
   desinstallerProgramme(id: string): Promise<DesinstallationVue>;
   /** Ouvre le dossier d'un programme dans l'Explorateur (spec 023), revérifié par le cœur. */
   ouvrirDossierProgramme(id: string): Promise<void>;
+  /** Les inscriptions du Centre de sécurité de Windows et les orphelines (spec 029). */
+  inscriptionsSecurite(): Promise<InscriptionVue[]>;
   verifierProgramme(id: string): Promise<boolean>;
   restesProgramme(id: string): Promise<ResteVue[]>;
   preparerRestes(id: string, cles: string[]): Promise<ApercuVue>;

@@ -5,11 +5,12 @@ import { suivre } from "./analyses";
 import { api } from "./api";
 import { $ } from "./etat";
 import { echapper, nombre, pluriel, taille } from "./format";
-import { barre, frise } from "./graphiques";
+import { barre, colonnes, frise } from "./graphiques";
 import { I } from "./icones";
 import { chargerIcones, iconeConnue } from "./icones-programmes";
+import { correspond, parCategorie, parMois, parUtilisation, resumer, utilisation } from "./programmes-stats";
 import { badge, CATEGORIES, vignette } from "./reperes";
-import type { AncienneVue, ProgrammeVue, ResteVue } from "./types";
+import type { AncienneVue, ConseilVue, InscriptionVue, ProgrammeVue, ResteVue } from "./types";
 import { ouvrirApercu } from "./vider";
 
 let liste: ProgrammeVue[] = [];
@@ -17,7 +18,7 @@ let erreurStore: string | null = null;
 const tailles = new Map<string, number>();
 let charge = false;
 let enCours: Promise<void> | null = null;
-let auChargement: (n: number, anciennes: number) => void = () => {};
+let auChargement: (n: number, anciennes: number, inutilises: number) => void = () => {};
 
 /** Le programme dont l'assistant est ouvert, et l'attente de sa fin. */
 let courant: ProgrammeVue | null = null;
@@ -39,6 +40,14 @@ const PROTECTION: Record<string, { texte: string; icone: string }> = {
 const NIVEAU_ANCIENNE: Record<AncienneVue["niveau"], { texte: string; classe: string }> = {
   remplacee: { texte: "Remplacée", classe: "ui-badge--secondary" },
   "a-verifier": { texte: "À vérifier", classe: "ui-badge--warning" },
+};
+
+/** Le badge d’un conseil (spec 029) : jamais une note, seulement une suggestion. */
+const CONSEIL: Record<ConseilVue["genre"], { classe: string; icone: string }> = {
+  garder: { classe: "ui-badge--secondary", icone: I.cadenas },
+  preinstalle: { classe: "ui-badge--warning", icone: I.alerte },
+  doublon: { classe: "ui-badge--warning", icone: I.couches },
+  inutilise: { classe: "ui-badge--outline", icone: I.historique },
 };
 
 /** L’ancienne version que montre la ligne, tant que la récente est dans la liste (spec 021). */
@@ -81,10 +90,17 @@ function ligne(p: ProgrammeVue, carte = false): string {
     : carte
       ? badge(NIVEAU_ANCIENNE[ancienne.niveau].classe, ancienne.niveau === "remplacee" ? I.coche : I.alerte, NIVEAU_ANCIENNE[ancienne.niveau].texte)
       : badge("ui-badge--outline", I.historique, "Ancienne version");
+  // Spec 029 : le conseil (badge, et sa raison sauf pour un composant à garder) et la dernière utilisation.
+  const c = !carte && !ancienne ? p.conseil : null;
+  const badgeConseil = c ? badge(CONSEIL[c.genre].classe, CONSEIL[c.genre].icone, c.titre) : "";
+  const usage = carte ? null : utilisation(p);
   const conseil =
     carte && ancienne
       ? `<span class="programme__conseil">Plus récente, déjà installée&nbsp;: <strong>${echapper(ancienne.recente)}</strong>. ${echapper(ancienne.conseil)}</span>`
-      : "";
+      : c && c.genre !== "garder"
+        ? `<span class="programme__conseil">${echapper(c.raison)}</span>`
+        : "";
+  const ligneUsage = usage ? `<span class="programme__usage">${echapper(usage)}${p.lancements ? ` · ${nombre(p.lancements)} ${pluriel(p.lancements, "lancement", "lancements")}` : ""}</span>` : "";
   const parametres =
     p.protection === null || p.protection === "necessaire-a-clean"
       ? `<button type="button" class="ui-btn ui-btn--link ui-btn--sm" data-outil="applis">Ouvrir les Paramètres</button>`
@@ -97,7 +113,7 @@ function ligne(p: ProgrammeVue, carte = false): string {
     ? `<span class="ui-note programme__refus">${echapper(p.refus.charAt(0).toUpperCase() + p.refus.slice(1))}</span>${parametres}${dossier}`
     : `${dossier}<button type="button" class="ui-btn ui-btn--outline ui-btn--sm" data-desinstaller="${echapper(p.id)}" aria-label="Désinstaller ${echapper(p.nom)}">Désinstaller…</button>`;
   return `<li class="programme" data-id="${echapper(p.id)}">
-    <div class="programme__corps avec-vignette">${vignette({ categorie: p.categorie, cle: `programme:${p.id}`, icone: iconeConnue(`programme:${p.id}`) })}<span class="programme__nom">${echapper(p.nom)}</span>${protection}${vieille}<span class="programme__meta">${meta}</span>${conseil}</div>
+    <div class="programme__corps avec-vignette">${vignette({ categorie: p.categorie, cle: `programme:${p.id}`, icone: iconeConnue(`programme:${p.id}`) })}<span class="programme__nom">${echapper(p.nom)}</span>${protection}${vieille}${badgeConseil}<span class="programme__meta">${meta}</span>${ligneUsage}${conseil}</div>
     <div class="programme__taille"><span class="chiffre">${t.texte}</span>${t.valeur && plusGros ? barre(t.valeur / plusGros) : ""}</div>
     <div class="programme__action">${action}</div>
   </li>`;
@@ -106,15 +122,19 @@ function ligne(p: ProgrammeVue, carte = false): string {
 function rendre() {
   const filtre = ($<HTMLInputElement>("#cherche-programme").value || "").trim().toLowerCase();
   const tri = $<HTMLSelectElement>("#tri-programmes").value;
+  const usage = $<HTMLSelectElement>("#filtre-usage").value;
   const visibles = liste.filter(
-    (p) => !filtre || p.nom.toLowerCase().includes(filtre) || (p.editeur ?? "").toLowerCase().includes(filtre),
+    (p) =>
+      (!filtre || p.nom.toLowerCase().includes(filtre) || (p.editeur ?? "").toLowerCase().includes(filtre)) &&
+      correspond(p, usage),
   );
   if (tri === "taille") visibles.sort((a, b) => tailleDe(b).valeur - tailleDe(a).valeur);
   else if (tri === "date") visibles.sort((a, b) => (b.date ?? "").localeCompare(a.date ?? ""));
+  else if (tri === "utilisation") visibles.sort(parUtilisation);
   else visibles.sort((a, b) => a.nom.localeCompare(b.nom, "fr"));
   plusGros = Math.max(0, ...visibles.map((p) => tailleDe(p).valeur));
   $("#compte-programmes").textContent = charge
-    ? filtre
+    ? filtre || usage !== "tous"
       ? `${nombre(visibles.length)} sur ${nombre(liste.length)} ${pluriel(liste.length, "programme", "programmes")}.`
       : `${nombre(liste.length)} ${pluriel(liste.length, "programme installé", "programmes installés")}.`
     : "";
@@ -124,11 +144,63 @@ function rendre() {
       ? `<li class="vide">${I.rechercheVide}<span>Aucun programme ne correspond.</span></li>`
       : "";
   chargerIcones($("#liste-programmes"));
+  rendreStats();
   rendreAnciennes();
   if (erreurStore) statut(alerte("Applis du Store non lues", echapper(erreurStore), "info"));
 }
 
 const anciennes = () => liste.filter((p) => ancienneDe(p) !== null);
+
+/** La vue d’ensemble (spec 029) : chiffres, place par catégorie, installations par mois, les 10
+ * plus gros. Toujours la liste entière, sans filtre ; la place mesurée quand elle est connue. */
+function rendreStats() {
+  $("#stats-programmes").hidden = !charge || liste.length === 0;
+  if (!charge) return;
+  const r = resumer(liste);
+  const valeur = (p: ProgrammeVue) => tailleDe(p).valeur;
+  const total = liste.reduce((s, p) => s + valeur(p), 0);
+  const mesurees = liste.every((p) => tailles.has(p.id) || !p.mesurable);
+  const chiffres: [string, string][] = [
+    ["Programmes", `${nombre(r.nombre)}${r.store ? `, dont ${nombre(r.store)} du Store` : ""}`],
+    [mesurees ? "Place mesurée" : "Place (en partie déclarée)", taille(total)],
+    ["Pas utilisés depuis 6 mois", nombre(r.inutilises)],
+    ["Avec un conseil", nombre(r.conseils)],
+  ];
+  $("#stats-chiffres").innerHTML = chiffres.map(([t, v]) => `<div><dt>${t}</dt><dd>${v}</dd></div>`).join("");
+  const parts = parCategorie(liste, valeur).filter((x) => x.taille > 0).slice(0, 8);
+  const plus = Math.max(0, ...parts.map((x) => x.taille));
+  $("#stats-categories").innerHTML = parts
+    .map(
+      (x) =>
+        `<li><span>${echapper(CATEGORIES[x.categorie]?.nom ?? x.categorie)} <small class="ui-note">(${nombre(x.nombre)})</small></span><span class="chiffre">${taille(x.taille)}</span>${barre(plus ? x.taille / plus : 0)}</li>`,
+    )
+    .join("");
+  const mois = parMois(liste);
+  $("#stats-mois").innerHTML = colonnes({ points: mois.points, nom: "Programmes installés par mois" });
+  $("#stats-mois-note").textContent = mois.approximatives
+    ? `${nombre(mois.approximatives)} ${pluriel(mois.approximatives, "date approximative", "dates approximatives")} (date de la dernière écriture dans le registre).`
+    : "";
+  const gros = liste.filter((p) => valeur(p) > 0).sort((a, b) => valeur(b) - valeur(a)).slice(0, 10);
+  $("#stats-gros").innerHTML = gros
+    .map((p) => `<li><span>${echapper(p.nom)}</span><span class="chiffre">${tailleDe(p).texte}</span>${barre(gros[0] ? valeur(p) / valeur(gros[0]) : 0)}</li>`)
+    .join("");
+}
+
+/** Les inscriptions orphelines de Sécurité Windows (spec 029) : expliquées, jamais retirées par Clean. */
+function rendreSecurite(liste: InscriptionVue[]) {
+  const orphelines = liste.filter((i) => i.orpheline);
+  $("#carte-securite").hidden = orphelines.length === 0;
+  $("#liste-securite").innerHTML = orphelines
+    .map(
+      (i, n) => `<div class="securite-orpheline">
+        <p><strong>${echapper(i.nom)}</strong> (${echapper(i.genre)}) est encore inscrit dans Sécurité Windows, mais ses fichiers ont disparu${i.chemin ? `\u00a0: <span class="mono">${echapper(i.chemin)}</span>` : ""}.</p>
+        <p class="ui-note">Relancez d’abord l’outil de suppression de son éditeur, puis redémarrez. Si l’inscription reste, lancez vous-même cette commande dans PowerShell ouvert en administrateur, puis redémarrez. Clean ne la lance jamais.</p>
+        <details><summary>Voir la commande</summary><pre id="commande-securite-${n}">${echapper(i.commande ?? "")}</pre>
+        <button type="button" class="ui-btn ui-btn--outline ui-btn--sm" data-copier="commande-securite-${n}">Copier la commande</button></details>
+      </div>`,
+    )
+    .join("");
+}
 
 /** La carte « Anciennes versions » (spec 021) : toujours la liste entière, sans le filtre de recherche. */
 function rendreAnciennes() {
@@ -157,7 +229,11 @@ export function chargerProgrammes(): Promise<void> {
       charge = true;
       statut("");
       rendre();
-      auChargement(liste.length, anciennes().length);
+      auChargement(liste.length, anciennes().length, resumer(liste).inutilises);
+      void api
+        .inscriptionsSecurite()
+        .then(rendreSecurite)
+        .catch(() => {});
       void api
         .mesurerProgrammes((t) => {
           tailles.set(t.id, t.taille);
@@ -374,10 +450,20 @@ function apercuRestes() {
   void ouvrirApercu({ preparer: () => api.preparerRestes(p.id, cles), apres: () => {} });
 }
 
-export function brancherProgrammes(surChargement: (n: number, anciennes: number) => void) {
+export function brancherProgrammes(surChargement: (n: number, anciennes: number, inutilises: number) => void) {
   auChargement = surChargement;
   $("#cherche-programme").addEventListener("input", rendre);
   $("#tri-programmes").addEventListener("change", rendre);
+  $("#filtre-usage").addEventListener("change", rendre);
+  $("#liste-securite").addEventListener("click", (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLButtonElement>("[data-copier]");
+    if (!b?.dataset.copier) return;
+    const texte = document.getElementById(b.dataset.copier)?.textContent ?? "";
+    void navigator.clipboard
+      .writeText(texte)
+      .then(() => (b.textContent = "Commande copiée"))
+      .catch(() => (b.textContent = "Copie impossible : sélectionnez le texte"));
+  });
   const desinstaller = (e: Event) => {
     const d = (e.target as HTMLElement).closest<HTMLElement>("[data-dossier]");
     if (d?.dataset.dossier) {

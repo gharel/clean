@@ -1,6 +1,6 @@
 # 029 : usage des logiciels (statistiques, dernière utilisation, conseils)
 
-- Statut : à coder (rédigée le 6 décembre 2026, à votre demande, pour un développement futur).
+- Statut : codée le 6 décembre 2026 (rédigée le même jour, à votre demande). Écart : BAM n'est pas lu (droits et durée trop courte) ; la dernière utilisation vient de UserAssist, et pour une appli du Store de la date de son dossier, dite approximative ; `securite.rs` passe par un script PowerShell constant en lecture seule, pas par `win/`.
 - Étape : 4 (docs/PLAN.md § 6)
 - Contexte : spec 010 (programmes installés et leurs restes), spec 014 (Bilan), spec 019 (catégories et icônes), spec 021 (anciennes versions), spec 023 (dossier d'un programme), ADR 0006 (Clean n'envoie rien).
 

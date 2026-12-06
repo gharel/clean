@@ -12,7 +12,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use clean_app::service::{Service, VALIDITE_APERCU, VALIDITE_JETON};
+use clean_app::service::{GenreErreur, Service, VALIDITE_APERCU, VALIDITE_JETON};
 use clean_core::catalogue::{Catalogue, INTEGRE};
 use clean_core::chemins::{self, Interdits};
 use clean_core::corbeille::{Corbeille, EtatCorbeille, Garde, Issue, ResultatRecyclage};
@@ -263,7 +263,8 @@ fn un_apercu_perime_est_refuse() {
     let apercu = m.service.preparer(&["npm".to_string()]).unwrap();
     m.service.vieillir_pour_essai(VALIDITE_APERCU + Duration::from_secs(1));
     let avant = empreinte(&m.bac.0);
-    assert!(m.service.executer(apercu.id, &|_| {}).is_err());
+    let erreur = m.service.executer(apercu.id, &|_| {}).unwrap_err();
+    assert_eq!(erreur.genre, GenreErreur::Expire, "la fenêtre refait l'aperçu d'elle-même (spec 031)");
     assert_eq!(empreinte(&m.bac.0), avant);
 }
 
@@ -357,18 +358,50 @@ fn programme_lance_depuis_la_cible_bloque() {
         .spawn()
         .unwrap();
     std::thread::sleep(Duration::from_millis(500));
-    let avant = empreinte(&m.bac.0);
     let apercu = m.service.preparer(&["npm".to_string()]).unwrap();
     let bloque = apercu.blocages.iter().any(|b| b.contains("ping-essai.exe"));
     let resultat = m.service.executer(apercu.id, &|_| {});
     let _ = enfant.kill();
     let _ = enfant.wait();
     assert!(bloque, "{:?}", apercu.blocages);
-    assert!(resultat.is_err());
-    assert_eq!(empreinte(&m.bac.0), avant);
+    // Spec 031 : ce que le programme retient reste, avec sa raison ; le reste part.
+    let rapport = resultat.unwrap();
+    assert!(npm(&m).join("_cacache").exists(), "le dossier utilisé par le programme reste");
+    assert!(rapport.mis_de_cote.iter().any(|x| x.raison.contains("ping-essai.exe")), "{rapport:?}");
+    assert_eq!(rapport.deplaces, 1, "l'autre élément part : {rapport:?}");
 }
 
-/// Les commandes ouvertes à la fenêtre ne prennent jamais de chemin.
+/// Spec 031 : un emplacement disparu depuis l'analyse est écarté, nommé ; les autres continuent.
+#[test]
+fn un_emplacement_disparu_est_ecarte_sans_bloquer_les_autres() {
+    let m = monde("ecarte");
+    m.bac.fichier(r"Utilisateur\.cache\huggingface\hub\models--org--a\blobs\x", &[1u8; 4000]);
+    let mesure = m.service.mesurer(&|_| {}).unwrap();
+    let hf = mesure.lignes.iter().find(|l| l.id == "huggingface").unwrap();
+    let a = hf.emplacements[0].cle.clone();
+    let apercu = m
+        .service
+        .preparer(&[
+            format!("huggingface/{a}"),
+            "huggingface/0123456789abcdef".into(),
+            "npm".into(),
+            "google-drive".into(),
+        ])
+        .unwrap();
+    assert_eq!(apercu.groupes.len(), 2, "{apercu:?}");
+    assert_eq!(apercu.ecartes.len(), 2, "{:?}", apercu.ecartes);
+    assert!(
+        apercu
+            .ecartes
+            .iter()
+            .any(|e| e.cle.as_deref() == Some("0123456789abcdef") && e.raison.contains("n’existe plus"))
+    );
+    assert!(apercu.ecartes.iter().any(|e| e.regle == "google-drive" && e.raison.contains("information")));
+    // Plus rien ne reste : refus, avec les raisons.
+    let refus = m.service.preparer(&["huggingface/0123456789abcdef".into()]).unwrap_err();
+    assert!(refus.contains("Aucun des éléments cochés") && refus.contains("n’existe plus"), "{refus}");
+}
+
 #[test]
 fn aucune_commande_ne_prend_de_chemin() {
     let source = fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/src/lib.rs")).unwrap();
@@ -807,8 +840,11 @@ fn doublons_proteges_derniere_copie_et_fichiers_changes() {
     let apercu = m.service.preparer_doublons(std::slice::from_ref(&telecharge.cle)).unwrap();
     std::thread::sleep(Duration::from_millis(20));
     m.bac.fichier(r"Utilisateur\Documents\video.mp4", &autre);
-    let refus = m.service.executer(apercu.id, &|_| {}).unwrap_err();
-    assert!(refus.contains("Rien n’a été déplacé"), "{refus}");
+    // Spec 031 : seul ce groupe est écarté, avec sa raison ; rien d'autre ne bloque.
+    let rapport = m.service.executer(apercu.id, &|_| {}).unwrap();
+    assert_eq!(rapport.deplaces, 0, "{rapport:?}");
+    assert_eq!(rapport.mis_de_cote.len(), 1, "{rapport:?}");
+    assert!(rapport.mis_de_cote[0].raison.contains("copie gardée"), "{rapport:?}");
     assert!(utilisateur.join(r"Downloads\video.mp4").exists());
     // La copie à retirer change : refus dès l'aperçu.
     std::thread::sleep(Duration::from_millis(20));

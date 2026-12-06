@@ -36,6 +36,30 @@ pub enum Categorie {
     Autre,
 }
 
+impl Categorie {
+    /// Son nom en clair, comme dans la fenêtre.
+    pub fn nom(self) -> &'static str {
+        match self {
+            Categorie::Pilote => "Pilote et matériel",
+            Categorie::ComposantWindows => "Composant de Windows",
+            Categorie::Jeux => "Jeux",
+            Categorie::Ia => "IA",
+            Categorie::Developpement => "Développement",
+            Categorie::Navigateur => "Navigateur",
+            Categorie::Communication => "Communication",
+            Categorie::Securite => "Sécurité",
+            Categorie::StockageEnLigne => "Stockage en ligne",
+            Categorie::Video => "Vidéo",
+            Categorie::Audio => "Musique et son",
+            Categorie::TroisD => "3D et plans",
+            Categorie::Photo => "Photo et dessin",
+            Categorie::Bureautique => "Bureautique",
+            Categorie::Utilitaire => "Utilitaire",
+            Categorie::Autre => "Autre",
+        }
+    }
+}
+
 /// Une catégorie et ses mots, dans l'ordre du fichier.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -63,7 +87,7 @@ fn regles() -> &'static [Regle] {
 }
 
 /// `mot` paraît-il dans `botte` comme un mot entier (ni lettre ni chiffre juste avant ou après) ?
-fn contient_mot(botte: &str, mot: &str) -> bool {
+pub(crate) fn contient_mot(botte: &str, mot: &str) -> bool {
     !mot.is_empty()
         && botte.match_indices(mot).any(|(i, _)| {
             let avant = botte[..i].chars().next_back();

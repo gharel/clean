@@ -1,6 +1,7 @@
 // Calculs des activités (spec 025), sans DOM : temps écoulé, temps restant estimé, pourcentage,
 // regroupement des refus de Windows.
 import { NB, taille } from "./format";
+import type { ApercuVue, ErreurNettoyage } from "./types";
 
 /** « 12 s », « 3 min 05 s », « 1 h 02 min ». */
 export function temps(ms: number): string {
@@ -102,4 +103,32 @@ export function regrouperRefus(refus: Refus[]): GroupeRefus[] {
 export function resumeGroupe(g: GroupeRefus): string {
   const n = g.nombre > 1 ? `${g.nombre} éléments` : "1 élément";
   return g.taille ? `${n}, ${taille(g.taille)}` : n;
+}
+
+/** L'erreur d'un nettoyage, typée (spec 031) ; une simple phrase devient une erreur générale. */
+export function erreurNettoyage(e: unknown): ErreurNettoyage {
+  if (e && typeof e === "object" && "message" in e && "genre" in e) {
+    const x = e as Partial<ErreurNettoyage>;
+    return { genre: x.genre ?? "general", message: String(x.message ?? ""), cle: x.cle ?? null };
+  }
+  return { genre: "general", message: String(e), cle: null };
+}
+
+/** Au plus trois relances par nettoyage (spec 031). */
+export const RELANCES_MAX = 3;
+
+/** Une relance peut repartir sans redemander : l'erreur la permet, et il en reste. */
+export function relancable(e: ErreurNettoyage, relances: number): boolean {
+  return relances < RELANCES_MAX && (e.genre === "expire" || e.cle !== null);
+}
+
+/** Le nouvel aperçu ne fait que retirer (spec 031) : aucun chemin absent de l'aperçu validé, une
+ * taille inférieure ou égale, rien qui bloque. Sinon, l'aperçu se rouvre pour validation. */
+export function sousEnsemble(nouveau: ApercuVue, valide: ApercuVue): boolean {
+  const montres = new Set(valide.groupes.flatMap((g) => g.elements.map((e) => e.chemin)));
+  return (
+    nouveau.blocages.length === 0 &&
+    nouveau.taille <= valide.taille &&
+    nouveau.groupes.every((g) => g.elements.every((e) => montres.has(e.chemin)))
+  );
 }

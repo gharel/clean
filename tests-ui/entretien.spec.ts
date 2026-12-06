@@ -44,7 +44,7 @@ test.describe("Bilan (spec 014)", () => {
     await expect(page.locator("#ecran-bilan")).toBeVisible();
     await expect(page.getByRole("heading", { level: 1, name: "Bilan" })).toBeVisible();
     await expect(page.locator("#bilan-maj")).toHaveText("Pas encore cherchées.");
-    await expect(page.locator("#bilan-programmes")).toHaveText("19 programmes installés, dont 2 anciennes versions à côté d’une plus récente.");
+    await expect(page.locator("#bilan-programmes")).toHaveText("19 programmes installés, dont 2 anciennes versions à côté d’une plus récente et 1 pas utilisé depuis 6 mois.");
     await expect(page.locator("#bilan-demarrage")).toHaveText(
       "8 programmes se lancent à l’ouverture de session, dont 3 désactivables.",
     );
@@ -301,6 +301,68 @@ test.describe("Programmes (spec 010)", () => {
     await page.getByRole("button", { name: "Retirer l’appli" }).click();
     await expect(page.locator("#desinstaller-titre")).toHaveText("Podcasts désinstallé");
     await expect(page.locator("#dlg-desinstaller")).toContainText("Aucun fichier laissé dans votre profil.");
+  });
+});
+
+test.describe("Usage des logiciels (spec 029)", () => {
+  test("vue d’ensemble : chiffres, place par catégorie, installations par mois, les 10 plus gros", async ({ page }) => {
+    const erreurs = erreursConsole(page);
+    await page.goto("/#programmes");
+    await expect(page.locator("#liste-programmes .programme")).toHaveCount(19);
+    const stats = page.locator("#stats-programmes");
+    await expect(stats).toBeVisible();
+    await expect(stats.getByRole("heading", { name: "Vue d’ensemble" })).toBeVisible();
+    await expect(page.locator("#stats-chiffres")).toContainText("Programmes");
+    await expect(page.locator("#stats-chiffres")).toContainText("Pas utilisés depuis 6 mois");
+    await expect(page.locator("#stats-categories li").first()).toBeVisible();
+    await expect(page.locator("#stats-mois")).not.toBeEmpty();
+    await expect(page.locator("#stats-gros li")).toHaveCount(10);
+    // Une mesure, jamais une note.
+    await expect(stats).not.toContainText(/score|\/ ?100/i);
+    expect(erreurs).toEqual([]);
+  });
+
+  test("dernière utilisation, filtre « Pas utilisés depuis 6 mois », tri et conseil", async ({ page }) => {
+    const erreurs = erreursConsole(page);
+    await page.goto("/#programmes");
+    const liste = page.locator("#liste-programmes");
+    await expect(liste.locator(".programme")).toHaveCount(19);
+    const vlc = liste.locator('[data-id="hklm:VLC media player"]');
+    await expect(vlc.locator(".programme__usage")).toHaveText("Pas utilisé depuis 10\u00a0mois · 3 lancements");
+    await expect(vlc).toContainText("Pas utilisé depuis longtemps");
+    await expect(vlc.locator(".programme__conseil")).toContainText("à désinstaller si vous n’en avez plus besoin");
+    await page.getByLabel("Montrer").selectOption("6");
+    await expect(liste.locator(".programme")).toHaveCount(1);
+    await expect(liste.locator(".programme__nom")).toHaveText("VLC media player");
+    await page.getByLabel("Montrer").selectOption("tous");
+    await page.getByLabel("Trier par").selectOption("utilisation");
+    await expect(liste.locator(".programme__nom").first()).toHaveText(/Firefox/);
+    expect(erreurs).toEqual([]);
+  });
+
+  test("inscription orpheline de Sécurité Windows : la commande montrée et copiée, jamais lancée", async ({ page, context }) => {
+    const erreurs = erreursConsole(page);
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    await page.goto("/#programmes");
+    const carte = page.locator("#carte-securite");
+    await expect(carte).toBeVisible();
+    await expect(carte).toContainText("Antivirus Exemple");
+    await expect(carte).not.toContainText("Microsoft Defender");
+    await carte.getByText("Voir la commande").click();
+    await expect(carte.locator("pre")).toContainText("Remove-CimInstance");
+    await carte.getByRole("button", { name: "Copier la commande" }).click();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toContain("Remove-CimInstance");
+    const liste = await commandes(page);
+    expect(liste).toContain("inscriptions_securite");
+    expect(liste.filter((c) => /retirer|supprimer|securite/.test(c) && c !== "inscriptions_securite")).toEqual([]);
+    expect(erreurs).toEqual([]);
+  });
+
+  test("sans inscription orpheline : la carte reste cachée", async ({ page }) => {
+    await page.goto("/?scenario=sans-orpheline#programmes");
+    await expect(page.locator("#liste-programmes .programme")).toHaveCount(19);
+    await expect(page.locator("#stats-programmes")).toBeVisible();
+    await expect(page.locator("#carte-securite")).toBeHidden();
   });
 });
 
@@ -868,6 +930,47 @@ test.describe("Visuels (spec 017)", () => {
       expect(await axe(page, "#dlg-apercu")).toEqual([]);
     });
   }
+});
+
+test.describe("Journal par minute (spec 030)", () => {
+  test("une ligne par minute, résumé et échec visibles, dépliage au clavier, tout déplier", async ({ page }) => {
+    const erreurs = erreursConsole(page);
+    await page.goto("/?scenario=journal-rempli#journal");
+    const h = page.locator("#historique");
+    await expect(h.locator(".journal-jour th").first()).toHaveText("Aujourd’hui");
+    // Le nettoyage de 15 règles tient sur une ligne, repliée.
+    const nettoyage = h.locator(".journal-groupe", { hasText: "15 emplacements mis à la corbeille" });
+    await expect(nettoyage).toHaveCount(1);
+    await expect(nettoyage.locator(".journal-detail")).toHaveCount(15);
+    await expect(nettoyage.locator(".journal-detail").first()).toBeHidden();
+    // La file de 6 mises à jour : l'échec se voit replié.
+    const file = h.locator(".journal-groupe", { hasText: "5 logiciels mis à jour, 1 échec" });
+    await expect(file.locator("tr").first().locator("td").last()).toHaveText("1 échec");
+    // Une entrée seule : la ligne de la spec 027, sans bouton.
+    const seule = h.locator("tbody", { hasText: "Outil B" });
+    await expect(seule.locator("button")).toHaveCount(0);
+    await expect(seule).toContainText("Désinstallé");
+
+    const bouton = nettoyage.locator("button[data-groupe]");
+    await expect(bouton).toHaveAttribute("aria-label", /^Voir le détail de \d\d\u00a0h\u00a0\d\d$/);
+    await bouton.focus();
+    await page.keyboard.press("Enter");
+    await expect(bouton).toHaveAttribute("aria-expanded", "true");
+    await expect(nettoyage.locator(".journal-detail:visible")).toHaveCount(15);
+    await expect(bouton).toBeFocused();
+    await page.keyboard.press(" ");
+    await expect(bouton).toHaveAttribute("aria-expanded", "false");
+    await expect(nettoyage.locator(".journal-detail:visible")).toHaveCount(0);
+
+    await page.getByRole("button", { name: "Tout déplier" }).click();
+    await expect(h.locator(".journal-detail:visible")).toHaveCount(21);
+    await page.setViewportSize({ width: 320, height: 900 });
+    expect(await deborde(page)).toBe(false);
+    expect(await axe(page, "#historique")).toEqual([]);
+    await page.getByRole("button", { name: "Tout replier" }).click();
+    await expect(h.locator(".journal-detail:visible")).toHaveCount(0);
+    expect(erreurs).toEqual([]);
+  });
 });
 
 test.describe("Icônes et catégories (specs 018 et 019)", () => {

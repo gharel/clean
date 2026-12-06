@@ -1,0 +1,61 @@
+# Conseils sur l'utilité des programmes (spec 029).
+#
+# Mots cherchés en mots entiers, sans tenir compte de la casse, dans le nom, l'éditeur et
+# l'identifiant du programme, comme categories.toml. Tout en minuscules.
+#
+# Seulement des logiciels connus du grand public, décrits de façon générique : jamais la liste
+# des programmes d'un PC réel. Un conseil est une suggestion : Clean ne coche, ne lance ni ne
+# désinstalle rien de lui-même.
+
+# Logiciels d'essai et utilitaires souvent ajoutés au PC neuf.
+[[preinstalle]]
+id = "essai-antivirus"
+mots = ["mcafee", "mcafee livesafe", "mcafee webadvisor", "norton 360", "norton security", "norton antivirus"]
+raison = "Antivirus souvent installé à l’essai avec le PC ; Microsoft Defender protège déjà Windows. À désinstaller si vous ne l’avez pas acheté."
+
+[[preinstalle]]
+id = "jeux-preinstalles"
+mots = ["wildtangent", "candy crush", "candy crush saga", "candy crush soda saga", "bubble witch", "farm heroes", "march of empires", "hidden city"]
+raison = "Jeu ou portail de jeux installé avec le PC ou par Windows ; à désinstaller si vous n’y jouez pas."
+
+[[preinstalle]]
+id = "promotions"
+mots = ["booking.com", "amazon assistant", "dropbox promotion", "expressvpn trial", "office trial", "hp jumpstart", "dell digital delivery", "lenovo welcome", "acer jumpstart", "asus giftbox"]
+raison = "Raccourci promotionnel ou assistant de bienvenue ajouté au PC neuf ; il ne sert à rien d’autre."
+
+# Rôles : deux programmes d'un même rôle installés ensemble font souvent doublon.
+[[role]]
+id = "antivirus"
+nom = "antivirus"
+mots = ["mcafee", "norton", "avast", "avg", "bitdefender", "kaspersky", "eset", "avira", "sophos", "trend micro", "panda dome", "totalav", "total av", "f-secure", "g data"]
+raison = "Deux antivirus se gênent et ralentissent le PC : gardez-en un seul. Microsoft Defender protège déjà Windows."
+
+[[role]]
+id = "lecteur-pdf"
+nom = "lecteur PDF"
+mots = ["acrobat reader", "adobe acrobat", "foxit pdf reader", "foxit reader", "foxit pdf editor", "pdf-xchange", "sumatrapdf", "nitro pdf", "pdfgear", "pdf24"]
+raison = "Plusieurs lecteurs PDF pour le même usage : un seul suffit, et Edge lit déjà les PDF."
+
+[[role]]
+id = "compression"
+nom = "outil de compression"
+mots = ["7-zip", "winrar", "winzip", "peazip", "bandizip", "nanazip", "izarc"]
+raison = "Plusieurs outils de compression pour le même usage : un seul suffit, et Windows ouvre déjà les ZIP."
+
+[[role]]
+id = "nettoyeur"
+nom = "nettoyeur"
+mots = ["ccleaner", "glary utilities", "wise disk cleaner", "wise care 365", "bleachbit", "advanced systemcare", "avast cleanup", "avg tuneup", "iobit"]
+raison = "Plusieurs nettoyeurs pour le même usage : ils font doublon entre eux et avec Clean."
+
+[[role]]
+id = "lecteur-video"
+nom = "lecteur vidéo"
+mots = ["vlc", "vlc media player", "potplayer", "mpc-hc", "mpc-be", "kmplayer", "gom player", "mpv", "media player classic"]
+raison = "Plusieurs lecteurs vidéo pour le même usage : un seul suffit le plus souvent."
+
+[[role]]
+id = "suite-bureautique"
+nom = "suite bureautique"
+mots = ["microsoft 365", "microsoft office", "libreoffice", "openoffice", "wps office", "onlyoffice", "softmaker office"]
+raison = "Plusieurs suites bureautiques : gardez celle que vous utilisez, l’autre prend de la place pour rien."

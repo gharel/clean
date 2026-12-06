@@ -1258,3 +1258,78 @@ test("interrupteur « Cocher ce qui se recrée seul » : décoche puis recoche, 
   await expect(page.getByLabel("Cocher Cache npm")).toBeChecked();
   expect(erreurs).toEqual([]);
 });
+
+test.describe("Nettoyage sans tout arrêter (spec 031)", () => {
+  async function lancer(page: Page, scenario: string) {
+    await page.goto(`/?scenario=${scenario}#vider`);
+    await finDeMesure(page);
+    await toutDecocher(page);
+    await page.getByLabel("Cocher Cache npm").check();
+    await page.getByLabel("Cocher Fichiers temporaires").check();
+    await page.locator("#barre-action").getByRole("button", { name: "Voir l’aperçu" }).click();
+    await expect(page.locator("#apercu-valider")).toBeEnabled();
+  }
+  const activite = (page: Page) => page.locator('[data-activite="corbeille"]');
+
+  test("emplacement disparu : écarté et nommé dans l’aperçu, les autres partent, la case reste cochée", async ({ page }) => {
+    const erreurs = erreursConsole(page);
+    await lancer(page, "emplacement-disparu");
+    const ecartes = page.locator("#apercu-blocages .ecartes");
+    await expect(ecartes.locator(".ui-alert__title")).toHaveText("1 élément écarté");
+    await ecartes.getByText("Voir la raison").click();
+    await expect(ecartes).toContainText("Fichiers temporaires");
+    await expect(ecartes).toContainText("n’existe plus depuis l’analyse");
+    await expect(ecartes.getByRole("button", { name: "Relancer l’analyse" })).toBeVisible();
+    expect(await new AxeBuilder({ page }).include("#dlg-apercu").analyze().then((r) => r.violations)).toEqual([]);
+    await page.locator("#apercu-valider").click();
+    await expect(activite(page).locator("[data-resume]")).toHaveText("2 éléments mis à la corbeille, 1 laissé de côté.");
+    await expect(activite(page).locator(".activite__titre strong")).toContainText("dans la corbeille");
+    await activite(page).getByRole("button", { name: "Fermer" }).click();
+    await expect(page.getByLabel("Cocher Fichiers temporaires")).toBeChecked();
+    expect(erreurs).toEqual([]);
+  });
+
+  test("programme rouvert : ce qu’il retient reste, le reste part ; pas d’échec", async ({ page }) => {
+    await lancer(page, "programme-rouvert");
+    await page.locator("#apercu-valider").click();
+    const a = activite(page);
+    await expect(a.locator("[data-resume]")).toContainText("1 laissé de côté");
+    await expect(a.locator(".activite__titre strong")).toContainText("dans la corbeille");
+    await a.getByRole("button", { name: "Voir le détail" }).click();
+    await expect(a).toContainText("Editeur.exe s’est rouvert depuis l’aperçu");
+    await expect(a).not.toContainText("Rien n’a été déplacé");
+  });
+
+  test("aperçu expiré : refait sans rien ajouter, puis la mise à la corbeille repart seule", async ({ page }) => {
+    await lancer(page, "apercu-expire");
+    await page.locator("#apercu-valider").click();
+    const a = activite(page);
+    await expect(a.locator(".activite__titre strong")).toContainText("dans la corbeille");
+    await a.getByRole("button", { name: "Voir le détail" }).click();
+    await expect(a).toContainText("Aperçu refait sans rien ajouter");
+    await expect(page.locator("#dlg-apercu")).toBeHidden();
+    const liste = (await appels(page)).map((x) => x.commande);
+    expect(liste.filter((c) => c === "executer")).toHaveLength(2);
+    expect(liste.filter((c) => c === "preparer")).toHaveLength(2);
+  });
+
+  test("erreur sur un élément : relancé sans lui, qui reste coché pour la prochaine fois", async ({ page }) => {
+    await lancer(page, "erreur-element");
+    await page.locator("#apercu-valider").click();
+    const a = activite(page);
+    await expect(a.locator(".activite__titre strong")).toContainText("dans la corbeille");
+    await a.getByRole("button", { name: "Voir le détail" }).click();
+    await expect(a).toContainText("Relancé sans Fichiers temporaires");
+    // La relance ne demande que des choix de l'aperçu validé, moins l'élément en cause.
+    const preparations = (await appels(page)).filter((x) => x.commande === "preparer").map((x) => (x.args as { regles: string[] }).regles);
+    expect(preparations).toEqual([["npm", "temp"], ["npm"]]);
+    for (const largeur of [320, 1440]) {
+      await page.setViewportSize({ width: largeur, height: 900 });
+      await finDesTransitions(page);
+      expect((await new AxeBuilder({ page }).include("#activites").analyze()).violations).toEqual([]);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)).toBe(false);
+    }
+    await a.getByRole("button", { name: "Fermer" }).click();
+    await expect(page.getByLabel("Cocher Fichiers temporaires")).toBeChecked();
+  });
+});

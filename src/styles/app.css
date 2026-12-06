@@ -255,6 +255,18 @@ main { flex: 1; width: 100%; max-width: 1100px; padding: 24px 16px calc(96px + v
 .tableau td:last-child, .tableau th:last-child { text-align: right; white-space: nowrap; }
 /* « Quoi » prend la place et revient à la ligne : un long détail n’écrase plus le résultat (spec 027). */
 .tableau__quoi { width: 100%; min-width: 7em; overflow-wrap: anywhere; }
+/* Journal regroupé par minute (spec 030) */
+.journal-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-bottom: 8px; }
+.journal-plus { display: flex; justify-content: center; margin-top: 12px; }
+.tableau--journal .journal-jour th { padding-top: 16px; color: var(--foreground); font-weight: 600; text-align: left; border-top: 0; }
+.journal-groupe__bouton { color: var(--foreground); font-weight: 500; }
+.journal-groupe__bouton svg { width: 16px; height: 16px; }
+.journal-detail td { border-top-style: dashed; }
+.journal-detail td.tableau__quoi { padding-left: 24px; }
+.ecartes .ui-alert__description { display: grid; gap: 8px; justify-items: start; }
+.ecartes ul { margin: 6px 0 0; padding-left: 1.2em; }
+@media (max-width: 480px) { .tableau--journal .tableau__quoi { min-width: 5.5em; } .journal-groupe__bouton svg { width: 14px; height: 14px; } }
+.journal-echec { color: var(--destructive); font-weight: 500; }
 @media (max-width: 480px) { .tableau th, .tableau td { padding: 8px 6px; } }
 .defile-tableau { overflow-x: auto; margin: 0 calc(var(--card-p) * -1); padding: 0 var(--card-p); }
 .corbeille-carte { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; }
@@ -549,6 +561,17 @@ label.copie__texte { cursor: pointer; }
 .programme__conseil strong { color: var(--foreground); font-weight: 500; }
 .programme__corps > .ui-badge { justify-self: start; }
 .anciennes { display: grid; gap: 12px; margin-bottom: 16px; }
+/* Programmes : vue d'ensemble et inscriptions orphelines (spec 029) */
+.stats-programmes, .securite-orphelines { display: grid; gap: 12px; margin-bottom: 16px; }
+.stats-programmes h3 { font-size: var(--text-sm); margin: 0 0 8px; }
+.stats-programmes__graphes { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px 24px; }
+.stats-categories, .stats-gros { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: var(--text-sm); }
+.stats-categories li, .stats-gros li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; align-items: center; }
+.stats-categories li > .g-barre, .stats-gros li > .g-barre { grid-column: 1 / -1; }
+.stats-gros li span:first-child, .stats-categories li span:first-child { overflow-wrap: anywhere; }
+.securite-orphelines .ui-card__title { display: flex; align-items: center; gap: 8px; }
+.securite-orphelines pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--text-xs, 0.75rem); background: var(--muted); padding: 8px; border-radius: var(--radius); margin: 8px 0; }
+.programme__usage { color: var(--muted-foreground); font-size: var(--text-sm); }
 .anciennes .programmes { background: transparent; }
 .anciennes .ui-card__title { display: flex; align-items: center; gap: 8px; }
 .anciennes .ui-card__title > .ico { color: var(--muted-foreground); }

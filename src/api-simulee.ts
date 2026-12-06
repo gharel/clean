@@ -23,6 +23,8 @@ import type {
   RapportVue,
   RegleVue,
   ReglagesVue,
+  EcarteVue,
+  ErreurNettoyage,
 } from "./types";
 import { disqueSimule, doublonsSimules } from "./api-simulee-disque";
 import { entretienSimule } from "./api-simulee-entretien";
@@ -295,9 +297,37 @@ const journal: EntreeJournal[] =
         // Spec 027 : un long détail reste sous le nom, le résultat tient sur une ligne.
         { horodatage: il_y_a(0.5), regle: "majs", nom: "Appli d’exemple", action: "mis-a-jour", detail: "2.7.3.0 → 3.0.5 : échec, droits administrateur requis : mettez-la à jour depuis le Microsoft Store ou le site de l’éditeur, puis relancez la recherche.", deplace: 0, saute: 0, libere: 0 },
         { horodatage: il_y_a(0.4), regle: "programmes", nom: "Outil B", action: "desinstalle", detail: "Assistant de l’éditeur terminé.", deplace: 0, saute: 0, libere: 0 },
+        // Spec 030 : un nettoyage de 15 règles dans la même minute, puis une file de 6 mises à jour dont 1 échec.
+        ...nettoyageSimule(il_y_a(2)),
+        ...fileSimulee(il_y_a(0.2)),
       ]
     : [];
+
+/** Quinze règles mises à la corbeille dans la même minute (spec 030). */
+function nettoyageSimule(t: number): EntreeJournal[] {
+  const debut = Math.floor(t / 60) * 60;
+  const noms = ["Cache npm", "Cache de pip", "Cache de Yarn", "Cache de pnpm", "Cache de Cargo", "Cache de Gradle", "Cache de NuGet", "Cache de Go", "Fichiers temporaires", "Miniatures", "Rapports d’erreurs", "Caches des navigateurs", "Caches des applis", "Caches des shaders", "Journaux de Windows"];
+  return noms.map((nom, i) => ({ horodatage: debut + 2 + i * 3, regle: `r${i}`, nom, action: "corbeille" as const, detail: null, deplace: (i + 1) * 1.1e8, saute: i === 8 ? 4.2e7 : 0, libere: 0 }));
+}
+
+/** Six mises à jour dans la même minute, dont une en échec (spec 030). */
+function fileSimulee(t: number): EntreeJournal[] {
+  const debut = Math.floor(t / 60) * 60;
+  const noms = ["Navigateur Exemple", "Lecteur Exemple", "Éditeur Exemple", "Outil Exemple", "Suite Exemple", "Utilitaire Exemple"];
+  return noms.map((nom, i) => ({
+    horodatage: debut + 5 + i * 8,
+    regle: "majs",
+    nom,
+    action: "mis-a-jour" as const,
+    detail: i === 3 ? "1.2 → 1.3 : échec, le programme était ouvert." : `${i + 1}.0 → ${i + 1}.1`,
+    deplace: 0,
+    saute: 0,
+    libere: 0,
+  }));
+}
 const apercus = new Map<number, [string, string[]][]>();
+/** Les exécutions demandées, pour les scénarios de la spec 031. */
+let executions = 0;
 let prochain = 1;
 const jetons = new Set<number>();
 const apercusVirtuels = new Map<number, string>();
@@ -403,6 +433,7 @@ function construireApercu(choix: string[], laisser: boolean): ApercuVue {
   apercus.set(id, retenus.map(([regle, liste]) => [regle.id, liste.map((e) => e.cle)]));
   const vue: ApercuVue = {
     id,
+    ecartes: [],
     groupes,
     taille,
     fichiers: groupes.reduce((s, g) => s + g.elements.reduce((t, e) => t + e.fichiers, 0), 0),
@@ -448,8 +479,17 @@ export const api: Api = {
     noter("etat_corbeille");
     return { ...corbeille };
   },
-  async preparer(choix, laisser = false, surAvancee = () => {}) {
-    noter("preparer", { regles: choix, laisser });
+  async preparer(choixDemandes, laisser = false, surAvancee = () => {}) {
+    noter("preparer", { regles: choixDemandes, laisser });
+    // `?scenario=emplacement-disparu` (spec 031) : le dernier choix a disparu depuis l'analyse.
+    let choix = choixDemandes;
+    const ecartes: EcarteVue[] = [];
+    if (scenario === "emplacement-disparu" && choix.length > 1) {
+      const dernier = choix[choix.length - 1];
+      choix = choix.slice(0, -1);
+      const regle = REGLES.find((x) => x.id === dernier.split("/")[0]);
+      ecartes.push({ regle: regle?.id ?? dernier, nom: regle?.nom ?? dernier, cle: dernier.split("/")[1] ?? null, raison: "Cet emplacement n’existe plus depuis l’analyse : relancez-la." });
+    }
     const retenus = choisir(choix);
     // Progression : pondérée par les fichiers de chaque emplacement (spec 023).
     const taches = retenus.flatMap(([regle, liste]) => liste.map((e) => ({ nom: regle.nom, poids: Math.max(1, e.fichiers) })));
@@ -464,7 +504,7 @@ export const api: Api = {
       fait += t.poids;
     }
     surAvancee({ fait: total, total, fichiers: total, nom: "" });
-    return construireApercu(choix, laisser);
+    return { ...construireApercu(choix, laisser), ecartes };
   },
   async reverifier(id) {
     noter("reverifier_apercu", { id });
@@ -505,8 +545,24 @@ export const api: Api = {
     apercus.delete(id);
     if (!choix) throw "Cet aperçu n’existe pas ou a déjà servi. Revoyez l’aperçu.";
     if (scenario === "refus") throw "Rien n’a été déplacé : fermez d’abord node.exe.";
-    const rapport: RapportVue = { deplace: 0, deplaces: 0, saute: 0, sautes: [], definitifs: [], erreurs: [], disparus: 0 };
+    // Spec 031 : la première exécution échoue, la fenêtre relance d'elle-même.
+    executions++;
+    if (scenario === "apercu-expire" && executions === 1) {
+      throw { genre: "expire", message: "Cet aperçu a plus de dix minutes. Revoyez l’aperçu.", cle: null } satisfies ErreurNettoyage;
+    }
+    if (scenario === "erreur-element" && executions === 1 && choix.length > 1) {
+      const [regleId] = choix[choix.length - 1];
+      const nom = REGLES.find((x) => x.id === regleId)?.nom ?? regleId;
+      throw { genre: "general", message: `Erreur inattendue sur ${nom}.`, cle: regleId } satisfies ErreurNettoyage;
+    }
+    const rapport: RapportVue = { deplace: 0, deplaces: 0, saute: 0, sautes: [], definitifs: [], erreurs: [], disparus: 0, mis_de_cote: [] };
     for (const [i, [regleId, cles]] of choix.entries()) {
+      // `?scenario=programme-rouvert` : l'éditeur s'est rouvert, le premier élément reste.
+      if (scenario === "programme-rouvert" && i === 0) {
+        const regle = REGLES.find((x) => x.id === regleId);
+        rapport.mis_de_cote.push({ nom: regle?.nom ?? regleId, chemin: "", raison: "Editeur.exe s’est rouvert depuis l’aperçu" });
+        continue;
+      }
       if (regleId.startsWith("restes:")) {
         surAvancement({ fait: i, total: choix.length, nom: "Fichiers laissés" });
         await attendre(120);
@@ -787,6 +843,7 @@ export const api: Api = {
     apercus.set(id, [["doublons", copies]]);
     return {
       id,
+      ecartes: [],
       groupes,
       taille,
       fichiers: groupes.length,

@@ -185,8 +185,12 @@ export function reprendreOuverture() {
 }
 
 /** Après une mise à la corbeille : plus rien de coché à l'écran ; la sélection retenue reste pour la prochaine fois. */
-export function apresNettoyage() {
-  etat.coches.clear();
+/** Après une mise à la corbeille, les cases se vident, sauf `garder` (« regle » ou « regle/cle ») :
+ * les éléments écartés ou laissés hors d'une relance restent cochés pour la prochaine fois (spec 031). */
+export function apresNettoyage(garder: string[] = []) {
+  for (const c of [...etat.coches]) {
+    if (!garder.some((g) => c === g || c.startsWith(`${g}/`))) etat.coches.delete(c);
+  }
   avecRetenues = false;
 }
 

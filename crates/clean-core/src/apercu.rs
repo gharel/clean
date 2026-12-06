@@ -115,7 +115,8 @@ pub fn preparer_compte(
 }
 
 impl Apercu {
-    fn totaliser(&mut self) {
+    /// Recalcule les totaux après avoir retiré des éléments (laisser de côté, spec 031).
+    pub fn totaliser(&mut self) {
         self.taille = self.elements.iter().map(|e| e.mesure.taille).sum();
         self.liberable = self.elements.iter().map(|e| e.mesure.liberable.unwrap_or(0)).sum();
         self.fichiers = self.elements.iter().map(|e| e.mesure.fichiers).sum();

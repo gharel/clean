@@ -31,7 +31,8 @@ use clean_core::vitesse::Geste;
 
 use mise_a_jour::NouvelleVersion;
 use service::{
-    ApercuVue, DemandeVidage, EntreeJournal, Espace, MesureSauvee, RapportVue, RegleVue, Service, dossier_donnees,
+    ApercuVue, DemandeVidage, EntreeJournal, ErreurNettoyage, Espace, MesureSauvee, RapportVue, RegleVue, Service,
+    dossier_donnees,
 };
 use vue_bilan::{BilanVue, SanteVue};
 use vue_demarrage::DemarrageVue;
@@ -120,13 +121,16 @@ async fn fermer_bloquants(id: u64, etat: State<'_, Etat>) -> Result<clean_core::
 
 /// Exécute l'aperçu `id` ; l'avancement arrive par l'événement `avancement`.
 #[tauri::command]
-async fn executer(id: u64, app: AppHandle, etat: State<'_, Etat>) -> Result<RapportVue, String> {
-    a_part(&etat, move |s| {
-        s.executer(id, &|a| {
+async fn executer(id: u64, app: AppHandle, etat: State<'_, Etat>) -> Result<RapportVue, ErreurNettoyage> {
+    // L'erreur est typée (spec 031) : la fenêtre refait l'aperçu ou relance sans l'élément en cause.
+    let service = Arc::clone(&etat.0);
+    tauri::async_runtime::spawn_blocking(move || {
+        service.executer(id, &|a| {
             let _ = app.emit("avancement", a);
         })
     })
     .await
+    .map_err(|e| ErreurNettoyage::from(e.to_string()))?
 }
 
 #[tauri::command]
@@ -220,6 +224,12 @@ async fn ouvrir_emplacement(regle: String, cle: String, etat: State<'_, Etat>) -
     let texte = texte.strip_prefix(r"\?\").unwrap_or(&texte).replace('"', "");
     let argument = if dossier { format!("\"{texte}\"") } else { format!("/select,\"{texte}\"") };
     std::process::Command::new("explorer.exe").raw_arg(argument).spawn().map(|_| ()).map_err(|e| e.to_string())
+}
+
+/// Les inscriptions du Centre de sécurité de Windows et les orphelines (spec 029), lecture seule.
+#[tauri::command]
+async fn inscriptions_securite(etat: State<'_, Etat>) -> Result<Vec<crate::vue_programmes::InscriptionVue>, String> {
+    a_part(&etat, |s| Ok(s.inscriptions_securite())).await
 }
 
 /// Ouvre le dossier d'un programme dans l'Explorateur (spec 023).
@@ -584,6 +594,7 @@ pub fn lancer() {
             ouvrir_corbeille,
             ouvrir_lien,
             ouvrir_emplacement,
+            inscriptions_securite,
             volumes,
             scanner_disque,
             scan_rapide,

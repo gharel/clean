@@ -7,7 +7,9 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, SystemTime};
 
-use clean_core::{demarrage, diagnostic, eleve, gestes, icones, logiciels, pilotes, programmes, sante, vitesse};
+use clean_core::{
+    demarrage, diagnostic, eleve, gestes, icones, logiciels, pilotes, programmes, sante, securite, usage, vitesse,
+};
 
 /// Ce que Clean demande à Windows.
 pub trait Systeme: Send + Sync {
@@ -41,6 +43,18 @@ pub trait Systeme: Send + Sync {
     /// La durée des derniers démarrages (spec 020, lot D, ADR 0009) : l'aide élevée lit le journal
     /// Diagnostics-Performance. `None` : invite refusée.
     fn duree_demarrage(&self) -> Result<Option<diagnostic::DureeDemarrage>, String>;
+    /// Les lancements connus de Windows (UserAssist, spec 029), en lecture seule.
+    fn lancements(&self) -> Vec<usage::Lancement> {
+        Vec::new()
+    }
+    /// Les inscriptions du Centre de sécurité (spec 029), en lecture seule.
+    fn inscriptions_securite(&self) -> Vec<securite::Inscription> {
+        Vec::new()
+    }
+    /// Un exécutable inscrit au Centre de sécurité existe-t-il encore ?
+    fn executable_present(&self, chemin: &str) -> bool {
+        securite::executable_present(chemin)
+    }
 }
 
 /// Le vrai Windows.
@@ -55,6 +69,14 @@ pub fn filetime_maintenant() -> u64 {
 impl Systeme for SystemeWindows {
     fn programmes(&self) -> (Vec<programmes::Programme>, Option<String>) {
         programmes::lire()
+    }
+
+    fn lancements(&self) -> Vec<usage::Lancement> {
+        usage::lire()
+    }
+
+    fn inscriptions_securite(&self) -> Vec<securite::Inscription> {
+        securite::lire(&AtomicBool::new(false))
     }
 
     fn desinstaller(&self, p: &programmes::Programme) -> Result<(programmes::Lancement, Option<u32>), String> {

@@ -1,5 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { expliquerRefus, pourcentage, regrouperRefus, restant, restantTexte, resumeGroupe, temps } from "./activite-calcul";
+import {
+  erreurNettoyage,
+  expliquerRefus,
+  pourcentage,
+  RELANCES_MAX,
+  regrouperRefus,
+  relancable,
+  restant,
+  restantTexte,
+  resumeGroupe,
+  sousEnsemble,
+  temps,
+} from "./activite-calcul";
+import type { ApercuVue, GroupeApercu } from "./types";
 
 const MO = 1024 * 1024;
 
@@ -65,5 +78,50 @@ describe("refus expliqués (spec 028)", () => {
     for (const r of raisons) expect(expliquerRefus(r), r).toBeTruthy();
     expect(expliquerRefus("utilisé par Navigateur.exe")).toContain("Vérifier à nouveau");
     expect(expliquerRefus("raison inconnue")).toBeNull();
+  });
+});
+
+describe("relance d’un nettoyage (spec 031)", () => {
+  const groupe = (chemins: [string, number][]): GroupeApercu => ({
+    regle: "r",
+    nom: "R",
+    emplacement: "C:/x",
+    elements: chemins.map(([chemin, taille]) => ({ chemin, taille, fichiers: 1, dossier: false })),
+    laisses: [],
+    taille: chemins.reduce((s, [, t]) => s + t, 0),
+    refus: null,
+  });
+  const apercu = (groupes: GroupeApercu[], blocages: string[] = []): ApercuVue => ({
+    id: 1,
+    ecartes: [],
+    groupes,
+    taille: groupes.reduce((s, g) => s + g.taille, 0),
+    fichiers: 0,
+    elements: 0,
+    programmes: [],
+    corbeille: null,
+    agrandir: null,
+    blocages,
+    bloquants: [],
+    laisser: false,
+    avertissements: [],
+  });
+
+  it("un sous-ensemble repart seul ; un chemin nouveau, une taille plus grande ou un blocage rouvrent l’aperçu", () => {
+    const valide = apercu([groupe([["a", 10], ["b", 20]]), groupe([["c", 5]])]);
+    expect(sousEnsemble(apercu([groupe([["a", 10]])]), valide)).toBe(true);
+    expect(sousEnsemble(valide, valide)).toBe(true);
+    expect(sousEnsemble(apercu([groupe([["a", 10], ["d", 1]])]), valide)).toBe(false);
+    expect(sousEnsemble(apercu([groupe([["a", 40]])]), valide)).toBe(false);
+    expect(sousEnsemble(apercu([groupe([["a", 10]])], ["Fermez d’abord : x."]), valide)).toBe(false);
+  });
+
+  it("l’erreur typée : expiré ou élément nommé, au plus trois relances", () => {
+    expect(erreurNettoyage("Rien n’a été déplacé.")).toEqual({ genre: "general", message: "Rien n’a été déplacé.", cle: null });
+    const expire = erreurNettoyage({ genre: "expire", message: "Trop ancien.", cle: null });
+    expect(relancable(expire, 0)).toBe(true);
+    expect(relancable(expire, RELANCES_MAX)).toBe(false);
+    expect(relancable(erreurNettoyage({ genre: "general", message: "x", cle: "pip" }), 2)).toBe(true);
+    expect(relancable(erreurNettoyage({ genre: "general", message: "x", cle: null }), 0)).toBe(false);
   });
 });

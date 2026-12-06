@@ -1,6 +1,6 @@
 # 031 : un élément en échec n'arrête plus tout le nettoyage
 
-- Statut : à coder (rédigée le 6 décembre 2026, à votre demande, pour un développement futur).
+- Statut : codée le 6 décembre 2026 (rédigée le même jour, à votre demande). Écarts : le cœur ne nomme pas encore d'élément fautif dans une erreur (`cle` vide, seul le faux cœur le fait) ; la relance est dite dans l'activité, pas encore au journal.
 - Étape : 4 (docs/PLAN.md § 6)
 - Contexte : spec 001 (aperçu et corbeille), spec 003 (choix par clé), spec 023 (programmes qui bloquent), spec 025 (activités, refus regroupés), spec 028 (refus expliqués, « Vérifier à nouveau »).
 

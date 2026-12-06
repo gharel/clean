@@ -124,10 +124,12 @@ export function rendreVitesseBilan(v: VitesseVue) {
   $("#bilan-points").innerHTML = rienLu ? "" : pastilles(v.constats, true);
 }
 
-export function rendreProgrammesBilan(n: number, anciennes = 0) {
-  const dont = anciennes
-    ? `, dont ${nombre(anciennes)} ${pluriel(anciennes, "ancienne version", "anciennes versions")} à côté d’une plus récente`
-    : "";
+export function rendreProgrammesBilan(n: number, anciennes = 0, inutilises = 0) {
+  const parts = [
+    anciennes ? `${nombre(anciennes)} ${pluriel(anciennes, "ancienne version", "anciennes versions")} à côté d’une plus récente` : "",
+    inutilises ? `${nombre(inutilises)} ${pluriel(inutilises, "pas utilisé", "pas utilisés")} depuis 6 mois` : "",
+  ].filter(Boolean);
+  const dont = parts.length ? `, dont ${parts.join(" et ")}` : "";
   $("#bilan-programmes").textContent = `${nombre(n)} ${pluriel(n, "programme installé", "programmes installés")}${dont}.`;
 }
 

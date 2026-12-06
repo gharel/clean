@@ -261,6 +261,19 @@
             <button type="button" class="ui-btn ui-btn--outline ui-btn--sm" data-outil="applis">Ouvrir les Paramètres de Windows</button>
           </div>
         </div>
+        <section class="ui-card stats-programmes" id="stats-programmes" aria-labelledby="titre-stats-programmes" hidden>
+          <h2 class="ui-card__title" id="titre-stats-programmes">Vue d’ensemble</h2>
+          <dl class="virtuel-chiffres" id="stats-chiffres"></dl>
+          <div class="stats-programmes__graphes">
+            <div><h3>Place par catégorie</h3><ul class="stats-categories" id="stats-categories"></ul></div>
+            <div><h3>Installations par mois</h3><div id="stats-mois"></div><p class="ui-note" id="stats-mois-note"></p></div>
+            <div><h3>Les 10 plus gros</h3><ol class="stats-gros" id="stats-gros"></ol></div>
+          </div>
+        </section>
+        <section class="ui-card securite-orphelines" id="carte-securite" aria-labelledby="titre-securite" hidden>
+          <h2 class="ui-card__title" id="titre-securite"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="M12 8v4"/><path d="M12 16h.01"/></svg>Inscriptions orphelines dans Sécurité Windows</h2>
+          <div id="liste-securite"></div>
+        </section>
         <section class="ui-card anciennes" id="carte-anciennes" aria-labelledby="titre-anciennes" hidden>
           <h2 class="ui-card__title" id="titre-anciennes"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg>Anciennes versions</h2>
           <p class="ui-card__description" id="resume-anciennes"></p>
@@ -268,7 +281,8 @@
         </section>
         <div class="outils-liste">
           <div class="ui-field outils-liste__recherche"><label class="ui-label" for="cherche-programme">Chercher un programme</label><input type="search" class="ui-input" id="cherche-programme" autocomplete="off"></div>
-          <div class="ui-field"><label class="ui-label" for="tri-programmes">Trier par</label><select class="ui-select" id="tri-programmes"><option value="nom">Nom</option><option value="taille">Taille</option><option value="date">Date d’installation</option></select></div>
+          <div class="ui-field"><label class="ui-label" for="tri-programmes">Trier par</label><select class="ui-select" id="tri-programmes"><option value="nom">Nom</option><option value="taille">Taille</option><option value="date">Date d’installation</option><option value="utilisation">Dernière utilisation</option></select></div>
+          <div class="ui-field"><label class="ui-label" for="filtre-usage">Montrer</label><select class="ui-select" id="filtre-usage"><option value="tous">Tous les programmes</option><option value="3">Pas utilisés depuis 3 mois</option><option value="6">Pas utilisés depuis 6 mois</option><option value="12">Pas utilisés depuis 1 an</option><option value="conseil">Avec un conseil</option></select></div>
         </div>
         <div id="statut-programmes" role="status" aria-live="polite"></div>
         <p class="ui-note" id="compte-programmes"></p>

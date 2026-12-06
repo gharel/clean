@@ -4,7 +4,7 @@ import type { Colonne } from "./graphiques";
 import type { EntreeJournal } from "./types";
 
 /** Ce qu'une entrée a retiré du disque : la corbeille, un compactage, Docker ; rien pour l'entretien du PC. */
-function retire(e: EntreeJournal): number {
+export function retire(e: EntreeJournal): number {
   const action = e.action ?? "corbeille";
   if (action === "corbeille") return e.deplace;
   if (action === "compacte" || action === "definitif") return e.libere;

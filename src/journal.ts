@@ -2,15 +2,21 @@
 import { api } from "./api";
 import { demarrer } from "./activite";
 import { $, $$, etat } from "./etat";
-import { date, echapper, taille } from "./format";
+import { echapper, nombre, pluriel, taille } from "./format";
 import { colonnes, jauge } from "./graphiques";
 import { I } from "./icones";
 import { placeParJour } from "./journal-jours";
+import { type GroupeMinute, grouperParMinute, heureMinute, resultat, resultatGroupe, resumeGroupe } from "./journal-groupes";
 import type { EntreeJournal } from "./types";
 
 let entrees: EntreeJournal[] = [];
 let jeton: number | null = null;
 let apresVidage: () => Promise<void> = async () => {};
+/** Les groupes dépliés (clés de minute), retenus pendant la session seulement (spec 030). */
+const ouverts = new Set<number>();
+/** Les groupes montrés : les 50 plus récents, puis par 50. */
+const PAR_PAGE = 50;
+let montres = PAR_PAGE;
 
 export async function chargerCorbeille() {
   etat.corbeille = await api.etatCorbeille().catch(() => null);
@@ -54,35 +60,6 @@ export function rendreCorbeille() {
   else titre.append(texte);
 }
 
-function heure(secondes: number) {
-  const d = new Date(secondes * 1000);
-  return `${date(secondes)}, ${String(d.getHours()).padStart(2, "0")}\u00a0h\u00a0${String(d.getMinutes()).padStart(2, "0")}`;
-}
-
-/** Résultat court, une ligne : le détail long va sous le nom, dans « Quoi » (spec 027). */
-export function resultat(e: EntreeJournal): string {
-  const d = e.detail ?? "";
-  switch (e.action) {
-    case "compacte":
-    case "definitif":
-      return taille(e.libere);
-    case "desinstalle":
-      return "Désinstallé";
-    case "demarrage-desactive":
-      return "Désactivé";
-    case "demarrage-reactive":
-      return "Réactivé";
-    case "fermeture":
-      return "Fermés";
-    case "mis-a-jour":
-      return /échec/i.test(d) ? "Échec" : /redémarrage/i.test(d) ? "Au redémarrage" : "Mis à jour";
-    case "geste":
-      return /^échec/i.test(d) ? "Échec" : "Fait";
-    default:
-      return taille(e.deplace);
-  }
-}
-
 /** Ce qui s'est passé, sous le nom : le détail, la note de compactage, les fichiers laissés. */
 function precisions(e: EntreeJournal): string {
   const notes = [
@@ -99,6 +76,22 @@ function colonnesJournal(): string {
   return points ? colonnes({ points, nom: "Place retirée par jour sur 30 jours" }) : "";
 }
 
+/** Une ligne d'entrée : seule dans sa minute (avec l'heure), ou dépliée sous son groupe (sans). */
+function ligneEntree(e: EntreeJournal, quand: string, attributs = ""): string {
+  return `<tr${attributs}><td>${quand}</td><td class="tableau__quoi">${echapper(e.nom)}${precisions(e)}</td><td class="chiffre">${resultat(e)}</td></tr>`;
+}
+
+/** Un groupe d'une minute (spec 030) : la ligne repliée avec son résumé, puis ses entrées. */
+function groupe(g: GroupeMinute): string {
+  const h = heureMinute(g.cle);
+  if (g.entrees.length === 1) return `<tbody>${ligneEntree(g.entrees[0], h)}</tbody>`;
+  const ouvert = ouverts.has(g.cle);
+  const echec = /échec/i.test(resultatGroupe(g.entrees));
+  return `<tbody class="journal-groupe"><tr><td><button type="button" class="deplier journal-groupe__bouton" data-groupe="${g.cle}" aria-expanded="${ouvert}" aria-label="Voir le détail de ${h}">${I.chevron}${h}</button></td><td class="tableau__quoi">${echapper(resumeGroupe(g.entrees))}<br><small class="ui-note">${nombre(g.entrees.length)} ${pluriel(g.entrees.length, "entrée", "entrées")}</small></td><td class="chiffre${echec ? " journal-echec" : ""}">${resultatGroupe(g.entrees)}</td></tr>${g.entrees
+    .map((e) => ligneEntree(e, "", ` class="journal-detail" data-de="${g.cle}"${ouvert ? "" : " hidden"}`))
+    .join("")}</tbody>`;
+}
+
 export function rendreJournal() {
   const corbeille = entrees.filter((e) => (e.action ?? "corbeille") === "corbeille");
   const total = corbeille.reduce((s, e) => s + e.deplace, 0);
@@ -109,14 +102,39 @@ export function rendreJournal() {
       : "Rien n’a encore été mis à la corbeille.") +
     (compacte ? ` ${taille(compacte)} rendus à Windows en compactant des disques virtuels.` : "");
   $("#journal-colonnes").innerHTML = colonnesJournal();
-  $("#historique").innerHTML = entrees.length
-    ? `<div class="defile-tableau" tabindex="0" role="region" aria-label="Tableau de l’historique"><table class="tableau"><thead><tr><th scope="col">Quand</th><th scope="col">Quoi</th><th scope="col">Résultat</th></tr></thead><tbody>${entrees
-        .map(
-          (e) =>
-            `<tr><td>${heure(e.horodatage)}</td><td class="tableau__quoi">${echapper(e.nom)}${precisions(e)}</td><td class="chiffre">${resultat(e)}</td></tr>`,
-        )
-        .join("")}</tbody></table></div>`
-    : `<div class="vide">${I.historique}<span>Aucun nettoyage pour l’instant. Cochez des emplacements dans «\u00a0Nettoyage\u00a0».</span></div>`;
+  if (!entrees.length) {
+    $("#historique").innerHTML = `<div class="vide">${I.historique}<span>Aucun nettoyage pour l’instant. Cochez des emplacements dans «\u00a0Nettoyage\u00a0».</span></div>`;
+    return;
+  }
+  const jours = grouperParMinute(entrees);
+  const nbGroupes = jours.reduce((s, j) => s + j.groupes.length, 0);
+  const depliables = jours.some((j) => j.groupes.some((g) => g.entrees.length > 1));
+  let reste = montres;
+  const corps = jours
+    .map((j) => {
+      if (reste <= 0) return "";
+      const groupes = j.groupes.slice(0, reste);
+      reste -= groupes.length;
+      return `<tbody><tr class="journal-jour"><th scope="colgroup" colspan="3">${echapper(j.titre)}</th></tr></tbody>${groupes.map(groupe).join("")}`;
+    })
+    .join("");
+  const actions = depliables
+    ? `<div class="journal-actions"><button type="button" class="ui-btn ui-btn--ghost ui-btn--sm" data-journal="deplier">Tout déplier</button><button type="button" class="ui-btn ui-btn--ghost ui-btn--sm" data-journal="replier">Tout replier</button></div>`
+    : "";
+  const plus =
+    nbGroupes > montres
+      ? `<div class="journal-plus"><button type="button" class="ui-btn ui-btn--outline ui-btn--sm" data-journal="plus">Voir les plus anciens</button></div>`
+      : "";
+  $("#historique").innerHTML = `${actions}<div class="defile-tableau" tabindex="0" role="region" aria-label="Tableau de l’historique"><table class="tableau tableau--journal"><thead><tr><th scope="col">Quand</th><th scope="col">Quoi</th><th scope="col">Résultat</th></tr></thead>${corps}</table></div>${plus}`;
+}
+
+/** Déplie ou replie un groupe sans tout redessiner : le focus reste sur son bouton. */
+function basculer(bouton: HTMLElement, ouvert: boolean) {
+  const cle = Number(bouton.dataset.groupe);
+  bouton.setAttribute("aria-expanded", String(ouvert));
+  if (ouvert) ouverts.add(cle);
+  else ouverts.delete(cle);
+  for (const l of $$<HTMLElement>(`#historique [data-de="${cle}"]`)) l.hidden = !ouvert;
 }
 
 async function ouvrirVidage() {
@@ -175,4 +193,15 @@ export function brancherJournal(rafraichir: () => Promise<void>) {
     else if (b.dataset.action === "ouvrir-corbeille") void api.ouvrirCorbeille();
   });
   $("#vider-valider").addEventListener("click", () => void vider());
+  $("#historique").addEventListener("click", (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>("button");
+    if (!b) return;
+    if (b.dataset.groupe) basculer(b, b.getAttribute("aria-expanded") !== "true");
+    else if (b.dataset.journal === "deplier" || b.dataset.journal === "replier")
+      for (const g of $$<HTMLElement>("#historique [data-groupe]")) basculer(g, b.dataset.journal === "deplier");
+    else if (b.dataset.journal === "plus") {
+      montres += PAR_PAGE;
+      rendreJournal();
+    }
+  });
 }

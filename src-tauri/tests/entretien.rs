@@ -159,6 +159,42 @@ impl Systeme for FauxWindows {
             ..Default::default()
         }))
     }
+    /// Spec 029 : « Exemple » lancé il y a 300 jours, « Logiciel ouvert » hier.
+    fn lancements(&self) -> Vec<clean_core::usage::Lancement> {
+        let maintenant = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
+        self.programmes
+            .iter()
+            .filter_map(|p| {
+                let jours = match p.nom.as_str() {
+                    "Exemple" => 300,
+                    "Logiciel ouvert" => 1,
+                    _ => return None,
+                };
+                let exe = p.emplacement.as_ref()?.join("appli.exe");
+                Some(clean_core::usage::Lancement {
+                    cible: exe.display().to_string().to_lowercase(),
+                    dernier: maintenant - jours * 86_400,
+                    nombre: 4,
+                })
+            })
+            .collect()
+    }
+    fn inscriptions_securite(&self) -> Vec<clean_core::securite::Inscription> {
+        let i = |genre: &str, nom: &str, chemin: Option<&str>| clean_core::securite::Inscription {
+            genre: genre.into(),
+            nom: nom.into(),
+            etat: 0x1000,
+            chemin: chemin.map(str::to_string),
+        };
+        vec![
+            i("AntiVirusProduct", "Défense intégrée", Some(r"C:\present\defense.exe")),
+            i("AntiVirusProduct", "Antivirus Exemple", Some(r"C:\absent\av.exe")),
+            i("FirewallProduct", "Antivirus Exemple", None),
+        ]
+    }
+    fn executable_present(&self, chemin: &str) -> bool {
+        chemin.contains("present")
+    }
 }
 
 struct CorbeilleFactice;
@@ -700,4 +736,45 @@ fn les_icones_ne_viennent_que_des_listes_du_service() {
         m.service.icones(&[format!("demarrage:{}", id("Moi")), format!("demarrage:{}", id("Hote"))]),
         vec![png, None]
     );
+}
+
+/// Spec 029 : dernière utilisation, conseils (doublon, pas utilisé, composant) et antivirus fantôme.
+#[test]
+fn usage_conseils_et_inscriptions_orphelines() {
+    let commande = |exe: &str| Desinstallation::Commande { exe: PathBuf::from(exe), arguments: "/x".into() };
+    let mut runtime =
+        programme("hkcu:Runtime", "Microsoft Visual C++ 2015-2022 Redistributable", None, commande(r"C:\R\u.exe"));
+    runtime.editeur = Some("Microsoft Corporation".into());
+    let m = monde_avec(vec![
+        programme("hkcu:Zip1", "7-Zip 24.08", None, commande(r"C:\Z\u.exe")),
+        programme("hkcu:Zip2", "WinRAR 7.0", None, commande(r"C:\W\u.exe")),
+        runtime,
+    ]);
+    let vue = m.service.programmes();
+    let p = |id: &str| vue.programmes.iter().find(|p| p.id == id).unwrap();
+    let genre = |id: &str| p(id).conseil.as_ref().map(|c| serde_json::to_value(c.genre).unwrap());
+
+    let exemple = p("hkcu:Exemple");
+    assert_eq!(exemple.source_utilisation, Some("menu"));
+    assert_eq!(exemple.lancements, Some(4));
+    assert_eq!(genre("hkcu:Exemple"), Some(serde_json::json!("inutilise")));
+    assert!(exemple.conseil.as_ref().unwrap().raison.contains("mois"));
+    assert!(p("hkcu:Ouvert").derniere_utilisation.is_some());
+    assert_eq!(genre("hkcu:Ouvert"), None, "utilisé hier : aucun conseil");
+    assert_eq!(p("hkcu:Rien").derniere_utilisation, None, "inconnue, jamais devinée");
+
+    assert_eq!(genre("hkcu:Zip1"), Some(serde_json::json!("doublon")));
+    assert!(p("hkcu:Zip1").conseil.as_ref().unwrap().raison.contains("WinRAR 7.0"));
+    assert_eq!(p("hkcu:Zip2").role.as_deref(), Some("outil de compression"));
+    assert!(p("hkcu:Runtime").composant);
+    assert_eq!(genre("hkcu:Runtime"), Some(serde_json::json!("garder")));
+
+    let ins = m.service.inscriptions_securite();
+    let orphelines: Vec<_> = ins.iter().filter(|i| i.orpheline).collect();
+    assert_eq!(orphelines.len(), 2, "{ins:?}");
+    assert!(orphelines.iter().all(|i| i.nom == "Antivirus Exemple"));
+    assert!(orphelines[0].commande.as_deref().unwrap().contains("Remove-CimInstance"));
+    let defense = ins.iter().find(|i| i.nom == "Défense intégrée").unwrap();
+    assert!(!defense.orpheline && defense.commande.is_none());
+    assert_eq!(defense.etat, "Actif");
 }

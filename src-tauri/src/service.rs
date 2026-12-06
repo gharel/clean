@@ -146,9 +146,66 @@ pub struct GroupeApercu {
     pub refus: Option<String>,
 }
 
+/// Un élément coché écarté à la préparation, avec sa raison (spec 031) : les autres continuent.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub struct EcarteVue {
+    pub regle: String,
+    pub nom: String,
+    pub cle: Option<String>,
+    pub raison: String,
+}
+
+/// Un élément laissé de côté au moment de mettre à la corbeille (spec 031) : programme rouvert
+/// depuis l'aperçu, copie d'un doublon qui a changé. Le reste part.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub struct MisDeCoteVue {
+    pub nom: String,
+    pub chemin: String,
+    pub raison: String,
+}
+
+/// Ce qui empêche toute une mise à la corbeille, typé pour la fenêtre (spec 031) : elle peut
+/// refaire l'aperçu d'elle-même (`expire`) ou relancer sans l'élément `cle`.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub struct ErreurNettoyage {
+    pub genre: GenreErreur,
+    pub message: String,
+    pub cle: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "kebab-case")]
+pub enum GenreErreur {
+    /// L'aperçu a plus de dix minutes : à refaire.
+    Expire,
+    /// L'aperçu n'existe pas ou a déjà servi.
+    Introuvable,
+    General,
+}
+
+impl ErreurNettoyage {
+    fn new(genre: GenreErreur, message: impl Into<String>) -> Self {
+        Self { genre, message: message.into(), cle: None }
+    }
+}
+
+impl std::fmt::Display for ErreurNettoyage {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.message)
+    }
+}
+
+impl From<String> for ErreurNettoyage {
+    fn from(message: String) -> Self {
+        Self::new(GenreErreur::General, message)
+    }
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct ApercuVue {
     pub id: u64,
+    /// Les éléments cochés écartés à la préparation, avec leur raison (spec 031).
+    pub ecartes: Vec<EcarteVue>,
     pub groupes: Vec<GroupeApercu>,
     pub taille: u64,
     pub fichiers: u64,
@@ -222,6 +279,8 @@ pub struct RapportVue {
     pub erreurs: Vec<String>,
     /// Déjà supprimés par leur programme avant le clic (spec 025) : ni retirés, ni refusés.
     pub disparus: usize,
+    /// Laissés de côté au moment d'agir, le reste étant parti (spec 031).
+    pub mis_de_cote: Vec<MisDeCoteVue>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -286,6 +345,7 @@ struct Brut {
     lignes: Vec<(usize, PathBuf, Ligne)>,
     tous: Vec<Apercu>,
     programmes_de: Vec<Vec<String>>,
+    ecartes: Vec<EcarteVue>,
 }
 
 /// Ce qu'un aperçu doit préparer : une règle (ou les doublons), et ses emplacements.
@@ -492,39 +552,58 @@ impl Service {
     }
 
     /// Les emplacements choisis : « regle » (tous ceux qu'on peut vider) ou « regle/cle » (un seul).
-    fn choisir(&self, choix: &[String]) -> Result<Vec<(&catalogue::Regle, Vec<catalogue::Emplacement>)>, String> {
+    /// Un élément qui ne peut pas partir est écarté avec sa raison, sans arrêter les autres
+    /// (spec 031) ; `Err` seulement si plus rien ne reste.
+    #[allow(clippy::type_complexity)]
+    fn choisir(
+        &self,
+        choix: &[String],
+    ) -> Result<(Vec<(&catalogue::Regle, Vec<catalogue::Emplacement>)>, Vec<EcarteVue>), String> {
         let mut retenus: Vec<(&catalogue::Regle, Vec<catalogue::Emplacement>)> = Vec::new();
+        let mut ecartes: Vec<EcarteVue> = Vec::new();
         let perimetre = self.perimetre();
         for texte in choix {
             let (id, cle) = match texte.split_once('/') {
                 Some((id, cle)) => (id, Some(cle)),
                 None => (texte.as_str(), None),
             };
+            let mut ecarter = |nom: &str, raison: String| {
+                ecartes.push(EcarteVue {
+                    regle: id.to_string(),
+                    nom: nom.to_string(),
+                    cle: cle.map(str::to_string),
+                    raison,
+                });
+            };
             let Some(regle) = self.catalogue.regle(id) else {
-                return Err(format!("Règle inconnue : {id}."));
+                ecarter(id, "Règle inconnue de ce catalogue.".into());
+                continue;
             };
             if regle.niveau == Niveau::Information {
-                return Err(format!("{} est en information seulement : Clean n’y touche pas.", regle.nom));
+                ecarter(&regle.nom, "En information seulement : Clean n’y touche pas.".into());
+                continue;
             }
             if regle.methode == catalogue::Methode::Compacter {
-                return Err(format!(
-                    "{} ne passe jamais par la corbeille : il se compacte, par son bouton « Compacter… ».",
-                    regle.nom
-                ));
+                ecarter(
+                    &regle.nom,
+                    "Ne passe jamais par la corbeille : il se compacte, par son bouton « Compacter… ».".into(),
+                );
+                continue;
             }
             let tous = self.catalogue.emplacements_dans(regle, &*self.env, &perimetre);
             let choisis: Vec<catalogue::Emplacement> = match cle {
                 None => tous.into_iter().filter(|e| !e.information).collect(),
-                Some(cle) => {
-                    let e = tous
-                        .into_iter()
-                        .find(|e| e.cle() == cle)
-                        .ok_or_else(|| format!("{} : cet emplacement n’existe plus. Relancez l’analyse.", regle.nom))?;
-                    if e.information {
-                        return Err(format!("{} : cet emplacement est montré seulement.", regle.nom));
+                Some(cle) => match tous.into_iter().find(|e| e.cle() == cle) {
+                    None => {
+                        ecarter(&regle.nom, "Cet emplacement n’existe plus depuis l’analyse : relancez-la.".into());
+                        continue;
                     }
-                    vec![e]
-                }
+                    Some(e) if e.information => {
+                        ecarter(&regle.nom, "Cet emplacement est montré seulement.".into());
+                        continue;
+                    }
+                    Some(e) => vec![e],
+                },
             };
             match retenus.iter_mut().find(|(r, _)| r.id == regle.id) {
                 Some((_, liste)) => {
@@ -537,7 +616,11 @@ impl Service {
                 None => retenus.push((regle, choisis)),
             }
         }
-        Ok(retenus)
+        if retenus.is_empty() && !ecartes.is_empty() {
+            let raisons: Vec<String> = ecartes.iter().map(|e| format!("{} : {}", e.nom, e.raison)).collect();
+            return Err(format!("Aucun des éléments cochés ne peut partir. {}", raisons.join(" ")));
+        }
+        Ok((retenus, ecartes))
     }
 
     /// Prépare l'aperçu exact de ce qui est coché (règles entières ou emplacements). Ne modifie rien.
@@ -557,7 +640,8 @@ impl Service {
             return Err(erreur("Aucune règle cochée."));
         }
         let mut choix = Vec::new();
-        for (regle, emplacements) in self.choisir(regles)? {
+        let (retenus, ecartes) = self.choisir(regles)?;
+        for (regle, emplacements) in retenus {
             choix.push(Choix {
                 regle: regle.id.clone(),
                 nom: regle.nom.clone(),
@@ -566,7 +650,7 @@ impl Service {
                 emplacements,
             });
         }
-        self.preparer_choix(choix, Vec::new(), laisser, avancement)
+        self.preparer_choix(choix, Vec::new(), ecartes, laisser, avancement)
     }
 
     /// Mesure chaque emplacement, en envoyant la progression au plus cinq fois par seconde.
@@ -647,6 +731,7 @@ impl Service {
         &self,
         choix: Vec<Choix>,
         controles: Vec<crate::vue_doublons::Controle>,
+        ecartes: Vec<EcarteVue>,
         laisser: bool,
         avancement: &(dyn Fn(AvanceeApercu) + Sync),
     ) -> Result<ApercuVue, String> {
@@ -663,7 +748,7 @@ impl Service {
                 Err(refus) => lignes.push((i, emplacement.chemin.clone(), Ligne::Refus(refus.to_string()))),
             }
         }
-        self.assembler(Brut { choix, lignes, tous, programmes_de }, controles, laisser)
+        self.assembler(Brut { choix, lignes, tous, programmes_de, ecartes }, controles, laisser)
     }
 
     /// Laisse de côté ce que retiennent les programmes ouverts dans l'aperçu `id`, sans
@@ -705,7 +790,7 @@ impl Service {
         laisser: bool,
     ) -> Result<ApercuVue, String> {
         let garde_brut = (!laisser).then(|| brut.clone());
-        let Brut { choix, lignes, mut tous, programmes_de } = brut;
+        let Brut { choix, lignes, mut tous, programmes_de, ecartes } = brut;
         let processus = apercu::en_cours();
         let mut trouves = apercu::bloquants(&tous, &programmes_de, &processus);
         let mut sautes: Vec<(usize, String)> = Vec::new();
@@ -866,6 +951,7 @@ impl Service {
         }
         Ok(ApercuVue {
             id,
+            ecartes,
             groupes,
             taille,
             fichiers,
@@ -904,29 +990,73 @@ impl Service {
     }
 
     /// Met à la corbeille exactement ce que l'aperçu `id` listait. L'aperçu est consommé, même
-    /// en cas de refus : il faut en préparer un nouveau.
-    pub fn executer(&self, id: u64, avancement: &dyn Fn(Avancement)) -> Result<RapportVue, String> {
+    /// en cas de refus : il faut en préparer un nouveau. Un programme rouvert depuis l'aperçu ou
+    /// un doublon qui a changé ne bloque plus tout : ces éléments sont laissés de côté et le
+    /// reste part (spec 031). Seul un aperçu expiré ou introuvable arrête tout.
+    pub fn executer(&self, id: u64, avancement: &dyn Fn(Avancement)) -> Result<RapportVue, ErreurNettoyage> {
         let garde = self
             .apercus
             .lock()
-            .map_err(|_| erreur("État interne illisible."))?
+            .map_err(|_| ErreurNettoyage::new(GenreErreur::General, "État interne illisible."))?
             .remove(&id)
-            .ok_or_else(|| erreur("Cet aperçu n’existe pas ou a déjà servi. Revoyez l’aperçu."))?;
+            .ok_or_else(|| {
+                ErreurNettoyage::new(
+                    GenreErreur::Introuvable,
+                    "Cet aperçu n’existe pas ou a déjà servi. Revoyez l’aperçu.",
+                )
+            })?;
         if garde.cree.elapsed() >= VALIDITE_APERCU {
-            return Err(erreur("Cet aperçu a plus de dix minutes. Revoyez l’aperçu."));
+            return Err(ErreurNettoyage::new(
+                GenreErreur::Expire,
+                "Cet aperçu a plus de dix minutes. Revoyez l’aperçu.",
+            ));
         }
-        let apercus: Vec<Apercu> = garde.regles.iter().map(|(_, a)| a.clone()).collect();
+        let mut regles = garde.regles;
+        let mut mis_de_cote: Vec<MisDeCoteVue> = Vec::new();
+        // Un programme rouvert depuis l'aperçu : ce qu'il retient reste, le reste part.
+        let mut apercus: Vec<Apercu> = regles.iter().map(|(_, a)| a.clone()).collect();
         let trouves = apercu::bloquants(&apercus, &garde.programmes, &apercu::en_cours());
         if !trouves.is_empty() {
-            let noms: Vec<&str> = trouves.iter().map(|b| b.nom.as_str()).collect();
-            return Err(format!("Rien n’a été déplacé : fermez d’abord {}.", noms.join(", ")));
+            let avant: Vec<usize> = apercus.iter().map(|a| a.laisses.len()).collect();
+            for (k, programme) in apercu::laisser_de_cote(&mut apercus, &trouves) {
+                mis_de_cote.push(MisDeCoteVue {
+                    nom: self.nom_regle(&regles[k].0),
+                    chemin: affichable(&apercus[k].emplacement),
+                    raison: format!("{programme} s’est rouvert depuis l’aperçu"),
+                });
+                apercus[k].elements.clear();
+                apercus[k].totaliser();
+            }
+            for (k, a) in apercus.iter().enumerate() {
+                for l in a.laisses.iter().skip(avant[k]) {
+                    mis_de_cote.push(MisDeCoteVue {
+                        nom: self.nom_regle(&regles[k].0),
+                        chemin: affichable(&l.chemin),
+                        raison: format!("{}, rouvert depuis l’aperçu", l.raison),
+                    });
+                }
+            }
+            for (r, a) in regles.iter_mut().zip(apercus) {
+                r.1 = a;
+            }
         }
+        // Doublons : seul le groupe dont une copie a changé est écarté.
         for controle in &garde.controles {
-            controle.verifier().map_err(|e| format!("Rien n’a été déplacé. {e}"))?;
+            if let Err(raison) = controle.verifier() {
+                let partent = controle.chemins_partants();
+                for (_, a) in regles.iter_mut() {
+                    let avant = a.elements.len();
+                    a.elements.retain(|e| !partent.contains(&e.chemin.as_path()));
+                    if a.elements.len() != avant {
+                        a.totaliser();
+                    }
+                }
+                mis_de_cote.push(MisDeCoteVue { nom: controle.nom().to_string(), chemin: String::new(), raison });
+            }
         }
-        let mut rapport = RapportVue::default();
-        let total = garde.regles.len();
-        for (i, (regle, apercu)) in garde.regles.iter().enumerate() {
+        let mut rapport = RapportVue { mis_de_cote, ..RapportVue::default() };
+        let total = regles.len();
+        for (i, (regle, apercu)) in regles.iter().enumerate() {
             let nom = self.nom_regle(regle);
             avancement(Avancement { fait: i, total, nom: nom.clone() });
             if apercu.elements.is_empty() {

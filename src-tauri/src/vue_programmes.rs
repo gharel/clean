@@ -11,9 +11,11 @@ use clean_core::anciennes::{self, Ancienne};
 use clean_core::catalogue::{Emplacement, Methode};
 use clean_core::categories::{self, Categorie};
 use clean_core::chemins::{self, Interdits};
+use clean_core::conseils::{self, Genre};
 use clean_core::icones;
 use clean_core::mesure::mesurer_rapide;
 use clean_core::programmes::{self, Desinstallation, Lancement, Origine, Programme, Protection, Recherche};
+use clean_core::usage;
 
 use crate::service::{ApercuVue, Choix, Service};
 use crate::systeme::EtatEntretien;
@@ -47,6 +49,38 @@ pub struct ProgrammeVue {
     pub ancienne: Option<AncienneVue>,
     /// Son dossier, que « Ouvrir le dossier » montre dans l'Explorateur (spec 023).
     pub dossier: Option<String>,
+    /// Dernier lancement connu (secondes depuis 1970, spec 029), et leur nombre.
+    pub derniere_utilisation: Option<u64>,
+    pub lancements: Option<u32>,
+    /// D'où vient la date : « menu » (UserAssist) ou « approximative » (dossier de l'appli du Store).
+    pub source_utilisation: Option<&'static str>,
+    /// Composant dont d'autres programmes dépendent (runtime, redistribuable) : jamais « pas utilisé ».
+    pub composant: bool,
+    /// Le rôle du catalogue des conseils (« lecteur PDF »), s'il en a un.
+    pub role: Option<String>,
+    pub conseil: Option<ConseilVue>,
+}
+
+/// Un conseil sur l'utilité d'un programme (spec 029) : une suggestion et sa raison.
+#[derive(Debug, Clone, Serialize)]
+pub struct ConseilVue {
+    pub genre: Genre,
+    pub titre: String,
+    pub raison: String,
+}
+
+/// Une inscription du Centre de sécurité de Windows (spec 029).
+#[derive(Debug, Clone, Serialize)]
+pub struct InscriptionVue {
+    /// « antivirus », « pare-feu » ou « anti-espions ».
+    pub genre: &'static str,
+    pub nom: String,
+    pub etat: &'static str,
+    pub chemin: Option<String>,
+    /// Vrai si ses fichiers ont disparu et qu'aucun programme installé ne porte ce nom.
+    pub orpheline: bool,
+    /// La commande à lancer soi-même en administrateur pour retirer l'inscription orpheline.
+    pub commande: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -126,8 +160,19 @@ fn geste(p: &Programme) -> Option<String> {
     }
 }
 
-fn vue(p: &Programme, interdits: &Interdits, ancienne: Option<AncienneVue>) -> ProgrammeVue {
+/// Ce que la vue calcule à part (spec 029) : usage et conseil.
+#[derive(Default)]
+struct Usage {
+    derniere: Option<u64>,
+    lancements: Option<u32>,
+    source: Option<&'static str>,
+    role: Option<String>,
+    conseil: Option<ConseilVue>,
+}
+
+fn vue(p: &Programme, interdits: &Interdits, ancienne: Option<AncienneVue>, u: Usage) -> ProgrammeVue {
     let refus = programmes::commande_de(p).err().map(|e| e.to_string());
+    let categorie = categories::du_programme(p);
     ProgrammeVue {
         id: p.id.clone(),
         nom: p.nom.clone(),
@@ -146,10 +191,82 @@ fn vue(p: &Programme, interdits: &Interdits, ancienne: Option<AncienneVue>) -> P
         refus,
         protection: p.protection,
         lanceur: p.lanceur.clone(),
-        categorie: categories::du_programme(p),
+        categorie,
         ancienne,
         dossier: dossier_a_ouvrir(p, interdits).map(|d| crate::service::affichable(&d)),
+        derniere_utilisation: u.derniere,
+        lancements: u.lancements,
+        source_utilisation: u.source,
+        composant: categorie == Categorie::ComposantWindows,
+        role: u.role,
+        conseil: u.conseil,
     }
+}
+
+/// Le dernier lancement d'un programme : UserAssist par son dossier (ou par sa famille pour une
+/// appli du Store), sinon, pour une appli du Store, la date de son dossier `LocalState`.
+fn usage_de(p: &Programme, interdits: &Interdits, lancements: &[usage::Lancement]) -> Usage {
+    let famille = p.dossier_donnees.as_deref().and_then(Path::file_name).map(|n| n.to_string_lossy().into_owned());
+    let connu = match (&p.origine, famille.as_deref()) {
+        (Origine::Store, Some(f)) => usage::de_famille(f, lancements),
+        _ => dossier_a_ouvrir(p, interdits).and_then(|d| usage::dans_dossier(&d, lancements)),
+    };
+    if let Some((derniere, n)) = connu {
+        return Usage { derniere: Some(derniere), lancements: Some(n), source: Some("menu"), ..Usage::default() };
+    }
+    let approx = (p.origine == Origine::Store)
+        .then(|| p.dossier_donnees.as_ref()?.join("LocalState").metadata().ok()?.modified().ok())
+        .flatten()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| d.as_secs());
+    Usage { derniere: approx, source: approx.map(|_| "approximative"), ..Usage::default() }
+}
+
+/// Le conseil d'un programme (spec 029), du plus fort au plus faible : composant à garder,
+/// préinstallé, doublon d'un rôle, pas utilisé depuis six mois. Une ancienne version (spec 021)
+/// garde son propre conseil.
+fn conseil_de(
+    p: &Programme,
+    categorie: Categorie,
+    u: &Usage,
+    autres_du_role: &[&str],
+    raison_role: Option<&str>,
+    maintenant: u64,
+) -> Option<ConseilVue> {
+    let textes = [p.nom.as_str(), p.editeur.as_deref().unwrap_or(""), p.id.as_str()];
+    if categorie == Categorie::ComposantWindows {
+        return Some(ConseilVue {
+            genre: Genre::Garder,
+            titre: "Utile à d’autres programmes".into(),
+            raison: "D’autres programmes en ont besoin pour fonctionner : il sert sans être lancé.".into(),
+        });
+    }
+    if let Some(pre) = conseils::preinstalle(conseils::regles(), &textes) {
+        return Some(ConseilVue {
+            genre: Genre::Preinstalle,
+            titre: "Préinstallé, souvent inutile".into(),
+            raison: pre.raison.clone(),
+        });
+    }
+    if let (Some(raison), false) = (raison_role, autres_du_role.is_empty()) {
+        return Some(ConseilVue {
+            genre: Genre::Doublon,
+            titre: "Fait doublon".into(),
+            raison: format!("{raison} Aussi installé : {}.", autres_du_role.join(", ")),
+        });
+    }
+    let jeu_ou_pilote = p.lanceur.is_some() || matches!(categorie, Categorie::Pilote | Categorie::Jeux);
+    if let (Some(d), Some("menu"), false) = (u.derniere, u.source, jeu_ou_pilote)
+        && maintenant.saturating_sub(d) > conseils::INUTILISE_APRES
+    {
+        let mois = maintenant.saturating_sub(d) / (30 * 24 * 3600);
+        return Some(ConseilVue {
+            genre: Genre::Inutilise,
+            titre: "Pas utilisé depuis longtemps".into(),
+            raison: format!("Pas lancé depuis {mois} mois : à désinstaller si vous n’en avez plus besoin."),
+        });
+    }
+    None
 }
 
 /// Le dossier à ouvrir dans l'Explorateur (spec 023) : l'`InstallLocation` déclaré, sinon celui
@@ -193,17 +310,75 @@ impl Service {
     pub fn programmes(&self) -> ProgrammesVue {
         let (liste, erreur_store) = self.systeme.programmes();
         let vieilles = anciennes::reperer(&liste);
+        let lancements = self.systeme.lancements();
+        let maintenant =
+            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+        let regles = conseils::regles();
+        let roles: Vec<Option<&conseils::Role>> = liste
+            .iter()
+            .map(|p| conseils::role(regles, &[p.nom.as_str(), p.editeur.as_deref().unwrap_or(""), p.id.as_str()]))
+            .collect();
         let programmes = liste
             .iter()
-            .map(|p| {
+            .enumerate()
+            .map(|(i, p)| {
                 let ancienne = vieilles.iter().find(|a| a.id == p.id).and_then(|a| ancienne_vue(a, &liste));
-                vue(p, &self.interdits, ancienne)
+                let mut u = usage_de(p, &self.interdits, &lancements);
+                let role = roles[i];
+                let autres: Vec<&str> = role
+                    .map(|r| {
+                        liste
+                            .iter()
+                            .zip(&roles)
+                            .filter(|(q, rq)| q.id != p.id && rq.is_some_and(|x| x.id == r.id))
+                            .map(|(q, _)| q.nom.as_str())
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                if ancienne.is_none() {
+                    let categorie = categories::du_programme(p);
+                    u.conseil = conseil_de(p, categorie, &u, &autres, role.map(|r| r.raison.as_str()), maintenant);
+                }
+                u.role = role.map(|r| r.nom.clone());
+                vue(p, &self.interdits, ancienne, u)
             })
             .collect();
         if let Ok(mut garde) = self.entretien.programmes.lock() {
             *garde = liste;
         }
         ProgrammesVue { programmes, erreur_store }
+    }
+
+    /// Les inscriptions du Centre de sécurité de Windows (spec 029), et les orphelines : ses
+    /// fichiers ont disparu et aucun programme installé ne porte ce nom. Lecture seule.
+    pub fn inscriptions_securite(&self) -> Vec<InscriptionVue> {
+        let liste = self.systeme.inscriptions_securite();
+        let installes: Vec<String> = self
+            .entretien
+            .programmes
+            .lock()
+            .map(|l| l.iter().map(|p| p.nom.to_lowercase()).collect())
+            .unwrap_or_default();
+        let installe = |nom: &str| {
+            let nom = nom.to_lowercase();
+            installes.iter().any(|p| p.contains(&nom))
+        };
+        let present = |c: &str| self.systeme.executable_present(c);
+        let orphelines = clean_core::securite::orphelines(&liste, &present, &installe);
+        liste
+            .iter()
+            .map(|i| {
+                let orpheline = orphelines.contains(i);
+                InscriptionVue {
+                    genre: i.genre_lisible(),
+                    nom: i.nom.clone(),
+                    etat: i.etat_lisible(),
+                    chemin: i.chemin.clone(),
+                    orpheline,
+                    commande: orpheline.then(|| i.commande_retrait()),
+                }
+            })
+            .collect()
     }
 
     /// Mesure le dossier de chaque programme (mesure rapide, en parallèle) ; chaque taille arrive
@@ -352,6 +527,6 @@ impl Service {
                 }],
             });
         }
-        self.preparer_choix(choix, Vec::new(), false, &|_| {})
+        self.preparer_choix(choix, Vec::new(), Vec::new(), false, &|_| {})
     }
 }

@@ -29,8 +29,8 @@ import { barre, frise, jauge, legende, TONS } from "./graphiques";
 import { I } from "./icones";
 import { Chrono, demarrer, etapesDe, type Fin } from "./activite";
 import { avancer, commencer, finir, noter } from "./analyses";
-import { expliquerRefus, regrouperRefus, resumeGroupe } from "./activite-calcul";
-import type { ApercuVue, AvanceeApercu, EmplacementMesure, Fermeture, LigneMesure, RapportVue, RegleVue } from "./types";
+import { erreurNettoyage, expliquerRefus, regrouperRefus, relancable, resumeGroupe, sousEnsemble } from "./activite-calcul";
+import type { ApercuVue, AvanceeApercu, EcarteVue, EmplacementMesure, Fermeture, LigneMesure, RapportVue, RegleVue } from "./types";
 
 // ---------------------------------------------------------------------------------------------
 // Mesure
@@ -438,16 +438,23 @@ let rafraichir: () => Promise<void> = async () => {};
 export interface OptionsApercu {
   laisser: boolean;
   surAvancee: (a: AvanceeApercu) => void;
+  /** Les choix à laisser hors de cette exécution (relance, spec 031) ; les cases ne changent pas. */
+  exclure?: string[];
 }
 
 /** D’où vient l’aperçu : le catalogue coché, ou les copies cochées des doublons (spec 009). */
 export interface Source {
   preparer: (o: OptionsApercu) => Promise<ApercuVue>;
-  /** Après une mise à la corbeille réussie. */
-  apres: () => void;
+  /** Après une mise à la corbeille réussie ; `garder` : les choix écartés ou exclus (spec 031). */
+  apres: (garder: string[]) => void;
 }
 const sourceCatalogue: Source = {
-  preparer: (o) => api.preparer(choixPourLeCoeur(), o.laisser, o.surAvancee),
+  preparer: (o) =>
+    api.preparer(
+      choixPourLeCoeur().filter((c) => !o.exclure?.includes(c)),
+      o.laisser,
+      o.surAvancee,
+    ),
   apres: apresNettoyage,
 };
 let source = sourceCatalogue;
@@ -498,7 +505,7 @@ function rendreApercu(a: ApercuVue) {
         ]
       : []),
   ];
-  $("#apercu-blocages").innerHTML = blocages.join("");
+  $("#apercu-blocages").innerHTML = blocages.join("") + noteEcartes(a);
   raison(a.blocages[0] ?? null);
   const alertes = [...a.avertissements.map((t) => alerte(echapper(t), "", "info"))];
   if (a.corbeille && !a.blocages.length) {
@@ -533,6 +540,16 @@ function rendreApercu(a: ApercuVue) {
   valider.innerHTML = `${I.corbeille}Mettre ${taille(a.taille)} à la corbeille`;
   valider.disabled = a.blocages.length > 0;
   valider.dataset.mode = "agir";
+}
+
+/** Les éléments cochés écartés à la préparation (spec 031), repliés, avec le geste. */
+function noteEcartes(a: ApercuVue): string {
+  if (!a.ecartes.length) return "";
+  const n = a.ecartes.length;
+  const titre = `${nombre(n)} ${pluriel(n, "élément écarté", "éléments écartés")}`;
+  return `<div class="ui-alert ui-alert--info ecartes">${I.info}<p class="ui-alert__title">${titre}</p><div class="ui-alert__description"><details><summary>${pluriel(n, "Voir la raison", "Voir les raisons")}</summary><ul>${a.ecartes
+    .map((e) => `<li><strong>${echapper(e.nom)}</strong>\u00a0: ${echapper(e.raison)}</li>`)
+    .join("")}</ul></details><p class="ui-note">Les autres éléments restent dans l’aperçu, et leurs cases restent cochées.</p><button type="button" class="ui-btn ui-btn--outline ui-btn--sm" data-action="relancer-depuis-apercu">Relancer l’analyse</button></div></div>`;
 }
 
 /** Les programmes ouverts qui bloquent (spec 023) : ce que chacun retient, et les deux issues. */
@@ -716,8 +733,20 @@ async function agrandir(go: number, bouton: HTMLButtonElement) {
   }
 }
 
-/** Le bilan d'une mise à la corbeille (spec 025) : refus regroupés par raison, à déplier. */
-export function bilanCorbeille(rapport: RapportVue): Fin {
+/** Ce qui s'est passé avant la mise à la corbeille (spec 031) : écartés et relances. */
+export interface Contexte {
+  ecartes: EcarteVue[];
+  relances: string[];
+}
+
+function liste(titre: string, lignes: string[], explication = ""): string {
+  return `<details><summary><strong>${titre}</strong>\u00a0: ${nombre(lignes.length)}</summary>${explication ? `<p class="ui-note">${explication}</p>` : ""}<ul>${lignes.map((l) => `<li>${l}</li>`).join("")}</ul></details>`;
+}
+
+/** Le bilan d'une mise à la corbeille (spec 025) : refus regroupés par raison, à déplier. Quatre
+ * groupes (spec 031) : mis à la corbeille, laissés de côté, écartés, refusés ; « Échec » seulement
+ * si rien n'est parti. */
+export function bilanCorbeille(rapport: RapportVue, contexte: Contexte = { ecartes: [], relances: [] }): Fin {
   const morceaux: string[] = [];
   if (rapport.definitifs.length) {
     morceaux.push(
@@ -727,12 +756,29 @@ export function bilanCorbeille(rapport: RapportVue): Fin {
       ),
     );
   }
-  morceaux.push(
-    `<p>Pour les récupérer\u00a0: ouvrez la corbeille de Windows et restaurez-les.</p>`,
-  );
+  for (const r of contexte.relances) morceaux.push(`<p class="ui-note">${echapper(r)}</p>`);
+  if (rapport.deplaces) morceaux.push(`<p>Pour les récupérer\u00a0: ouvrez la corbeille de Windows et restaurez-les.</p>`);
   if (rapport.disparus) {
     morceaux.push(
       `<p class="ui-note">${nombre(rapport.disparus)} ${pluriel(rapport.disparus, "élément était déjà supprimé par son programme", "éléments étaient déjà supprimés par leur programme")}\u00a0: rien à faire.</p>`,
+    );
+  }
+  if (rapport.mis_de_cote.length) {
+    morceaux.push(
+      liste(
+        "Laissés de côté",
+        rapport.mis_de_cote.map((m) => `${echapper(m.nom)}${m.chemin ? ` <span class="mono">${echapper(m.chemin)}</span>` : ""}\u00a0: ${echapper(m.raison)}`),
+        "Fermez le programme concerné ou relancez la recherche, puis videz-les une prochaine fois.",
+      ),
+    );
+  }
+  if (contexte.ecartes.length) {
+    morceaux.push(
+      liste(
+        "Écartés à la préparation",
+        contexte.ecartes.map((e) => `${echapper(e.nom)}\u00a0: ${echapper(e.raison)}`),
+        "Relancez l’analyse du Nettoyage pour les retrouver.",
+      ),
     );
   }
   if (rapport.sautes.length) {
@@ -744,31 +790,46 @@ export function bilanCorbeille(rapport: RapportVue): Fin {
       .join("");
     morceaux.push(`<p><strong>${taille(rapport.saute)} non retirés</strong></p>${groupes}`);
   }
-  for (const err of rapport.erreurs) morceaux.push(alerte("Incident", echapper(err)));
+  if (rapport.erreurs.length) {
+    morceaux.push(
+      liste(
+        "Refusés par Windows",
+        rapport.erreurs.map((e) => {
+          const pourquoi = expliquerRefus(e);
+          return `${echapper(e)}${pourquoi ? `<br><small class="ui-note">${echapper(pourquoi)}</small>` : ""}`;
+        }),
+      ),
+    );
+  }
+  const deCote = rapport.mis_de_cote.length + contexte.ecartes.length;
   const resume = [
     `${nombre(rapport.deplaces)} ${pluriel(rapport.deplaces, "élément mis", "éléments mis")} à la corbeille`,
+    deCote ? `${nombre(deCote)} ${pluriel(deCote, "laissé", "laissés")} de côté` : "",
     rapport.sautes.length ? `${taille(rapport.saute)} non retirés` : "",
     rapport.definitifs.length ? "Windows a supprimé sans corbeille : Clean s’est arrêté" : "",
-    rapport.erreurs.length ? `${rapport.erreurs.length} ${pluriel(rapport.erreurs.length, "incident", "incidents")}` : "",
+    rapport.erreurs.length ? `${nombre(rapport.erreurs.length)} ${pluriel(rapport.erreurs.length, "refus", "refus")} de Windows` : "",
   ].filter(Boolean);
+  const rien = rapport.deplaces === 0 && (deCote > 0 || rapport.erreurs.length > 0);
   return {
     resume: `${resume.join(", ")}.`,
-    titre: `${taille(rapport.deplace)} dans la corbeille`,
-    ton: rapport.definitifs.length || rapport.erreurs.length ? "erreur" : "succes",
+    titre: rien ? "Rien n’a été déplacé" : `${taille(rapport.deplace)} dans la corbeille`,
+    ton: rapport.definitifs.length || rien ? "erreur" : "succes",
     corps: morceaux.join(""),
   };
 }
 
 /** Met à la corbeille ce que l'aperçu listait. Le dialogue se ferme : la mise à la corbeille se
- * suit dans le panneau des activités, sans bloquer la navigation (spec 025). */
+ * suit dans le panneau des activités, sans bloquer la navigation (spec 025). Un aperçu expiré ou
+ * un élément en cause : Clean refait l'aperçu sans lui et repart sans redemander s'il ne fait que
+ * retirer, au plus trois fois ; sinon l'aperçu se rouvre (spec 031). */
 async function agir() {
   if (!apercu || enAction) return;
   enAction = true;
-  const a = apercu;
+  const valide = apercu;
   apercu = null;
   const s = source;
   // Les emplacements gardés, dans l'ordre où le cœur les traite.
-  const gardes = a.groupes.filter((g) => g.refus === null);
+  const gardes = valide.groupes.filter((g) => g.refus === null);
   const etapes = (courante: number, fini = false) =>
     etapesDe(
       gardes.map((g) => g.nom),
@@ -778,30 +839,73 @@ async function agir() {
   $<HTMLDialogElement>("#dlg-apercu").close();
   const activite = demarrer("corbeille", "Mise à la corbeille");
   activite.avancer({ fait: 0, total: Math.max(1, gardes.length), action: gardes[0]?.nom ?? "", etapes: etapes(0) });
-  try {
-    const rapport = await api.executer(a.id, (x) => {
-      activite.avancer({ fait: x.fait, total: x.total, action: x.nom, etapes: etapes(x.fait) });
-    });
-    activite.avancer({ etapes: etapes(gardes.length, true) });
-    activite.terminer(bilanCorbeille(rapport));
-    s.apres();
-  } catch (e) {
+  let courant = valide;
+  const exclus: string[] = [];
+  const relances: string[] = [];
+  const echec = (resume: string) => {
     activite.terminer({
       titre: "Rien n’a été déplacé",
       ton: "erreur",
-      resume: String(e),
+      resume: [...relances, resume].join(" "),
       actions: `<button type="button" class="ui-btn ui-btn--sm" data-revoir-apercu>Revoir l’aperçu</button>`,
     });
     activite.element.querySelector("[data-revoir-apercu]")?.addEventListener("click", () => {
       activite.fermer();
       void ouvrirApercu(s);
     });
+  };
+  try {
+    for (;;) {
+      try {
+        const rapport = await api.executer(courant.id, (x) => {
+          activite.avancer({ fait: x.fait, total: x.total, action: x.nom, etapes: etapes(x.fait) });
+        });
+        activite.avancer({ etapes: etapes(gardes.length, true) });
+        activite.terminer(bilanCorbeille(rapport, { ecartes: valide.ecartes, relances }));
+        s.apres([...exclus, ...valide.ecartes.map((e) => (e.cle ? `${e.regle}/${e.cle}` : e.regle))]);
+        break;
+      } catch (e) {
+        const err = erreurNettoyage(e);
+        if (!relancable(err, relances.length)) {
+          echec(err.message);
+          break;
+        }
+        const sans = err.cle ? nomDuChoix(err.cle, valide) : null;
+        if (err.cle) exclus.push(err.cle);
+        activite.avancer({ action: sans ? `Relance sans ${sans}…` : "Aperçu refait…" });
+        let nouveau: ApercuVue;
+        try {
+          nouveau = await s.preparer({ laisser: courant.laisser, surAvancee: () => {}, exclure: exclus });
+        } catch (e2) {
+          echec(erreurNettoyage(e2).message);
+          break;
+        }
+        if (!sousEnsemble(nouveau, valide)) {
+          // Quelque chose de nouveau : l'aperçu se rouvre pour validation.
+          activite.terminer({ titre: "Aperçu à revoir", ton: "info", resume: `${err.message} Le nouvel aperçu diffère : validez-le de nouveau.` });
+          apercu = nouveau;
+          const dialogue = $<HTMLDialogElement>("#dlg-apercu");
+          if (!dialogue.open) dialogue.showModal();
+          rendreApercu(nouveau);
+          $("#apercu-blocages").insertAdjacentHTML("afterbegin", alerte("Aperçu refait", echapper(err.message), "info"));
+          break;
+        }
+        relances.push(sans ? `Relancé sans ${sans} (${err.message.replace(/\.$/, "")}).` : `Aperçu refait sans rien ajouter (${err.message.replace(/\.$/, "")}).`);
+        courant = nouveau;
+      }
+    }
   } finally {
     enAction = false;
     rendreFamilles();
     rendreAction();
     void rafraichir();
   }
+}
+
+/** Le nom d'un choix (« regle » ou « regle/cle ») dans l'aperçu validé, sinon la règle. */
+function nomDuChoix(choix: string, a: ApercuVue): string {
+  const regle = choix.split("/")[0];
+  return a.groupes.find((g) => g.regle === regle)?.nom ?? etat.regles.find((r) => r.id === regle)?.nom ?? regle;
 }
 
 async function ouvrirEmplacement(regle: string, cle: string) {
@@ -885,6 +989,9 @@ export function brancherVider(apresAction: () => Promise<void>) {
     } else if (b.dataset.action === "apercu") {
       void ouvrirApercu(sourceCatalogue);
     } else if (b.dataset.action === "relancer") {
+      void mesurer();
+    } else if (b.dataset.action === "relancer-depuis-apercu") {
+      $<HTMLDialogElement>("#dlg-apercu").close();
       void mesurer();
     } else if (b.dataset.action === "gestionnaire") {
       api.ouvrirOutil("gestionnaire-processus").catch((err) => {

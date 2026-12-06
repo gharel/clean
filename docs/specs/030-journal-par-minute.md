@@ -1,6 +1,6 @@
 # 030 : journal regroupé par minute
 
-- Statut : à coder (rédigée le 6 décembre 2026, à votre demande, pour un développement futur ; regroupement à la minute plutôt qu'à l'heure, à votre demande).
+- Statut : codée le 6 décembre 2026 (rédigée le même jour ; regroupement à la minute, à votre demande). `clean journal` n'existe pas : pas de `--par-minute`.
 - Étape : 4 (docs/PLAN.md § 6)
 - Contexte : spec 013 (journal), spec 017 (colonnes par jour), spec 027 (résultat court, détail sous le nom).
 

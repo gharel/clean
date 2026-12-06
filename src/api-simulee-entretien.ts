@@ -81,6 +81,9 @@ const CATEGORIES_SIMULEES: Record<string, Categorie> = {
   "Microsoft.AppInstaller": "composant-windows",
 };
 const categorieDe = (id: string): Categorie => CATEGORIES_SIMULEES[id] ?? "autre";
+const JOUR = 86_400;
+const ilYA = (jours: number) => Math.floor(Date.now() / 1000) - jours * JOUR;
+const GARDER = { genre: "garder" as const, titre: "Utile à d’autres programmes", raison: "D’autres programmes en ont besoin pour fonctionner : il sert sans être lancé." };
 
 // ---------- Programmes ----------
 
@@ -115,6 +118,12 @@ function programme(
     ancienne: null,
     // Le dossier de l'exécutable de désinstallation, comme le ferait le cœur (spec 023).
     dossier: portee !== "store" && geste && /^[A-Z]:\\/.test(geste) ? geste.replace(/\\[^\\]+$/, "") : null,
+    derniere_utilisation: null,
+    lancements: null,
+    source_utilisation: null,
+    composant: categorieDe(id) === "composant-windows",
+    role: null,
+    conseil: categorieDe(id) === "composant-windows" ? GARDER : null,
     mesure: null,
     restes: [],
     ...options,
@@ -124,9 +133,18 @@ function programme(
 const PROGRAMMES: Faux[] = [
   programme("hklm:7-Zip", "7-Zip 24.08 (x64)", "Igor Pavlov", "24.08", "2024-09-12", "tous", 5.9 * MO, String.raw`C:\Program Files\7-Zip\Uninstall.exe`, {
     mesure: 6.1 * MO,
+    derniere_utilisation: ilYA(12),
+    lancements: 9,
+    source_utilisation: "menu",
+    role: "outil de compression",
   }),
   programme("hklm:VLC media player", "VLC media player", "VideoLAN", "3.0.20", "2024-02-03", "tous", 165 * MO, String.raw`C:\Program Files\VideoLAN\VLC\uninstall.exe`, {
     mesure: 172 * MO,
+    derniere_utilisation: ilYA(300),
+    lancements: 3,
+    source_utilisation: "menu",
+    role: "lecteur vidéo",
+    conseil: { genre: "inutilise", titre: "Pas utilisé depuis longtemps", raison: "Pas lancé depuis 10 mois : à désinstaller si vous n’en avez plus besoin." },
     restes: [
       { chemin: String.raw`${P}\AppData\Roaming\vlc`, coche: false, deplacable: true, donnees: true, taille: 2.4 * MO },
       { chemin: String.raw`${P}\AppData\Local\VideoLAN`, coche: false, deplacable: true, donnees: false, taille: 38 * MO },
@@ -135,6 +153,9 @@ const PROGRAMMES: Faux[] = [
   }),
   programme("hklm:Mozilla Firefox", "Mozilla Firefox (x64 fr)", "Mozilla", "132.0", "2024-11-02", "tous", 240 * MO, String.raw`C:\Program Files\Mozilla Firefox\uninstall\helper.exe`, {
     mesure: 251 * MO,
+    derniere_utilisation: ilYA(0),
+    lancements: 120,
+    source_utilisation: "menu",
   }),
   programme("hkcu:Editeur de code", "Éditeur de code (pour vous)", "Exemple Logiciels", "1.95.3", "2024-11-14", "pour-vous", null, String.raw`${P}\AppData\Local\Programs\Editeur de code\unins000.exe`, {
     mesure: 412 * MO,
@@ -464,6 +485,7 @@ type Entretien = Pick<
   | "mesurerProgrammes"
   | "desinstallerProgramme"
   | "ouvrirDossierProgramme"
+  | "inscriptionsSecurite"
   | "verifierProgramme"
   | "restesProgramme"
   | "preparerRestes"
@@ -562,6 +584,22 @@ export function entretienSimule(c: Contexte): Entretien & { restes: (programmeId
         surTaille({ id: p.id, taille: Math.floor(p.mesure) });
       }
     },
+    async inscriptionsSecurite() {
+      noter("inscriptions_securite");
+      await attendre(80);
+      if (scenario === "sans-orpheline") return [{ genre: "antivirus", nom: "Microsoft Defender", etat: "Actif", chemin: null, orpheline: false, commande: null }];
+      return [
+        { genre: "antivirus", nom: "Microsoft Defender", etat: "Actif", chemin: null, orpheline: false, commande: null },
+        {
+          genre: "antivirus",
+          nom: "Antivirus Exemple",
+          etat: "Désactivé",
+          chemin: String.raw`C:\Program Files\Antivirus Exemple\rapport.exe`,
+          orpheline: true,
+          commande: "Get-CimInstance -Namespace root/SecurityCenter2 -ClassName AntiVirusProduct -Filter \"displayName='Antivirus Exemple'\" | Remove-CimInstance",
+        },
+      ];
+    },
     async ouvrirDossierProgramme(id) {
       noter("ouvrir_dossier_programme", { id });
       const p = PROGRAMMES.find((x) => x.id === id);
@@ -624,6 +662,7 @@ export function entretienSimule(c: Contexte): Entretien & { restes: (programmeId
       const taille = groupes.reduce((s, g) => s + g.taille, 0);
       const vue: ApercuVue = {
         id: c.nouvelApercu([[`restes:${id}`, cles]]),
+        ecartes: [],
         groupes,
         taille,
         fichiers: 40 * groupes.length,

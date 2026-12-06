@@ -57,6 +57,7 @@ Utilisation :
                                  Les fichiers en double de plus de 100 Mo (ou du seuil donné), comparés
                                  par leur empreinte SHA-256 complète ; lecture seule, rien n’est retiré
   clean programmes [--json]      Les programmes installés (registre et applis du Store), lecture seule
+  clean programmes --stats       Statistiques : place par catégorie, dernière utilisation, antivirus orphelins
   clean demarrage [--json]       Programmes lancés à l’ouverture de session, avec un conseil, lecture seule
   clean logiciels [--json]       Les mises à jour proposées par winget, qui interroge les serveurs de
                                  Microsoft et des éditeurs (Clean n’envoie rien) ; lecture seule
@@ -90,6 +91,7 @@ pub fn lancer(args: &[String], ctx: &Contexte<'_>, sortie: &mut dyn Write) -> i3
         ["doublons", reste @ ..] => doublons_cmd(reste, ctx, sortie),
         ["programmes"] => programmes_cmd(false, sortie),
         ["programmes", "--json"] => programmes_cmd(true, sortie),
+        ["programmes", "--stats"] => programmes_stats(sortie),
         ["demarrage"] => demarrage_cmd(false, sortie),
         ["demarrage", "--json"] => demarrage_cmd(true, sortie),
         ["vitesse"] => vitesse_cmd(false, sortie),
@@ -827,6 +829,87 @@ fn programmes_cmd(json: bool, sortie: &mut dyn Write) -> std::io::Result<i32> {
     }
     if let Some(e) = erreur_store {
         writeln!(sortie, "\nApplis du Store non lues : {e}.")?;
+    }
+    Ok(OK)
+}
+
+/// Statistiques des programmes (spec 029) : nombre, place déclarée par catégorie, dernière
+/// utilisation connue de Windows (UserAssist) et inscriptions orphelines de Sécurité Windows.
+fn programmes_stats(sortie: &mut dyn Write) -> std::io::Result<i32> {
+    use clean_core::{categories, conseils, securite, usage};
+    let (liste, _) = programmes::lire();
+    let lancements = usage::lire();
+    let maintenant =
+        std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+    let store = liste.iter().filter(|p| p.origine == programmes::Origine::Store).count();
+    let declaree: u64 = liste.iter().filter_map(|p| p.taille_declaree).sum();
+    writeln!(
+        sortie,
+        "{} programme(s), dont {} appli(s) du Store ; {} déclarés par les éditeurs.\n",
+        nombre(liste.len() as u64),
+        nombre(store as u64),
+        format::taille(declaree)
+    )?;
+    let mut parts: Vec<(categories::Categorie, u64, usize)> = Vec::new();
+    for p in &liste {
+        let c = categories::du_programme(p);
+        match parts.iter_mut().find(|(x, _, _)| *x == c) {
+            Some(e) => {
+                e.1 += p.taille_declaree.unwrap_or(0);
+                e.2 += 1;
+            }
+            None => parts.push((c, p.taille_declaree.unwrap_or(0), 1)),
+        }
+    }
+    parts.sort_by_key(|p| std::cmp::Reverse(p.1));
+    writeln!(sortie, "Place déclarée par catégorie :")?;
+    for (c, t, n) in &parts {
+        writeln!(sortie, "  {:<22} {:>10}  ({} programme(s))", c.nom(), format::taille(*t), n)?;
+    }
+    let mut connus = 0;
+    let mut vieux = Vec::new();
+    for p in &liste {
+        let d = match (&p.origine, &p.dossier_donnees, &p.emplacement) {
+            (programmes::Origine::Store, Some(dd), _) => {
+                dd.file_name().and_then(|f| usage::de_famille(&f.to_string_lossy(), &lancements))
+            }
+            (_, _, Some(e)) => usage::dans_dossier(e, &lancements),
+            _ => None,
+        };
+        if let Some((dernier, _)) = d {
+            connus += 1;
+            if maintenant.saturating_sub(dernier) > conseils::INUTILISE_APRES {
+                vieux.push((p.nom.as_str(), maintenant.saturating_sub(dernier) / (30 * 24 * 3600)));
+            }
+        }
+    }
+    writeln!(
+        sortie,
+        "\nDernière utilisation connue de Windows pour {} programme(s) ; les autres : inconnue (lancés autrement que par le menu Démarrer).",
+        nombre(connus)
+    )?;
+    vieux.sort_by_key(|v| std::cmp::Reverse(v.1));
+    if !vieux.is_empty() {
+        writeln!(sortie, "Pas lancés depuis plus de 6 mois :")?;
+        for (nom, mois) in vieux {
+            writeln!(sortie, "  {nom}  ({mois} mois)")?;
+        }
+    }
+    let inscriptions = securite::lire(&std::sync::atomic::AtomicBool::new(false));
+    let noms: Vec<String> = liste.iter().map(|p| p.nom.to_lowercase()).collect();
+    let installe = |n: &str| noms.iter().any(|p| p.contains(&n.to_lowercase()));
+    let orphelines = securite::orphelines(&inscriptions, &securite::executable_present, &installe);
+    if !orphelines.is_empty() {
+        writeln!(sortie, "\nInscriptions orphelines dans Sécurité Windows (fichiers disparus) :")?;
+        for i in &orphelines {
+            writeln!(
+                sortie,
+                "  {} ({}) : à retirer en administrateur avec\n    {}",
+                i.nom,
+                i.genre_lisible(),
+                i.commande_retrait()
+            )?;
+        }
     }
     Ok(OK)
 }

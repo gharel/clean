@@ -12,6 +12,7 @@ pub mod catalogue;
 pub mod categories;
 pub mod chemins;
 pub mod commande;
+pub mod conseils;
 pub mod corbeille;
 pub mod demarrage;
 pub mod diagnostic;
@@ -33,7 +34,9 @@ pub mod programmes;
 pub mod rappel;
 pub mod reglages;
 pub mod sante;
+pub mod securite;
 mod sources;
+pub mod usage;
 pub mod virtuels;
 pub mod vitesse;
 

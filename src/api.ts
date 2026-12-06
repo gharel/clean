@@ -92,6 +92,7 @@ export const api: Api = {
     avecEvenement<void, TailleProgramme>("programme-taille", surTaille, () => invoke("mesurer_programmes")),
   desinstallerProgramme: (id) => invoke<DesinstallationVue>("desinstaller_programme", { id }),
   ouvrirDossierProgramme: (id) => invoke("ouvrir_dossier_programme", { id }),
+  inscriptionsSecurite: () => invoke("inscriptions_securite"),
   verifierProgramme: (id) => invoke("verifier_programme", { id }),
   restesProgramme: (id) => invoke("restes_programme", { id }),
   preparerRestes: (id, cles) => invoke("preparer_restes", { id, cles }),
