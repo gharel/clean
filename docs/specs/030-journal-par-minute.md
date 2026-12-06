@@ -1,32 +1,33 @@
-# 030 : journal regroupé par heure
+# 030 : journal regroupé par minute
 
-- Statut : à coder (rédigée le 6 décembre 2026, à votre demande, pour un développement futur).
+- Statut : à coder (rédigée le 6 décembre 2026, à votre demande, pour un développement futur ; regroupement à la minute plutôt qu'à l'heure, à votre demande).
 - Étape : 4 (docs/PLAN.md § 6)
 - Contexte : spec 013 (journal), spec 017 (colonnes par jour), spec 027 (résultat court, détail sous le nom).
 
 ## Contexte
 
-Votre demande : regrouper par heure les éléments du journal, pour le rendre plus digeste.
+Votre demande : regrouper les entrées du journal faites à la même minute, avec un système pour déplier le détail, pour le rendre plus digeste.
 
 Aujourd'hui, `src/journal.ts` affiche une ligne par entrée (« Quand », « Quoi », « Résultat »). Un seul nettoyage écrit une entrée par règle : vider 15 caches donne 15 lignes à la même minute, et une file de mises à jour en donne autant que de logiciels. L'historique devient long et répétitif.
 
-Résultat visé : une ligne par heure d'activité, qui dit en une phrase ce qui a été fait et combien, et qui se déplie pour montrer le détail actuel.
+Résultat visé : une ligne par minute d'activité, qui dit en une phrase ce qui a été fait et combien, et qui se déplie pour montrer le détail actuel. Une minute rassemble les entrées d'une même action (un nettoyage, une file de mises à jour qui se termine) sans mêler des actions faites à des moments différents.
 
 ## Décisions
 
 ### Regroupement
 
-- **Clé de groupe** : la tranche horaire locale de l'entrée (jour + heure, par exemple « 6 déc., 14 h »). Toutes les entrées de cette heure, quelle que soit leur action, vont dans le même groupe.
+- **Clé de groupe** : la minute locale de l'entrée (jour, heure et minute, par exemple « 6 déc., 14 h 32 »). Toutes les entrées de cette minute, quelle que soit leur action, vont dans le même groupe.
 - **Tri** : groupes du plus récent au plus ancien ; dans un groupe, entrées du plus récent au plus ancien (ordre actuel).
 - **Séparateurs de jour** : un intertitre par jour (« Aujourd'hui », « Hier », puis la date, comme `quand()` de la spec 026), au-dessus des groupes de ce jour.
-- Le calcul est une fonction pure de `src/journal-jours.ts` (ou d'un nouveau `src/journal-groupes.ts`), sans DOM, testée par Vitest : `grouperParHeure(entrees, maintenant)`.
-- Les changements d'heure (heure d'été) suivent l'heure locale affichée : deux tranches « 2 h » le jour du recul restent deux groupes distincts (clé construite sur l'horodatage arrondi à l'heure UTC, libellé en heure locale).
+- Le calcul est une fonction pure de `src/journal-jours.ts` (ou d'un nouveau `src/journal-groupes.ts`), sans DOM, testée par Vitest : `grouperParMinute(entrees, maintenant)`.
+- La clé est l'horodatage arrondi à la minute (`Math.floor(horodatage / 60)`), le libellé en heure locale : le jour du recul de l'heure d'été, deux minutes « 2 h 15 » restent deux groupes distincts.
+- Une action à cheval sur deux minutes (une mise à la corbeille qui démarre à 14 h 32 min 58 s et finit à 14 h 33) donne deux groupes : c'est accepté, la règle reste simple et prévisible.
 
 ### Ligne de groupe (repliée par défaut)
 
 Une ligne par groupe, dans le tableau existant :
 
-- **Quand** : « 14 h – 15 h ».
+- **Quand** : « 14 h 32 ».
 - **Quoi** : un résumé par type d'action, dans un ordre fixe, joint par des virgules :
   - corbeille : « 15 emplacements mis à la corbeille » ;
   - compactage : « 1 disque compacté » ;
@@ -36,8 +37,8 @@ Une ligne par groupe, dans le tableau existant :
   - mises à jour : « 5 logiciels mis à jour, 1 échec » ;
   - gestes : « 1 geste de Vitesse ».
   Un groupe d'une seule entrée garde la ligne actuelle (nom et détail de la spec 027), sans résumé ni dépliage.
-- **Résultat** : la place totale retirée du disque dans l'heure (même calcul que `retire()` : corbeille, compactage, Docker), sinon le mot court de la spec 027 s'il n'y a qu'un type d'action, sinon « Fait ». « Échec » l'emporte s'il y a au moins un échec, avec le nombre (« 1 échec »).
-- Un bouton de dépliage (chevron, `aria-expanded`, nom accessible « Voir le détail de 14 h – 15 h ») ouvre les entrées du groupe, chacune avec sa ligne actuelle (heure à la minute, nom, détail, résultat), en retrait.
+- **Résultat** : la place totale retirée du disque dans la minute (même calcul que `retire()` : corbeille, compactage, Docker), sinon le mot court de la spec 027 s'il n'y a qu'un type d'action, sinon « Fait ». « Échec » l'emporte s'il y a au moins un échec, avec le nombre (« 1 échec »).
+- Un bouton de dépliage (chevron, `aria-expanded`, nom accessible « Voir le détail de 14 h 32 ») ouvre les entrées du groupe, chacune avec sa ligne actuelle (nom, détail, résultat), en retrait ; l'heure n'y est pas répétée.
 
 ### Comportements
 
@@ -46,11 +47,11 @@ Une ligne par groupe, dans le tableau existant :
 - **Recherche** : hors champ de cette spec (le journal n'en a pas aujourd'hui).
 - Le **nombre de groupes affichés** : les 50 plus récents, puis « Voir les plus anciens » (par 50), pour garder un rendu rapide sur un long historique.
 - Le format du fichier journal (`%LOCALAPPDATA%\Clean`) ne change pas : le regroupement se fait à l'affichage seulement. `EntreeJournal` reste identique ; aucune migration.
-- La ligne de commande (`clean journal`, si elle liste les entrées) reçoit `--par-heure`, sans changer la sortie par défaut.
+- La ligne de commande (`clean journal`, si elle liste les entrées) reçoit `--par-minute`, sans changer la sortie par défaut.
 
 ## Critères d'acceptation
 
-- [ ] `grouperParHeure` : entrées d'une même heure locale dans un groupe ; ordre décroissant ; intertitres de jour corrects ; le jour du changement d'heure ne fusionne ni ne perd d'entrée (tests Vitest avec un fuseau fixé).
+- [ ] `grouperParMinute` : entrées d'une même minute dans un groupe, deux minutes voisines jamais fusionnées ; ordre décroissant ; intertitres de jour corrects ; le jour du changement d'heure ne fusionne ni ne perd d'entrée (tests Vitest avec un fuseau fixé).
 - [ ] Le résumé d'un groupe compte chaque type d'action, au singulier et au pluriel corrects ; un échec est toujours visible dans la ligne repliée.
 - [ ] La place du groupe est la somme de `retire()` de ses entrées ; elle égale la somme des lignes dépliées.
 - [ ] Un groupe d'une seule entrée s'affiche comme aujourd'hui, sans chevron.
@@ -65,7 +66,7 @@ Une ligne par groupe, dans le tableau existant :
 - `src/styles/app.css` (ligne de groupe, retrait des lignes dépliées, intertitres de jour)
 - `src/api-simulee.ts` (journal simulé plus fourni)
 - `tests-ui/fenetre.spec.ts`
-- `crates/clean-cli` (`--par-heure`), si `clean journal` existe
+- `crates/clean-cli` (`--par-minute`), si `clean journal` existe
 - `CHANGELOG.md`, `AGENTS.md`
 
 ## Vérification
