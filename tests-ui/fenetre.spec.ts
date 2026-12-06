@@ -1202,8 +1202,11 @@ test.describe("Retours d'usage n° 5 (spec 028)", () => {
     await page.getByRole("button", { name: "Voir l’aperçu" }).click();
     const blocages = page.locator("#apercu-blocages");
     await expect(blocages).toContainText("Navigateur.exe");
-    await expect(blocages).toContainText("Tourne sans fenêtre, sans doute en arrière-plan");
-    await expect(blocages.getByRole("button", { name: /Fermer/ })).toHaveCount(0);
+    await expect(blocages).toContainText("Tourne sans fenêtre, en arrière-plan");
+    await expect(blocages).toContainText("Continuer à exécuter les applications en arrière-plan");
+    await expect(blocages.getByRole("button", { name: /^Fermer/ })).toHaveCount(0);
+    await blocages.getByRole("button", { name: "Ouvrir le Gestionnaire des tâches" }).click();
+    expect((await appels(page)).find((x) => x.commande === "ouvrir_outil")?.args).toEqual({ outil: "gestionnaire-processus" });
     await expect(page.locator("#apercu-valider")).toBeDisabled();
     await blocages.getByRole("button", { name: "Vérifier à nouveau" }).click();
     await expect(blocages).toContainText("Plus aucun programme ne bloque");
@@ -1235,5 +1238,23 @@ test("icône dossier : ouvre l’emplacement par sa règle et sa clé, jamais pa
   expect(appel?.args).toMatchObject({ regle: "npm" });
   expect(Object.keys(appel?.args ?? {}).sort()).toEqual(["cle", "regle"]);
   expect(JSON.stringify(appel?.args)).not.toContain("\\\\");
+  expect(erreurs).toEqual([]);
+});
+
+test("interrupteur « Cocher ce qui se recrée seul » : décoche puis recoche, retenu au lancement suivant (spec 028)", async ({ page }) => {
+  const erreurs = erreursConsole(page);
+  await page.goto("/#vider");
+  await finDeMesure(page);
+  const interrupteur = page.getByRole("switch", { name: "Cocher ce qui se recrée seul" });
+  await expect(interrupteur).toBeChecked();
+  await expect(page.getByLabel("Cocher Cache npm")).toBeChecked();
+  await interrupteur.uncheck();
+  await expect(page.getByLabel("Cocher Cache npm")).not.toBeChecked();
+  await page.reload();
+  await finDeMesure(page);
+  await expect(page.getByRole("switch", { name: "Cocher ce qui se recrée seul" })).not.toBeChecked();
+  await expect(page.getByLabel("Cocher Cache npm")).not.toBeChecked();
+  await page.getByRole("switch", { name: "Cocher ce qui se recrée seul" }).check();
+  await expect(page.getByLabel("Cocher Cache npm")).toBeChecked();
   expect(erreurs).toEqual([]);
 });

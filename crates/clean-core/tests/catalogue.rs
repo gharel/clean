@@ -237,6 +237,10 @@ fn nouveaux_caches_de_la_spec_028() {
         r"Jeux\Steam\appcache\httpcache\x",
         r"Jeux\Steam\userdata\1\config.vdf",
         r"Utilisateur\AppData\Local\pnpm-cache\metadata\x",
+        r"Utilisateur\AppData\Local\hermes\cache\images\a.png",
+        r"Utilisateur\AppData\Local\hermes\logs\agent.log",
+        r"Utilisateur\AppData\Local\hermes\sessions\s.json",
+        r"Utilisateur\AppData\Local\hermes\state.db",
     ] {
         b.fichier(relatif, b"x");
     }
@@ -264,6 +268,8 @@ fn nouveaux_caches_de_la_spec_028() {
     contient("steam-caches", r"Steam\htmlcache");
     contient("steam-caches", r"appcache\httpcache");
     contient("pnpm", "pnpm-cache");
+    contient("hermes", r"hermes\logs");
+    contient("hermes-medias", r"cache\images");
     let tout: Vec<String> =
         catalogue.regles.iter().flat_map(|r| vus(&r.id)).map(|c| c.display().to_string().to_lowercase()).collect();
     for jamais in [
@@ -274,6 +280,8 @@ fn nouveaux_caches_de_la_spec_028() {
         "opencode.db",
         r"\data\projects",
         r"\userdata",
+        r"hermes\sessions",
+        r"hermes\state.db",
     ] {
         assert!(!tout.iter().any(|c| c.contains(jamais)), "{jamais} ne doit jamais être proposé");
     }

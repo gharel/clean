@@ -2,9 +2,9 @@
 id = "hermes"
 famille = "ia"
 nom = "Hermes : caches et téléchargements"
-explication = "Outils, paquets et fichiers audio que l’agent Hermes télécharge ou produit pour travailler."
+explication = "Outils, paquets, navigateur de travail, fichiers audio et journaux que l’agent Hermes télécharge ou produit pour travailler."
 niveau = "a-verifier"
-consequence = "Hermes retélécharge ses outils et paquets au prochain usage. Ses sessions, réglages et données restent en place."
+consequence = "Hermes retélécharge ses outils et paquets au prochain usage ; les anciens journaux sont perdus. Ses sessions, réglages et données restent en place."
 methode = "contenu"
-emplacements = ['%LOCALAPPDATA%\hermes\cache\uv', '%LOCALAPPDATA%\hermes\cache\pnpm', '%LOCALAPPDATA%\hermes\cache\partials', '%LOCALAPPDATA%\hermes\bootstrap-cache', '%LOCALAPPDATA%\hermes\audio_cache']
+emplacements = ['%LOCALAPPDATA%\hermes\cache\uv', '%LOCALAPPDATA%\hermes\cache\pnpm', '%LOCALAPPDATA%\hermes\cache\partials', '%LOCALAPPDATA%\hermes\bootstrap-cache', '%LOCALAPPDATA%\hermes\audio_cache', '%LOCALAPPDATA%\hermes\cache\browser-use', '%LOCALAPPDATA%\hermes\cache\terminal', '%LOCALAPPDATA%\hermes\logs']
 programmes = ["hermes.exe"]

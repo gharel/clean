@@ -16,6 +16,7 @@ import {
   NIVEAUX,
   nettoyerCoches,
   regle,
+  reglerCocherRecree,
   reglerMasquerVides,
   reprendreOuverture,
   sauverSelection,
@@ -401,6 +402,8 @@ export function preparerDepuisBilan() {
 export function rendreVider() {
   const interrupteur = $<HTMLInputElement>("#masquer-vides");
   if (interrupteur) interrupteur.checked = etat.masquerVides;
+  const recree = $<HTMLInputElement>("#cocher-recree");
+  if (recree) recree.checked = etat.cocherRecree;
   rendreNote();
   rendreDisque();
   rendreNiveaux();
@@ -544,7 +547,7 @@ function carteBloquants(a: ApercuVue) {
     // Sans fenêtre (spec 028) : souvent resté en arrière-plan après avoir fermé sa fenêtre.
     const fond = b.fermable
       ? ""
-      : `<small class="bloquants__fond">Tourne sans fenêtre, sans doute en arrière-plan. Quittez-le depuis son icône près de l’horloge (clic droit, Quitter) ou depuis le Gestionnaire des tâches, puis cliquez sur «\u00a0Vérifier à nouveau\u00a0».</small>`;
+      : `<small class="bloquants__fond">Tourne sans fenêtre, en arrière-plan. Un navigateur reste actif tant que son réglage «\u00a0Continuer à exécuter les applications en arrière-plan\u00a0» est allumé (Paramètres, Système), et peut se relancer seul à l’ouverture de session (écran Démarrage). Éteignez ce réglage, quittez-le depuis son icône près de l’horloge ou le Gestionnaire des tâches, puis cliquez sur «\u00a0Vérifier à nouveau\u00a0».</small>`;
     return `<li><span><strong>${echapper(b.nom)}</strong>${exemplaires}<small>${retient}</small>${fond}</span>${etat}</li>`;
   });
   const fermables = a.bloquants.filter((b) => b.fermable).length;
@@ -553,6 +556,9 @@ function carteBloquants(a: ApercuVue) {
       ? `<button type="button" class="ui-btn" data-action="fermer-bloquants">Fermer ${fermables > 1 ? "les programmes" : "le programme"}</button>`
       : "",
     `<button type="button" class="ui-btn ui-btn--outline" data-action="reverifier">Vérifier à nouveau</button>`,
+    fermables < a.bloquants.length
+      ? `<button type="button" class="ui-btn ui-btn--outline" data-action="gestionnaire">Ouvrir le Gestionnaire des tâches</button>`
+      : "",
     `<button type="button" class="ui-btn ui-btn--outline" data-action="laisser-de-cote">Laisser ces éléments de côté</button>`,
   ].join("");
   const note = fermables
@@ -826,6 +832,13 @@ export function brancherVider(apresAction: () => Promise<void>) {
   rafraichir = apresAction;
   document.addEventListener("change", (e) => {
     const c = e.target as HTMLInputElement;
+    if (c.id === "cocher-recree") {
+      reglerCocherRecree(c.checked);
+      sauverSelection();
+      rendreFamilles();
+      rendreAction();
+      return;
+    }
     if (c.id === "masquer-vides") {
       reglerMasquerVides(c.checked);
       rendreFamilles();
@@ -873,6 +886,12 @@ export function brancherVider(apresAction: () => Promise<void>) {
       void ouvrirApercu(sourceCatalogue);
     } else if (b.dataset.action === "relancer") {
       void mesurer();
+    } else if (b.dataset.action === "gestionnaire") {
+      api.ouvrirOutil("gestionnaire-processus").catch((err) => {
+        const statut = $("#statut-vider");
+        statut.dataset.message = "1";
+        statut.innerHTML = alerte("Gestionnaire des tâches non ouvert", echapper(String(err)));
+      });
     } else if (b.dataset.emplacement) {
       void ouvrirEmplacement(b.dataset.emplacement, b.dataset.emplacementCle ?? "");
     } else if (b.dataset.lien) {

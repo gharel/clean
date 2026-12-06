@@ -59,6 +59,8 @@ export interface Etat {
   ouverts: Set<string>;
   /** Lignes et emplacements à 0 octet cachés (spec 026, retenu). */
   masquerVides: boolean;
+  /** « Se recrée seul » coché d'office (spec 028, retenu). */
+  cocherRecree: boolean;
 }
 
 export const etat: Etat = {
@@ -78,11 +80,28 @@ export const etat: Etat = {
   decoches: new Set(),
   ouverts: new Set(),
   masquerVides: lire("clean:masquer-vides", true),
+  cocherRecree: lire("clean:cocher-recree", true),
 };
 
 export function reglerMasquerVides(oui: boolean) {
   etat.masquerVides = oui;
   ecrire("clean:masquer-vides", oui);
+}
+
+/** L'interrupteur « Cocher ce qui se recrée seul » : coche ou décoche d'un coup les caches et
+ * builds qui se recréent (jamais un build de projet actif ; un projet dormant reste coché). */
+export function reglerCocherRecree(oui: boolean) {
+  etat.cocherRecree = oui;
+  ecrire("clean:cocher-recree", oui);
+  for (const r of etat.regles) {
+    if (r.niveau !== "se-recree") continue;
+    for (const e of choisissables(r.id)) {
+      if (e.projet_modifie !== null && !e.dormant) continue;
+      const cle = cleDe(r.id, e);
+      if (oui) cocher(cle, true);
+      else if (!e.dormant) etat.coches.delete(cle);
+    }
+  }
 }
 
 export const regle = (id: string) => etat.regles.find((r) => r.id === id);
@@ -181,7 +200,7 @@ export function appliquerSelection() {
     for (const e of choisissables(r.id)) {
       const cle = cleDe(r.id, e);
       // Un dossier de build d'un projet actif n'est jamais coché d'office : seulement s'il dort.
-      const recree = r.niveau === "se-recree" && e.projet_modifie === null;
+      const recree = etat.cocherRecree && r.niveau === "se-recree" && e.projet_modifie === null;
       const office = e.dormant || (avecRetenues && (recree || retenues.has(cle)));
       if (office && !etat.decoches.has(cle)) etat.coches.add(cle);
     }

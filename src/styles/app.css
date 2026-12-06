@@ -173,7 +173,8 @@ main { flex: 1; width: 100%; max-width: 1100px; padding: 24px 16px calc(96px + v
 .filtres { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .defile { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
 .defile .ui-tabs__trigger { flex: none; white-space: nowrap; }
-.interrupteur { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; margin-left: auto; font-size: var(--text-sm); cursor: pointer; }
+.interrupteurs { display: flex; flex-wrap: wrap; gap: 0 20px; margin-left: auto; }
+.interrupteur { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; font-size: var(--text-sm); cursor: pointer; }
 /* Sélection du Nettoyage (spec 026) : sur les emplacements affichés, retenue d'un lancement à l'autre. */
 .selection { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-top: -12px; }
 .selection__boutons { display: flex; flex-wrap: wrap; gap: 8px; }

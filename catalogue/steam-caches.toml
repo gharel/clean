@@ -1,9 +1,12 @@
 id = "steam-caches"
 famille = "jeux"
 nom = "Steam : caches du client"
-explication = "Pages de la boutique et de la communauté gardées par le navigateur intégré de Steam, et fichiers de téléchargement déjà installés."
+explication = "Pages de la boutique et de la communauté gardées par le navigateur intégré de Steam, images de la bibliothèque et fichiers de téléchargement déjà installés. Installé dans Program Files, Steam vide ces derniers lui-même : Clean ouvre son outil."
 niveau = "se-recree"
 consequence = "Steam recrée ses caches à son prochain lancement, un peu plus lent ; vos jeux et sauvegardes ne sont jamais touchés."
 methode = "contenu"
-emplacements = ['%LOCALAPPDATA%\Steam\htmlcache', '%STEAM_PATH%\appcache\httpcache', '%STEAM_PATH%\depotcache', '%STEAM_PATH%\logs', '%STEAM_PATH%\dumps']
+emplacements = ['%LOCALAPPDATA%\Steam\htmlcache', '%STEAM_PATH%\appcache\httpcache', '%STEAM_PATH%\depotcache', '%STEAM_PATH%\logs', '%STEAM_PATH%\dumps', '%STEAM_PATH%\appcache\librarycache']
 programmes = ["steam.exe", "steamwebhelper.exe"]
+# Steam installé dans Program Files : ses caches y restent hors d’atteinte de Clean ; Steam les vide lui-même.
+lien = "steam://flushconfig"
+lien_texte = "Vider le cache de téléchargement avec Steam"

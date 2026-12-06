@@ -1,0 +1,10 @@
+# Source : dossier de données de Hermes Agent (cache\documents, images, screenshots, videos, audio)
+id = "hermes-medias"
+famille = "ia"
+nom = "Hermes : documents et médias reçus"
+explication = "Copies des pièces jointes que l’agent Hermes reçoit ou produit pendant les conversations : documents, images, captures d’écran, vidéos et sons."
+niveau = "a-verifier"
+consequence = "Attention : ce sont parfois vos seuls exemplaires de fichiers envoyés à l’agent ou créés par lui. Les conversations qui y renvoient ne pourront plus les rouvrir. Restaurez depuis la corbeille si besoin."
+methode = "contenu"
+emplacements = ['%LOCALAPPDATA%\hermes\cache\documents', '%LOCALAPPDATA%\hermes\cache\images', '%LOCALAPPDATA%\hermes\cache\screenshots', '%LOCALAPPDATA%\hermes\cache\videos', '%LOCALAPPDATA%\hermes\cache\audio']
+programmes = ["hermes.exe"]
