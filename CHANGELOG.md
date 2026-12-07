@@ -2,6 +2,11 @@
 
 Ce qui change pour vous, version par version. Les versions sont publiées sur la page [Releases](https://github.com/gharel/clean/releases) du dépôt.
 
+## 0.9.1 (8 décembre 2026)
+
+- **Espace disque** : le classement s'intitule « Les plus gros dossiers de C: ».
+- **Programmes** : le graphique des installations par mois se lit mieux. Il commence au premier mois connu (6 mois au moins) au lieu de 24 mois presque vides, les colonnes sont plus larges, et le sommet ne porte plus que le nombre, sans déborder de la carte ; le détail reste au survol.
+
 ## 0.9.0 (6 décembre 2026)
 
 - **Usage des logiciels** : l'écran Programmes commence par une vue d'ensemble (nombre de programmes et d'applis du Store, place mesurée, place par catégorie, installations par mois sur deux ans, les 10 plus gros). Chaque programme dit quand il a été lancé pour la dernière fois et combien de fois, d'après l'historique du menu Démarrer de Windows (ou, pour une appli du Store, la date de son dossier, dite approximative) ; une date inconnue n'est jamais devinée. Un tri « Dernière utilisation » et un filtre « Pas utilisés depuis 3 mois, 6 mois, 1 an » ou « Avec un conseil ». Des conseils, jamais une note : préinstallé et souvent inutile, fait doublon avec un autre programme du même rôle (deux outils de compression, deux lecteurs PDF…), pas utilisé depuis plus de 6 mois ; un composant dont d'autres programmes ont besoin est dit « Utile à d'autres programmes ». Le Bilan compte les programmes pas utilisés depuis 6 mois. Un antivirus désinstallé qui reste inscrit dans Sécurité Windows est signalé, avec la commande à lancer vous-même en administrateur si l'outil de son éditeur n'a pas suffi : Clean ne la lance jamais. `clean programmes --stats` donne les mêmes chiffres.

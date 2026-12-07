@@ -219,7 +219,7 @@ function rendreFil() {
     })
     .join("");
   const plusGros = n.elements[0];
-  $("#titre-plus-gros").textContent = `Les plus gros de ${n.fil.length > 1 ? n.fil[n.fil.length - 1]?.nom : volumeCourt(n.chemin)}`;
+  $("#titre-plus-gros").textContent = `Les plus gros dossiers de ${n.fil.length > 1 ? n.fil[n.fil.length - 1]?.nom : volumeCourt(n.chemin)}`;
   $("#total-niveau").textContent = `${taille(n.taille)}, ${nombre(n.elements.length + n.autres)} ${pluriel(n.elements.length + n.autres, "élément", "éléments")}`;
   $("#carte").setAttribute(
     "aria-label",

@@ -72,5 +72,10 @@ describe("usage des logiciels (spec 029)", () => {
     expect(m.points.map((x) => x.valeur)).toEqual([0, 2, 0]);
     expect(m.points[1].etiquette).toBe("nov. 2026");
     expect(m.approximatives).toBe(1);
+    const court = parMois(liste, new Date(MAINTENANT), 24, 4);
+    expect(court.points).toHaveLength(4);
+    expect(court.points.map((x) => x.valeur)).toEqual([0, 0, 2, 0]);
+    expect(court.points[2].court).toBe("2");
+    expect(parMois([], new Date(MAINTENANT)).points).toHaveLength(6);
   });
 });

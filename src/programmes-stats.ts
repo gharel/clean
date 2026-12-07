@@ -60,7 +60,7 @@ const MOIS_COURTS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", 
 
 /** Les installations par mois sur les `mois` derniers, le mois en cours en dernier ; et combien
  * de dates sont approximatives. */
-export function parMois(liste: ProgrammeVue[], maintenant = new Date(), mois = 24): { points: Colonne[]; approximatives: number } {
+export function parMois(liste: ProgrammeVue[], maintenant = new Date(), mois = 24, minimum = 6): { points: Colonne[]; approximatives: number } {
   const compte = new Map<string, number>();
   let approximatives = 0;
   for (const p of liste) {
@@ -78,9 +78,12 @@ export function parMois(liste: ProgrammeVue[], maintenant = new Date(), mois = 2
       etiquette: `${MOIS_COURTS[d.getMonth()]}\u00a0${d.getFullYear()}`,
       valeur: n,
       texte: `${nombre(n)} ${n > 1 ? "installations" : "installation"}`,
+      court: nombre(n),
     });
   }
-  return { points, approximatives };
+  // Les mois d'avant la première installation connue n'apprennent rien : on commence là (6 mois au moins).
+  const premier = points.findIndex((x) => x.valeur > 0);
+  return { points: premier < 0 ? points.slice(-minimum) : points.slice(Math.min(premier, points.length - minimum)), approximatives };
 }
 
 export interface Resume {

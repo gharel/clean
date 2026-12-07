@@ -98,6 +98,8 @@ export interface Colonne {
   valeur: number;
   /** Le chiffre en clair (« 1,2 Go »), pour l'info-bulle et le nom accessible. */
   texte: string;
+  /** Le chiffre seul, au sommet de la plus haute colonne (par défaut `texte`). */
+  court?: string;
 }
 
 /**
@@ -110,7 +112,7 @@ export function colonnes(o: { points: Colonne[]; nom: string }): string {
   const cols = o.points
     .map((p, i) => {
       const hauteur = max && p.valeur > 0 ? Math.max(0.04, p.valeur / max) : 0;
-      const chiffre = i === indiceMax ? `<span class="g-colonnes__chiffre">${echapper(p.texte)}</span>` : "";
+      const chiffre = i === indiceMax ? `<span class="g-colonnes__chiffre">${echapper(p.court ?? p.texte)}</span>` : "";
       return `<li title="${echapper(`${p.etiquette}\u00a0: ${p.texte}`)}"><span class="g-colonnes__barre" style="height:${pc(hauteur)}">${chiffre}</span></li>`;
     })
     .join("");
