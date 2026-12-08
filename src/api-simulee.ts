@@ -149,6 +149,8 @@ interface Faux {
 const U = String.raw`C:\Users\Utilisateur`;
 const L = String.raw`${U}\AppData\Local`;
 const il_y_a = (jours: number) => maintenant() - jours * 86400;
+/** Une entrée « du jour » : jamais avant minuit local, même si l'on regarde juste après minuit. */
+const aujourdhui = (jours: number) => Math.max(il_y_a(jours), Math.floor(new Date().setHours(0, 0, 0, 0) / 1000) + 60);
 const un = (chemin: string, taille: number, fichiers: number, jours: number): Faux[] => [{ chemin, taille, fichiers, jours }];
 
 let donnees: Record<string, Faux[]> = {
@@ -295,11 +297,11 @@ const journal: EntreeJournal[] =
         { horodatage: il_y_a(3), regle: "temp", nom: "Fichiers temporaires", action: "corbeille", detail: null, deplace: 0.8e9, saute: 1.2e8, libere: 0 },
         { horodatage: il_y_a(1), regle: "huggingface", nom: "Modèles Hugging Face", action: "corbeille", detail: null, deplace: 12.4e9, saute: 0, libere: 0 },
         // Spec 027 : un long détail reste sous le nom, le résultat tient sur une ligne.
-        { horodatage: il_y_a(0.5), regle: "majs", nom: "Appli d’exemple", action: "mis-a-jour", detail: "2.7.3.0 → 3.0.5 : échec, droits administrateur requis : mettez-la à jour depuis le Microsoft Store ou le site de l’éditeur, puis relancez la recherche.", deplace: 0, saute: 0, libere: 0 },
-        { horodatage: il_y_a(0.4), regle: "programmes", nom: "Outil B", action: "desinstalle", detail: "Assistant de l’éditeur terminé.", deplace: 0, saute: 0, libere: 0 },
+        { horodatage: aujourdhui(0.5), regle: "majs", nom: "Appli d’exemple", action: "mis-a-jour", detail: "2.7.3.0 → 3.0.5 : échec, droits administrateur requis : mettez-la à jour depuis le Microsoft Store ou le site de l’éditeur, puis relancez la recherche.", deplace: 0, saute: 0, libere: 0 },
+        { horodatage: aujourdhui(0.4), regle: "programmes", nom: "Outil B", action: "desinstalle", detail: "Assistant de l’éditeur terminé.", deplace: 0, saute: 0, libere: 0 },
         // Spec 030 : un nettoyage de 15 règles dans la même minute, puis une file de 6 mises à jour dont 1 échec.
         ...nettoyageSimule(il_y_a(2)),
-        ...fileSimulee(il_y_a(0.2)),
+        ...fileSimulee(aujourdhui(0.2)),
       ]
     : [];
 
