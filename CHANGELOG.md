@@ -2,6 +2,11 @@
 
 Ce qui change pour vous, version par version. Les versions sont publiées sur la page [Releases](https://github.com/gharel/clean/releases) du dépôt.
 
+## 0.11.0 (8 décembre 2026)
+
+- **Démarrage** : toutes les entrées se règlent désormais, plus seulement celles de votre compte. Les tâches planifiées de votre compte s'activent et se désactivent sans droits ; les entrées de tout le PC et les autres tâches passent par l'invite de Windows, annoncée avant le clic. « Désactiver les entrées conseillées » et « Tout réactiver » règlent tout d'un coup, avec la liste avant de valider et une seule invite. Les tâches de Windows et quelques entrées utiles (antivirus, son, pavé tactile, stockage) restent intouchables, avec un cadenas. Rien n'est jamais retiré, chaque changement est noté au journal. « Ouvrir le Planificateur de tâches » rejoint « Ouvrir le Gestionnaire des tâches ».
+- **Sécurité, ports en écoute** : chaque écoute a un avis, « Normal », « Attendu » ou « À vérifier », avec ce que c'est (partage de fichiers, Bureau à distance, Steam, serveur de développement…), les services de Windows concernés, l'éditeur du programme et quoi faire : couper le Bureau à distance, limiter une base de données à ce PC, désinstaller un programme inconnu depuis Programmes, ou l'arrêter tout de suite dans le Gestionnaire des tâches. Des boutons mènent au programme dans Programmes, à son entrée dans Démarrage et aux Services de Windows. Ce qui est normal est replié.
+
 ## 0.10.1 (8 décembre 2026)
 
 - **Dépôts git** : l'icône du dossier est alignée sur le nom du dépôt, en tête de chaque carte.
