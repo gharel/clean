@@ -2,7 +2,7 @@
 
 Ce qui change pour vous, version par version. Les versions sont publiées sur la page [Releases](https://github.com/gharel/clean/releases) du dépôt.
 
-## 0.9.1 (8 décembre 2026)
+## 0.9.2 (8 décembre 2026)
 
 - **Espace disque** : le classement s'intitule « Les plus gros dossiers de C: ».
 - **Programmes** : le graphique des installations par mois se lit mieux. Il commence au premier mois connu (6 mois au moins) au lieu de 24 mois presque vides, les colonnes sont plus larges, et le sommet ne porte plus que le nombre, sans déborder de la carte ; le détail reste au survol.
