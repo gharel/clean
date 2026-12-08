@@ -127,7 +127,7 @@ test.describe("Navigation", () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto("/#programmes");
     const nav = page.locator(".laterale .nav");
-    await expect(nav.locator("a")).toHaveCount(10);
+    await expect(nav.locator("a")).toHaveCount(11);
     await expect(nav.getByRole("link", { name: "Programmes" })).toHaveAttribute("aria-current", "page");
     await nav.getByRole("link", { name: "Mises à jour" }).click();
     await expect(page.locator("#ecran-maj")).toBeVisible();
@@ -849,8 +849,8 @@ test.describe("Visuels (spec 017)", () => {
       "aria-label",
       "Entrées au démarrage\u00a0: Désactivables 3, À vous de voir 1, À laisser actifs 4, Déjà désactivées 1",
     );
-    await expect(page.locator("details.entree__commande")).toHaveCount(9);
-    await expect(page.locator("details.entree__commande[open]")).toHaveCount(1);
+    await expect(page.locator("details.entree__commande:not(.entree__retrait)")).toHaveCount(9);
+    await expect(page.locator("details.entree__commande:not(.entree__retrait)[open]")).toHaveCount(1);
     const steam = page.locator('.entree[data-id="hkcu-run:Steam"]');
     await steam.locator("summary").click();
     await page.getByRole("switch", { name: "Lancer Steam à l’ouverture de session" }).click();
@@ -1267,6 +1267,79 @@ test.describe("Entrées de démarrage orphelines (spec 032)", () => {
       await page.locator(".entree__retrait summary").first().click();
       expect(await deborde(page)).toBe(false);
       expect(await axe(page, "#ecran-demarrage")).toEqual([]);
+    });
+  }
+});
+
+test.describe("Dépôts git (spec 033)", () => {
+  test("toutes les sortes d’état : seules les copies fusionnées sont cochées, les raisons dites", async ({ page }) => {
+    const erreurs = erreursConsole(page);
+    await page.goto("/?scenario=depots#depots");
+    const liste = page.locator("#liste-depots");
+    await expect(liste.locator(".depot")).toHaveCount(3);
+    await expect(page.locator("#resume-depots")).toContainText("3 dépôts");
+    await expect(page.getByLabel("Cocher tache-rapide")).toBeChecked();
+    await expect(page.getByLabel("Cocher export-pdf")).toBeChecked();
+    await expect(page.getByLabel("Cocher ancienne-tache")).toBeChecked();
+    await expect(page.getByLabel("Cocher la branche claude/menu-mobile")).not.toBeChecked();
+    await expect(page.getByLabel("Cocher brouillon")).toHaveCount(0);
+    await expect(page.getByLabel("Cocher refonte")).toHaveCount(0);
+    await expect(page.getByLabel("Cocher la branche codex/tri-liste")).toHaveCount(0);
+    await expect(liste).toContainText("3 fichiers modifiés");
+    await expect(liste).toContainText("En cours : touchée");
+    await expect(liste).toContainText("Verrouillée par git worktree lock");
+    await expect(liste).toContainText("Pas de branche par défaut trouvée");
+    await expect(page.locator("#depots-action-texte")).toContainText("3 éléments cochés");
+    expect(await axe(page)).toEqual([]);
+    expect(erreurs).toEqual([]);
+  });
+
+  test("aperçu, clés envoyées, journal et « Remettre la branche » ; le Bilan reprend la place", async ({ page }) => {
+    await page.goto("/?scenario=depots#depots");
+    await page.getByLabel("Cocher ancienne-tache").uncheck();
+    await page.getByLabel("Cocher export-pdf").uncheck();
+    await page.getByLabel("Cocher la branche claude/menu-mobile").check();
+    await page.locator("#depots-ouvrir-apercu").click();
+    const dlg = page.locator("#dlg-depots");
+    await expect(dlg).toBeVisible();
+    await expect(dlg).toContainText("tache-rapide");
+    await expect(dlg).toContainText("Branche claude/menu-mobile de projet-a, dernier commit 3f9a1c2e");
+    await expect(dlg).toContainText("412 Mo");
+    expect(await axe(page, "#dlg-depots")).toEqual([]);
+    await dlg.getByRole("button", { name: "Retirer les éléments cochés" }).click();
+    await expect(dlg).toContainText("Dossier mis à la corbeille");
+    await expect(dlg).toContainText("git branch -d");
+    const envoi = (await appels(page)).find((a) => a.commande === "nettoyer_depots")?.args as { cles: string[] };
+    expect(envoi.cles).toHaveLength(2);
+    expect(envoi.cles.every((c) => /^(copie|branche)\|/.test(c))).toBe(true);
+    await dlg.getByRole("button", { name: "Fermer" }).click();
+    await expect(page.getByLabel("Cocher tache-rapide")).toHaveCount(0);
+    const carte = page.locator("#carte-branches-retirees");
+    await expect(carte).toBeVisible();
+    await carte.getByRole("button", { name: "Remettre la branche" }).click();
+    await expect(page.locator("#statut-depots")).toContainText("remise au commit 3f9a1c2e");
+    await expect(page.getByLabel("Cocher la branche claude/menu-mobile")).toBeVisible();
+
+    // Le Bilan reprend la dernière lecture : export-pdf et l’inscription disparue restent.
+    await page.locator('nav.nav a[data-ecran="bilan"]').first().click();
+    await expect(page.locator("#bilan-depots")).toContainText("2 copies de travail fusionnées, 1,2 Go");
+    await page.locator("#bilan-ouvrir-depots").click();
+    await expect(page.locator("#titre-depots")).toBeFocused();
+  });
+
+  test("git absent : l’écran le dit, rien n’est proposé", async ({ page }) => {
+    await page.goto("/?scenario=git-absent#depots");
+    await expect(page.locator("#liste-depots")).toContainText("git est introuvable");
+    await expect(page.locator("#depots-barre")).toBeHidden();
+    expect(await axe(page)).toEqual([]);
+  });
+
+  for (const largeur of [320, 1440]) {
+    test(`dépôts, ${largeur} px : sans débordement`, async ({ page }) => {
+      await page.setViewportSize({ width: largeur, height: 900 });
+      await page.goto("/?scenario=depots#depots");
+      await expect(page.locator("#liste-depots .depot")).toHaveCount(3);
+      expect(await deborde(page)).toBe(false);
     });
   }
 });

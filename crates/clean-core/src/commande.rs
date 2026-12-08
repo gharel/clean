@@ -30,8 +30,20 @@ impl Sortie {
 /// Lance `programme` sans fenêtre et attend sa fin. Au-delà du `delai`, ou dès que `annule` passe à
 /// vrai, le programme est arrêté et l'erreur est `TimedOut` ou `Interrupted`.
 pub fn executer(programme: &Path, arguments: &[String], delai: Duration, annule: &AtomicBool) -> io::Result<Sortie> {
+    executer_avec(programme, arguments, &[], delai, annule)
+}
+
+/// Comme [`executer`], avec des variables d'environnement en plus (`GIT_TERMINAL_PROMPT=0`…).
+pub fn executer_avec(
+    programme: &Path,
+    arguments: &[String],
+    env: &[(&str, &str)],
+    delai: Duration,
+    annule: &AtomicBool,
+) -> io::Result<Sortie> {
     let mut enfant = Command::new(programme)
         .args(arguments)
+        .envs(env.iter().copied())
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())

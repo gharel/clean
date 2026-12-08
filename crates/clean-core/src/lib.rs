@@ -22,6 +22,7 @@ pub mod eleve;
 pub mod fermeture;
 pub mod format;
 pub mod gestes;
+pub mod git;
 pub mod icones;
 pub mod journal;
 pub mod logiciels;

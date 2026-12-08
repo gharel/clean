@@ -958,3 +958,91 @@ fn le_dossier_d_un_emplacement_vient_du_catalogue() {
     assert!(m.service.dossier_emplacement("npm", &a.cle).is_err(), "clé d’une autre règle");
     assert!(m.service.dossier_emplacement("inconnue", &a.cle).is_err());
 }
+
+// ---------------------------------------------------------------------------------------------
+// Dépôts git (spec 033, ADR 0014), sur un vrai dépôt du bac à sable
+// ---------------------------------------------------------------------------------------------
+
+fn git(dossier: &Path, args: &[&str]) {
+    let s = std::process::Command::new("git")
+        .args(["-c", "user.name=Essai", "-c", "user.email=essai@exemple.invalid", "-c", "core.hooksPath=NUL"])
+        .args(["-c", "init.defaultBranch=main", "-c", "commit.gpgsign=false"])
+        .arg("-C")
+        .arg(dossier)
+        .args(args)
+        .env("GIT_AUTHOR_DATE", "2026-01-01T12:00:00")
+        .env("GIT_COMMITTER_DATE", "2026-01-01T12:00:00")
+        .output()
+        .unwrap();
+    assert!(s.status.success(), "git {args:?} : {}", String::from_utf8_lossy(&s.stderr));
+}
+
+/// Vieillit la date de modification d'un dossier (une copie de travail « touchée » il y a longtemps).
+fn vieillir_dossier(dossier: &Path) {
+    use std::os::windows::fs::OpenOptionsExt;
+    const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
+    const FILE_WRITE_ATTRIBUTES: u32 = 0x0100;
+    let f = fs::OpenOptions::new()
+        .access_mode(FILE_WRITE_ATTRIBUTES)
+        .custom_flags(FILE_FLAG_BACKUP_SEMANTICS)
+        .open(dossier)
+        .unwrap();
+    f.set_modified(std::time::SystemTime::UNIX_EPOCH + Duration::from_secs(1_760_000_000)).unwrap();
+}
+
+#[test]
+fn depots_copie_fusionnee_a_la_corbeille_branche_retiree_puis_remise() {
+    if clean_core::git::Git::trouver().is_none() {
+        eprintln!("git introuvable : test sauté");
+        return;
+    }
+    let m = monde("depots");
+    let depot = PathBuf::from(m.bac.sans_prefixe(r"Utilisateur\projets\site"));
+    fs::create_dir_all(&depot).unwrap();
+    git(&depot, &["init", "-q"]);
+    fs::write(depot.join("a.txt"), "a").unwrap();
+    git(&depot, &["add", "."]);
+    git(&depot, &["commit", "-q", "-m", "a"]);
+    git(&depot, &["branch", "fusionnee"]);
+    let copie = depot.join(r".claude\worktrees\tache");
+    git(&depot, &["worktree", "add", "-q", "-b", "claude/tache", copie.to_str().unwrap()]);
+    let modifiee = depot.join(r".claude\worktrees\brouillon");
+    git(&depot, &["worktree", "add", "-q", "-b", "claude/brouillon", modifiee.to_str().unwrap()]);
+    fs::write(modifiee.join("brouillon.txt"), "en cours").unwrap();
+    vieillir_dossier(&copie);
+    vieillir_dossier(&modifiee);
+
+    let vue = m.service.depots();
+    assert!(!vue.git_absent);
+    assert_eq!(vue.depots.len(), 1);
+    let d = &vue.depots[0];
+    assert_eq!(d.defaut.as_deref(), Some("main"));
+    let tache = d.copies.iter().find(|c| c.chemin.ends_with("tache")).unwrap();
+    assert!(tache.proposee, "{tache:?}");
+    let brouillon = d.copies.iter().find(|c| c.chemin.ends_with("brouillon")).unwrap();
+    assert!(!brouillon.proposee && brouillon.fichiers_modifies == 1);
+    let fusionnee = d.branches.iter().find(|b| b.nom == "fusionnee").unwrap();
+    assert!(fusionnee.proposee);
+    assert_eq!(vue.copies_proposees, 1);
+
+    // Une clé inconnue est refusée ; la copie modifiée n'est jamais retirée, même demandée.
+    assert!(m.service.nettoyer_depots(&["inconnue".into()]).is_err());
+    let r = m.service.nettoyer_depots(&[tache.cle.clone(), brouillon.cle.clone(), fusionnee.cle.clone()]).unwrap();
+    assert!(r.lignes[0].fait, "{:?}", r.lignes[0]);
+    assert!(!r.lignes[1].fait && r.lignes[1].message.contains("changé"), "{:?}", r.lignes[1]);
+    assert!(r.lignes[2].fait, "{:?}", r.lignes[2]);
+    assert!(!copie.exists(), "dossier à la corbeille");
+    assert!(modifiee.join("brouillon.txt").exists());
+    assert!(fs::read_dir(&m.corbeille).unwrap().count() >= 1);
+
+    let vue = m.service.depots();
+    assert!(!vue.depots[0].copies.iter().any(|c| c.chemin.ends_with("tache")), "inscription élaguée");
+    assert!(!vue.depots[0].branches.iter().any(|b| b.nom == "fusionnee"));
+    assert_eq!(vue.retirees.len(), 1);
+    m.service.remettre_branche(&vue.retirees[0].cle).unwrap();
+    let vue = m.service.depots();
+    assert!(vue.depots[0].branches.iter().any(|b| b.nom == "fusionnee"));
+    assert!(vue.retirees.is_empty());
+    let journal = m.service.journal();
+    assert!(journal.iter().any(|e| e.regle == "depots" && e.nom == "Dépôts git" && e.action == "corbeille"));
+}

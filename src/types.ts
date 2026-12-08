@@ -199,6 +199,9 @@ export interface EntreeJournal {
     | "demarrage-retire"
     | "demarrage-remis"
     | "demarrage-non-retire"
+    | "branche-retiree"
+    | "branche-remise"
+    | "branche-non-retiree"
     | "mis-a-jour"
     | "geste"
     | "fermeture";
@@ -462,6 +465,8 @@ export interface BilanVue {
   corbeille: number | null;
   total_retire: number;
   logiciels_cherches_le: number | null;
+  /** Les copies de travail fusionnées, d’après la dernière lecture de la session (spec 033). */
+  depots?: { place: number; copies: number; lu_le: number } | null;
 }
 
 export type EtatSante = "sain" | "avertissement" | "defaillant" | "inconnu";
@@ -623,6 +628,65 @@ export interface RetireeDemarrage {
   horodatage: number;
   /** Valeur du registre : « Remettre l’entrée » ; sinon un raccourci, dans la corbeille. */
   remettable: boolean;
+}
+
+// ---------- Dépôts git (spec 033) ----------
+
+export type EtatCopieDepot = "dossier-disparu" | "fusionnee" | "modifiee" | "non-fusionnee" | "en-cours" | "verrouillee";
+export type EtatBrancheDepot = "fusionnee" | "distante-disparue" | "non-fusionnee";
+
+export interface CopieDepot {
+  cle: string;
+  chemin: string;
+  branche: string | null;
+  etat: EtatCopieDepot;
+  fichiers_modifies: number;
+  touchee_le: number | null;
+  taille: number;
+  proposee: boolean;
+}
+
+export interface BrancheDepot {
+  cle: string;
+  nom: string;
+  sha: string;
+  date: number;
+  sujet: string;
+  etat: EtatBrancheDepot;
+  proposee: boolean;
+}
+
+export interface DepotVue {
+  nom: string;
+  chemin: string;
+  defaut: string | null;
+  synchronise_le: number | null;
+  copies: CopieDepot[];
+  branches: BrancheDepot[];
+  erreur: string | null;
+}
+
+export interface BrancheRetiree {
+  cle: string;
+  depot: string;
+  nom: string;
+  sha: string;
+  horodatage: number;
+}
+
+export interface DepotsVue {
+  git_absent: boolean;
+  racines: string[];
+  depots: DepotVue[];
+  place_proposee: number;
+  copies_proposees: number;
+  branches_proposees: number;
+  retirees: BrancheRetiree[];
+}
+
+export interface ResultatDepots {
+  lignes: { nom: string; fait: boolean; message: string }[];
+  libere: number;
 }
 
 export interface DemarrageVue {
@@ -885,6 +949,9 @@ export interface Api {
   /** Retire une entrée dont le programme est introuvable ; rend la phrase à afficher. */
   retirerDemarrage(id: string): Promise<string>;
   remettreDemarrage(id: string): Promise<string>;
+  depots(): Promise<DepotsVue>;
+  nettoyerDepots(cles: string[]): Promise<ResultatDepots>;
+  remettreBranche(cle: string): Promise<string>;
   chercherLogiciels(accepterSources: boolean): Promise<LogicielsVue>;
   annulerLogiciels(): Promise<void>;
   nePlusProposer(id: string, oui: boolean): Promise<void>;

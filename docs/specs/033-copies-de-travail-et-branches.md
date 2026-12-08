@@ -1,6 +1,6 @@
 # 033 : copies de travail et branches git
 
-- Statut : proposée le 8 décembre 2026
+- Statut : codée le 8 décembre 2026 (proposée le même jour). Écarts : voir les notes de livraison.
 - Étape : 4 (docs/PLAN.md § 6)
 - Contexte : spec 007 (dossiers de projets), règle `claude-worktrees`, ADR 0002, ADR 0014 (lire les dépôts par l'exécutable git)
 
@@ -46,4 +46,13 @@ Vous demandez un scan, dans l'application, des copies de travail et des branches
 
 ## Notes de livraison
 
-(à remplir)
+- Cœur : `git.rs` lance le git de l'utilisateur (PATH, puis les dossiers d'installation de Git for Windows), avec `-c core.fsmonitor=false -c core.hooksPath=NUL --no-optional-locks` et `GIT_TERMINAL_PROMPT=0` ; sept lectures et trois gestes constants (`worktree prune`, `branch -d --end-of-options`, `branch --end-of-options <nom> <sha>` pour remettre), nom de branche et SHA validés avant ; test qui lit les sources (ni réseau, ni `-D`, ni `--force`, ni `reset`, ni `clean`). `commande::executer_avec` passe l'environnement.
+- « Commits non poussés » n'est pas un état à part : une copie dont la pointe n'est pas contenue dans la branche par défaut est « Non fusionnée », jamais proposée. « Verrouillée » (`git worktree lock`) s'ajoute aux états.
+- Les dépôts sont cherchés dans les dossiers de projets des Réglages (spec 007), sinon dans le profil de l'utilisateur, sur 4 niveaux, sans traverser ni lien ni jonction, sans les dossiers cachés, `AppData`, `node_modules` ni les dossiers synchronisés.
+- Les branches fusionnées sont proposées mais **pas cochées d'office** (une branche ne libère pas de place) ; les copies fusionnées et les inscriptions disparues le sont.
+- Le Bilan ne reprend les dépôts qu'après une lecture faite dans la session (lire tous les dépôts à l'ouverture coûterait plusieurs secondes).
+- « Remettre la branche » est dans l'écran Dépôts git (carte « Branches retirées par Clean »), d'après le journal ; il refuse si le nom est pris.
+- La règle `claude-worktrees` passe en information et renvoie à l'écran.
+- `clean depots [dossier] [--json]`, code de sortie 4 sans git.
+- Faux cœur : `src/api-simulee-depots.ts`, scénarios `depots` et `git-absent`.
+- Reste : une passe sur les vrais dossiers de projets de ce PC, aperçu relu avec l'utilisateur avant tout geste.

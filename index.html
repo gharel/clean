@@ -22,6 +22,7 @@
       <a href="#vider" data-ecran="vider"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/><path d="M13 6h8"/><path d="M13 12h8"/><path d="M13 18h8"/></svg>Nettoyage<span class="nav__compte" id="nav-recuperable"></span></a>
       <a href="#disque" data-ecran="disque"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/></svg>Espace disque</a>
       <a href="#doublons" data-ecran="doublons"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>Doublons</a>
+      <a href="#depots" data-ecran="depots"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><line x1="6" x2="6" y1="3" y2="15"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></svg>Dépôts git</a>
       <a href="#programmes" data-ecran="programmes"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z"/><path d="M12 22V12"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="m7.5 4.27 9 5.15"/></svg>Programmes</a>
       <p class="nav__groupe">Accélérer</p>
       <a href="#vitesse" data-ecran="vitesse"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></svg>Vitesse</a>
@@ -76,7 +77,8 @@
             <p id="bilan-vider" aria-live="polite"></p>
             <div id="bilan-espace"></div>
             <div class="bilan__analyses"><div class="quand-ligne"><p class="ui-note quand"><span data-quand="nettoyage"></span></p><div class="progres" data-progres="nettoyage" hidden></div></div></div>
-            <div><button type="button" class="ui-btn" data-action="voir-a-vider">Préparer le nettoyage</button></div>
+            <p class="ui-note" id="bilan-depots" hidden></p>
+            <div class="bilan__boutons"><button type="button" class="ui-btn" data-action="voir-a-vider">Préparer le nettoyage</button><button type="button" class="ui-btn ui-btn--outline" data-aller="depots" id="bilan-ouvrir-depots" hidden>Ouvrir Dépôts git</button></div>
           </section>
           <section class="ui-card bilan__carte" aria-labelledby="titre-bilan-maj">
             <h2 class="ui-card__title" id="titre-bilan-maj"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/></svg>Mises à jour</h2>
@@ -392,6 +394,32 @@
         <p><a href="#reglages" data-ne-fait-pas class="lien">Pratiques refusées par Clean, et pourquoi</a></p>
       </section>
 
+      <section class="ecran" id="ecran-depots" aria-labelledby="titre-depots" hidden>
+        <div class="ecran__tete">
+          <div>
+            <h1 id="titre-depots">Dépôts git</h1>
+            <p class="ui-note">Copies de travail et branches de vos dossiers de projets, lues par git sans réseau. Seul ce qui est fusionné, sans fichier modifié ni travail récent, est proposé.</p>
+          </div>
+          <div class="ecran__actions">
+            <button type="button" class="ui-btn ui-btn--outline ui-btn--sm" data-action="lire-depots">Relire les dépôts</button>
+          </div>
+        </div>
+        <div id="statut-depots" role="status" aria-live="polite"></div>
+        <p id="resume-depots"></p>
+        <div class="depots" id="liste-depots"></div>
+        <div class="depots__barre" id="depots-barre" hidden>
+          <span id="depots-action-texte"></span>
+          <button type="button" class="ui-btn" id="depots-ouvrir-apercu">Voir l’aperçu</button>
+        </div>
+        <section class="ui-card" id="carte-branches-retirees" aria-labelledby="titre-branches-retirees" hidden>
+          <div class="ui-card__header">
+            <h2 class="ui-card__title" id="titre-branches-retirees">Branches retirées par Clean</h2>
+            <p class="ui-card__description">Leur dernier commit est noté au journal&nbsp;: chacune se remet à l’identique.</p>
+          </div>
+          <ul class="depot__liste" id="liste-branches-retirees"></ul>
+        </section>
+      </section>
+
       <section class="ecran" id="ecran-demarrage" aria-labelledby="titre-demarrage" hidden>
         <div class="ecran__tete">
           <div>
@@ -633,6 +661,7 @@
     <nav class="nav" aria-labelledby="plus-titre">
       <a href="#disque" data-ecran="disque" data-fermer><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/></svg>Espace disque</a>
       <a href="#doublons" data-ecran="doublons" data-fermer><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>Doublons</a>
+      <a href="#depots" data-ecran="depots" data-fermer><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><line x1="6" x2="6" y1="3" y2="15"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></svg>Dépôts git</a>
       <a href="#vitesse" data-ecran="vitesse" data-fermer><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></svg>Vitesse</a>
       <a href="#demarrage" data-ecran="demarrage" data-fermer><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.77.04"/></svg>Démarrage</a>
       <a href="#journal" data-ecran="journal" data-fermer><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg>Journal et corbeille</a>
@@ -708,6 +737,14 @@
     <div id="geste-corps" style="display:grid;gap:12px"></div>
   </div>
   <div class="dialogue__pied" id="geste-pied"></div>
+</dialog>
+
+<dialog class="dialogue" id="dlg-depots" aria-labelledby="depots-apercu-titre">
+  <div class="dialogue__corps">
+    <h2 id="depots-apercu-titre">Aperçu</h2>
+    <div id="depots-apercu-corps" style="display:grid;gap:12px"></div>
+  </div>
+  <div class="dialogue__pied" id="depots-apercu-pied"></div>
 </dialog>
 
 <dialog class="dialogue" id="dlg-retrait" aria-labelledby="retrait-titre">

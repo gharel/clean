@@ -1,10 +1,10 @@
 # Source : Claude Code : dossier .claude/worktrees des dépôts
 id = "claude-worktrees"
 famille = "ia"
-nom = "Claude Code : copies de travail de plus de 30 jours"
-explication = "Copies de travail de projets que Claude Code crée pour travailler en parallèle, plus touchées depuis 30 jours."
-niveau = "a-verifier"
-consequence = "Copies de travail créées pour des tâches anciennes ; le travail non commité part aussi, récupérable dans la corbeille. « git worktree prune » nettoie ensuite le dépôt."
+nom = "Claude Code : copies de travail"
+explication = "Copies de travail de projets que Claude Code crée pour travailler en parallèle. L’écran « Dépôts git » dit lesquelles sont fusionnées et les retire proprement."
+niveau = "information"
+consequence = "Une copie de travail ne se retire plus sur son seul âge : l’écran « Dépôts git » vérifie qu’elle est fusionnée et sans travail en cours (ADR 0014)."
 methode = "contenu"
 programmes = ["claude.exe"]
 

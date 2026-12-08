@@ -1,6 +1,6 @@
 # ADR 0014 : lire les dépôts git par l'exécutable git
 
-- Statut : **proposé** le 8 décembre 2026 (spec 033)
+- Statut : **accepté** le 8 décembre 2026 (spec 033, codée le même jour)
 - Contexte : ADR 0002 (tout passe par la corbeille), ADR 0007 (geste officiel), spec 007 (dossiers de projets), règle `claude-worktrees`
 
 ## Contexte

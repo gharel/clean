@@ -59,6 +59,9 @@ Utilisation :
   clean programmes [--json]      Les programmes installés (registre et applis du Store), lecture seule
   clean programmes --stats       Statistiques : place par catégorie, dernière utilisation, antivirus orphelins
   clean demarrage [--json]       Programmes lancés à l’ouverture de session, avec un conseil, lecture seule
+  clean depots [dossier] [--json]
+                                 Copies de travail et branches git de vos dossiers de projets (ou du
+                                 dossier donné), avec leur état ; lecture seule, sans réseau
   clean logiciels [--json]       Les mises à jour proposées par winget, qui interroge les serveurs de
                                  Microsoft et des éditeurs (Clean n’envoie rien) ; lecture seule
   clean pilotes [--json]         Les pilotes que Windows Update propose, lecture seule (l’installation
@@ -75,7 +78,7 @@ Codes de sortie :
   4  outil de Windows absent ou trop ancien (winget)
 
 Les sorties --json de gros, doublons, programmes, demarrage, logiciels, pilotes et vitesse portent un numéro
-de format (\"format\": 1).
+de format (\"format\": 1), comme depots.
 Rien n’est supprimé : tout passe par la corbeille de Windows.";
 
 /// Lance une commande ; rend le code de sortie.
@@ -94,6 +97,7 @@ pub fn lancer(args: &[String], ctx: &Contexte<'_>, sortie: &mut dyn Write) -> i3
         ["programmes", "--stats"] => programmes_stats(sortie),
         ["demarrage"] => demarrage_cmd(false, sortie),
         ["demarrage", "--json"] => demarrage_cmd(true, sortie),
+        ["depots", reste @ ..] => depots_cmd(reste, ctx, sortie),
         ["vitesse"] => vitesse_cmd(false, sortie),
         ["vitesse", "--json"] => vitesse_cmd(true, sortie),
         ["pilotes"] => pilotes_cmd(false, sortie),
@@ -960,6 +964,95 @@ fn demarrage_cmd(json: bool, sortie: &mut dyn Write) -> std::io::Result<i32> {
         writeln!(sortie, "\nTâches planifiées non lues : {e}.")?;
     }
     writeln!(sortie, "\nPour régler une entrée : l’application Clean (les vôtres) ou le Gestionnaire des tâches.")?;
+    Ok(OK)
+}
+
+#[derive(serde::Serialize)]
+struct DepotsJson<'a> {
+    format: u32,
+    depots: &'a [clean_core::git::Depot],
+}
+
+/// Les copies de travail et les branches (spec 033), en lecture seule : sans réseau, rien retiré.
+fn depots_cmd(args: &[&str], ctx: &Contexte<'_>, sortie: &mut dyn Write) -> std::io::Result<i32> {
+    use clean_core::git::{EtatBranche, Git, chercher_depots};
+    let json = args.contains(&"--json");
+    let dossiers: Vec<&str> = args.iter().copied().filter(|a| *a != "--json").collect();
+    if dossiers.len() > 1 || dossiers.iter().any(|d| d.starts_with('-')) {
+        writeln!(
+            sortie,
+            "Commande mal écrite.
+
+{AIDE}"
+        )?;
+        return Ok(USAGE);
+    }
+    let racines: Vec<std::path::PathBuf> = match dossiers.first() {
+        Some(d) => vec![std::path::PathBuf::from(d)],
+        None => {
+            let reglages = (ctx.env)("LOCALAPPDATA")
+                .map(|l| {
+                    clean_core::reglages::Reglages::lire(
+                        &std::path::PathBuf::from(l).join("Clean").join("reglages.json"),
+                    )
+                })
+                .unwrap_or_default();
+            let projets: Vec<std::path::PathBuf> =
+                reglages.projets.iter().map(std::path::PathBuf::from).filter(|p| p.is_absolute()).collect();
+            if projets.is_empty() {
+                (ctx.env)("USERPROFILE").map(std::path::PathBuf::from).into_iter().collect()
+            } else {
+                projets
+            }
+        }
+    };
+    let Some(git) = Git::trouver() else {
+        writeln!(sortie, "git est introuvable : installez Git for Windows.")?;
+        return Ok(OUTIL_ABSENT);
+    };
+    let maintenant =
+        std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+    let depots: Vec<_> = chercher_depots(&racines, 4).iter().map(|d| git.lire_depot(d, maintenant)).collect();
+    if json {
+        serde_json::to_writer_pretty(&mut *sortie, &DepotsJson { format: FORMAT_JSON, depots: &depots })?;
+        writeln!(sortie)?;
+        return Ok(OK);
+    }
+    writeln!(
+        sortie,
+        "{} dépôt(s).
+",
+        depots.len()
+    )?;
+    for d in &depots {
+        writeln!(sortie, "{}  (branche par défaut : {})", d.racine.display(), d.defaut.as_deref().unwrap_or("aucune"))?;
+        for c in &d.copies {
+            writeln!(
+                sortie,
+                "  copie {}  {}  {}{}",
+                c.chemin.display(),
+                format::taille(c.taille),
+                serde_json::to_value(c.etat).ok().and_then(|v| v.as_str().map(str::to_string)).unwrap_or_default(),
+                if c.etat.proposee() { "  (proposée)" } else { "" }
+            )?;
+        }
+        for b in &d.branches {
+            let etat = match b.etat {
+                EtatBranche::Fusionnee => "fusionnée (proposée)",
+                EtatBranche::DistanteDisparue => "branche distante disparue",
+                EtatBranche::NonFusionnee => "non fusionnée",
+            };
+            writeln!(sortie, "  branche {}  {etat}", b.nom)?;
+        }
+        if let Some(e) = &d.erreur {
+            writeln!(sortie, "  lecture incomplète : {e}")?;
+        }
+    }
+    writeln!(
+        sortie,
+        "
+Pour retirer : l’écran « Dépôts git » de l’application (aperçu, corbeille, journal)."
+    )?;
     Ok(OK)
 }
 

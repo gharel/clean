@@ -1139,6 +1139,7 @@ impl Service {
         match self.catalogue.regle(regle) {
             Some(r) => r.nom.clone(),
             None if regle == crate::vue_doublons::REGLE => crate::vue_doublons::NOM.into(),
+            None if regle == crate::vue_depots::REGLE => crate::vue_depots::NOM.into(),
             None => regle.to_string(),
         }
     }
@@ -1166,6 +1167,13 @@ impl Service {
                         "Raccourci mis à la corbeille : programme introuvable".to_string()
                     }),
                     "demarrage-remis" => Some("Entrée remise au démarrage, à l’identique".to_string()),
+                    "branche-retiree" => Some(format!(
+                        "Branche {} retirée, dernier commit {}",
+                        l["branche"].as_str().unwrap_or("?"),
+                        l["sha"].as_str().map_or("?", |s| s.get(..8).unwrap_or(s))
+                    )),
+                    "branche-remise" => Some(format!("Branche {} remise", l["branche"].as_str().unwrap_or("?"))),
+                    "branche-non-retiree" => Some("git a refusé : la branche est restée".to_string()),
                     "demarrage-non-retire" => Some("Retrait échoué : l’entrée est restée".to_string()),
                     "fermeture" => {
                         let liste = |cle: &str| {

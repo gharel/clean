@@ -201,6 +201,10 @@ pub struct EtatEntretien {
     pub lecture_duree: AtomicBool,
     /// La dernière liste du démarrage : la fenêtre ne demande ses icônes que par identifiant.
     pub demarrage: Mutex<Vec<demarrage::Entree>>,
+    /// Les éléments de la dernière lecture des dépôts git (spec 033), par clé opaque.
+    pub depots: Mutex<Vec<(String, crate::vue_depots::Element)>>,
+    /// Place et nombre des copies fusionnées de cette lecture, et son heure (pour le Bilan).
+    pub resume_depots: Mutex<Option<(u64, usize, u64)>>,
     /// Icônes déjà lues pendant la session, par source et date de modification du fichier.
     pub icones: Mutex<CacheIcones>,
 }

@@ -34,13 +34,14 @@ import {
 } from "./vider";
 import { brancherMajClean, lancerMajClean } from "./maj-clean";
 import { brancherCopie } from "./copier";
+import { brancherDepots, chargerDepots } from "./depots";
 
 for (const v of $$("[data-version]")) v.textContent = __VERSION__;
 
 // ---------- Navigation ----------
-const ECRANS = ["bilan", "vider", "disque", "doublons", "programmes", "vitesse", "demarrage", "maj", "journal", "reglages"] as const;
+const ECRANS = ["bilan", "vider", "disque", "doublons", "depots", "programmes", "vitesse", "demarrage", "maj", "journal", "reglages"] as const;
 /** Les écrans rangés sous « Plus » dans les onglets du bas. */
-const SOUS_PLUS = ["disque", "doublons", "vitesse", "demarrage", "journal", "reglages"];
+const SOUS_PLUS = ["disque", "doublons", "depots", "vitesse", "demarrage", "journal", "reglages"];
 /** L'écran « Vitesse » remesure à l'ouverture si sa mesure a plus de 5 minutes. */
 const VITESSE_PERIMEE = 5 * 60;
 /** Un réglage a changé la mesure du nettoyage : nouvelle mesure au retour. */
@@ -69,6 +70,7 @@ function aller(ecran: string, focus = true) {
   if (cible === "bilan") void chargerBilan();
   if (cible === "programmes") void chargerProgrammes();
   if (cible === "demarrage") void chargerDemarrage();
+  if (cible === "depots") void chargerDepots();
   if (cible === "vitesse" && Date.now() / 1000 - (dateVitesse() ?? 0) > VITESSE_PERIMEE) void chargerVitesse();
   if (cible === "journal") void chargerJournal();
   if (cible === "reglages") void chargerReglages();
@@ -180,6 +182,7 @@ async function demarrer() {
   // Les tuiles d'icônes des titres (spec 018), remplies depuis le jeu d'icônes.
   for (const t of $$<HTMLElement>("[data-tuile]")) t.innerHTML = I[t.dataset.tuile as keyof typeof I] ?? "";
   brancherDemarrage(rendreDemarrageBilan);
+  brancherDepots();
   brancherVitesse(rendreVitesseBilan);
   brancherMisesAJour(rendreMisesAJourBilan);
   brancherBilan(() => {

@@ -32,6 +32,16 @@ pub struct BilanVue {
     pub total_retire: u64,
     /// Heure de la dernière recherche de mises à jour faite dans cette session.
     pub logiciels_cherches_le: Option<u64>,
+    /// Copies de travail git fusionnées, rien en cours (spec 033) : place, nombre et heure de la
+    /// dernière lecture de la session.
+    pub depots: Option<DepotsBilan>,
+}
+
+#[derive(Debug, Clone, Copy, Serialize)]
+pub struct DepotsBilan {
+    pub place: u64,
+    pub copies: usize,
+    pub lu_le: u64,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -62,6 +72,7 @@ impl Service {
             corbeille: self.corbeille.etat(&self.volume).ok().map(|e| e.occupee),
             total_retire: self.journal.total_retire(),
             logiciels_cherches_le: self.entretien.logiciels.lock().ok().and_then(|g| g.as_ref().map(|(_, d)| *d)),
+            depots: self.resume_depots().map(|(place, copies, lu_le)| DepotsBilan { place, copies, lu_le }),
         }
     }
 

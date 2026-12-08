@@ -109,6 +109,15 @@ impl Journal {
         }))
     }
 
+    /// Une branche git retirée (notée **avant**, avec son SHA), remise, ou dont le retrait a été
+    /// refusé par git (spec 033, ADR 0014).
+    pub fn ecrire_branche(&self, depot: &str, branche: &str, sha: &str, action: &str) -> io::Result<()> {
+        self.ajouter(&serde_json::json!({
+            "horodatage": maintenant(), "regle": "depots", "action": action, "depot": depot, "branche": branche,
+            "sha": sha, "nom": branche,
+        }))
+    }
+
     /// Un geste de l'écran « Vitesse » (spec 020, ADR 0010) : lequel, et ce qu'il a donné.
     pub fn ecrire_geste(&self, geste: &str, nom: &str, fait: bool, message: &str) -> io::Result<()> {
         self.ajouter(&serde_json::json!({

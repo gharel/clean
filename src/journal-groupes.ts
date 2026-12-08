@@ -42,7 +42,12 @@ export function resultat(e: EntreeJournal): string {
     case "demarrage-remis":
       return "Remis";
     case "demarrage-non-retire":
+    case "branche-non-retiree":
       return "Échec";
+    case "branche-retiree":
+      return "Branche retirée";
+    case "branche-remise":
+      return "Branche remise";
     case "fermeture":
       return "Fermés";
     case "mis-a-jour":
@@ -121,6 +126,10 @@ export function resumeGroupe(entrees: EntreeJournal[]): string {
   if (retire) morceaux.push(n(retire, "entrée du démarrage retirée", "entrées du démarrage retirées"));
   const remis = de("demarrage-remis");
   if (remis) morceaux.push(n(remis, "entrée du démarrage remise", "entrées du démarrage remises"));
+  const branches = de("branche-retiree");
+  if (branches) morceaux.push(n(branches, "branche git retirée", "branches git retirées"));
+  const branchesRemises = de("branche-remise");
+  if (branchesRemises) morceaux.push(n(branchesRemises, "branche git remise", "branches git remises"));
   const majs = entrees.filter((e) => e.action === "mis-a-jour");
   const majsEchec = majs.filter(estEchec).length;
   const majsOk = majs.length - majsEchec;

@@ -9,6 +9,7 @@ pub mod service;
 pub mod systeme;
 pub mod vue_bilan;
 pub mod vue_demarrage;
+pub mod vue_depots;
 pub mod vue_disque;
 pub mod vue_doublons;
 pub mod vue_icones;
@@ -437,6 +438,21 @@ async fn regler_demarrage(
 }
 
 #[tauri::command]
+async fn depots(etat: State<'_, Etat>) -> Result<vue_depots::DepotsVue, String> {
+    a_part(&etat, |s| Ok(s.depots())).await
+}
+
+#[tauri::command]
+async fn nettoyer_depots(cles: Vec<String>, etat: State<'_, Etat>) -> Result<vue_depots::ResultatDepots, String> {
+    a_part(&etat, move |s| s.nettoyer_depots(&cles)).await
+}
+
+#[tauri::command]
+async fn remettre_branche(cle: String, etat: State<'_, Etat>) -> Result<String, String> {
+    a_part(&etat, move |s| s.remettre_branche(&cle)).await
+}
+
+#[tauri::command]
 async fn retirer_demarrage(id: String, etat: State<'_, Etat>) -> Result<String, String> {
     a_part(&etat, move |s| s.retirer_demarrage(&id)).await
 }
@@ -644,6 +660,9 @@ pub fn lancer() {
             icones,
             regler_demarrage,
             retirer_demarrage,
+            depots,
+            nettoyer_depots,
+            remettre_branche,
             remettre_demarrage,
             chercher_logiciels,
             annuler_logiciels,

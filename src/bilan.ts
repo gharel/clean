@@ -79,6 +79,14 @@ function rendreVider() {
     $("#bilan-vider").textContent = "Analyse en cours…";
   }
   $("#bilan-espace").innerHTML = espaceDisque(b);
+  // Dépôts git (spec 033) : seulement après une lecture faite dans la session.
+  const d = b.depots;
+  $("#bilan-depots").hidden = !d;
+  $("#bilan-ouvrir-depots").hidden = !d || d.copies === 0;
+  if (d)
+    $("#bilan-depots").textContent = d.copies
+      ? `Dépôts git\u00a0: ${d.copies} ${d.copies > 1 ? "copies de travail fusionnées" : "copie de travail fusionnée"}, ${taille(d.place)}.`
+      : "Dépôts git\u00a0: aucune copie de travail fusionnée.";
   $("#bilan-total").textContent = b.total_retire
     ? `Retiré avec Clean depuis le début\u00a0: ${taille(b.total_retire)} (corbeille, compactage et Docker).`
     : "";
