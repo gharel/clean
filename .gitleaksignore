@@ -1,0 +1,3 @@
+# Faux positifs de gitleaks relus le 8 décembre 2026 : clé publique de mise à jour (tauri.conf.json), pas un secret.
+# Une ligne par trouvaille : commit:fichier:règle:ligne.
+7a3143488dc14d7de9c0725baccb68fe6748084b:src-tauri/tauri.conf.json:generic-api-key:57
