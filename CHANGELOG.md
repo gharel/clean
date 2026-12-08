@@ -2,6 +2,10 @@
 
 Ce qui change pour vous, version par version. Les versions sont publiées sur la page [Releases](https://github.com/gharel/clean/releases) du dépôt.
 
+## 0.10.1 (8 décembre 2026)
+
+- **Dépôts git** : l'icône du dossier est alignée sur le nom du dépôt, en tête de chaque carte.
+
 ## 0.10.0 (8 décembre 2026)
 
 - **Sécurité** : un nouvel écran, en lecture seule. « Chercher les secrets » repère les clés privées sans phrase de passe, les jetons d'API (GitHub, Anthropic, OpenAI, AWS, Slack, GitLab, Google, Stripe, npm, Hugging Face) et les mots de passe laissés en clair dans les fichiers d'identifiants connus, l'historique de PowerShell, les conversations des outils d'IA et vos dossiers de projets. Clean ne montre jamais la valeur : le type, le fichier et la ligne. Chaque trouvaille est rangée « À protéger » (fichier suivi par git, dossier synchronisé, fichier lisible par d'autres comptes, clé sans phrase de passe), « À surveiller » ou « Attendu », avec la commande à lancer vous-même et, pour un secret envoyé avec un dépôt, le conseil de le changer chez son fournisseur. La carte Microsoft Defender montre son état, et « Lire les exclusions… » (invite de Windows, lecture seule) classe chaque exclusion : large, chemin absent ou ciblée, avec la commande pour la retirer. « Lister les ports » montre les programmes qui écoutent le réseau, ceux hors du système en tête, avec le Gestionnaire des tâches et le Pare-feu Windows à un clic. Le Bilan reprend les comptes. `clean secrets` donne la même liste.
