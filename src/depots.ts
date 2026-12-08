@@ -84,7 +84,7 @@ function carteDepot(d: DepotVue, i: number): string {
   const sansDefaut = d.defaut ? "" : `<p class="ui-note">Pas de branche par défaut trouvée (origin/HEAD, main ou master)\u00a0: rien n’est proposé dans ce dépôt.</p>`;
   const erreur = d.erreur ? `<p class="ui-note">Lecture incomplète\u00a0: ${echapper(d.erreur)}</p>` : "";
   return `<section class="ui-card depot" aria-labelledby="depot-${i}">
-    <div class="ui-card__header"><h2 class="ui-card__title" id="depot-${i}">${I.dossier}${echapper(d.nom)}</h2>
+    <div class="ui-card__header"><h2 class="ui-card__title" id="depot-${i}">${I.dossier}<span>${echapper(d.nom)}</span></h2>
     <p class="ui-card__description"><span class="mono">${echapper(d.chemin)}</span> · branche par défaut ${echapper(d.defaut ?? "inconnue")} · ${synchro}</p></div>
     ${sansDefaut}${erreur}${copies}${branches}${vide}
   </section>`;
