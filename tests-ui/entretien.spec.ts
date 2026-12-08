@@ -1022,15 +1022,17 @@ test.describe("Icônes et catégories (specs 018 et 019)", () => {
     await page.goto("/?scenario=icones#demarrage");
     await expect(page.locator(".entree__corps > .vignette")).toHaveCount(9);
     await expect(page.locator('.entree[data-id="hkcu-run:OneDrive"] .vignette')).toHaveAttribute("data-categorie", "stockage-en-ligne");
+    // Demandées à l'approche de l'écran, après un court délai : attendre la demande avant de changer d'écran.
+    await expect.poll(async () => (await clesDemandees(page)).some((c) => c.startsWith("demarrage:"))).toBe(true);
     await page.goto("/?scenario=icones#maj");
     await page.locator('[data-action="chercher-logiciels"]').click();
     await page.locator('[data-action="chercher-pilotes"]').click();
     await expect(page.locator("#liste-logiciels .logiciel .vignette")).toHaveCount(6);
     await expect(page.locator('[data-id="VideoLAN.VLC"] .vignette')).toHaveAttribute("data-categorie", "video");
     await expect(page.locator("#liste-pilotes .pilote .vignette--icone svg")).toHaveCount(4);
+    await expect.poll(async () => (await clesDemandees(page)).some((c) => c.startsWith("logiciel:"))).toBe(true);
     const cles = await clesDemandees(page);
     expect(cles.some((c) => c.startsWith("demarrage:"))).toBe(true);
-    expect(cles.some((c) => c.startsWith("logiciel:"))).toBe(true);
     for (const c of cles) expect(c).toMatch(/^(programme|logiciel|demarrage):/);
 
     await page.goto("/");
