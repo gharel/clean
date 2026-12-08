@@ -222,7 +222,8 @@ fn retirer_puis_remettre_une_entree_orpheline() {
     let autres = || {
         let mut lignes: Vec<String> = String::from_utf8_lossy(&reg(&["query", RUN]).stdout)
             .lines()
-            .filter(|l| !l.contains(NOM_ORPHELINE))
+            // Seules les lignes des valeurs : une clé vide n'a plus d'en-tête (`reg query` échoue).
+            .filter(|l| l.starts_with("    ") && !l.contains(NOM_ORPHELINE))
             .map(str::to_string)
             .collect();
         lignes.sort();
