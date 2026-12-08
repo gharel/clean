@@ -907,3 +907,9 @@ button.point:focus-visible, .constat:focus-visible { outline: 2px solid var(--ri
 .enfant__commandes { margin-top: 6px; font-size: var(--text-xs); }
 .enfant__commandes summary { cursor: pointer; color: var(--muted-foreground); }
 .enfant__commandes pre, .bloc-commande pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--text-xs, 0.75rem); background: var(--muted); padding: 8px; border-radius: var(--radius); margin: 8px 0; }
+/* Retrait d'une entrée orpheline (spec 032). */
+.retrait__details { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 0; font-size: var(--text-sm); }
+.retrait__details dt { color: var(--muted-foreground); }
+.retrait__details dd { margin: 0; overflow-wrap: anywhere; min-width: 0; }
+.entree__retrait pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--text-xs, 0.75rem); background: var(--muted); padding: 8px; border-radius: var(--radius); margin: 8px 0; }
+#carte-retirees { margin-top: 16px; }

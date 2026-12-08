@@ -51,6 +51,18 @@ pub trait Systeme: Send + Sync {
     fn inscriptions_securite(&self) -> Vec<securite::Inscription> {
         Vec::new()
     }
+    /// La valeur `Run` de l'utilisateur, telle quelle (spec 032).
+    fn lire_valeur_run(&self, nom: &str) -> Option<demarrage::ValeurRun> {
+        demarrage::lire_valeur_run(nom)
+    }
+    /// Retire la valeur `Run` de l'utilisateur si elle est encore `attendue` (ADR 0013).
+    fn retirer_valeur_run(&self, attendue: &demarrage::ValeurRun) -> std::io::Result<()>;
+    /// Remet une valeur `Run` retirée par Clean ; refusé si le nom est pris.
+    fn remettre_valeur_run(&self, v: &demarrage::ValeurRun) -> std::io::Result<()>;
+    /// Le raccourci de votre dossier Démarrage qui porte ce nom.
+    fn raccourci_demarrage(&self, nom: &str) -> Option<PathBuf> {
+        demarrage::raccourci_utilisateur(nom)
+    }
     /// Un exécutable inscrit au Centre de sécurité existe-t-il encore ?
     fn executable_present(&self, chemin: &str) -> bool {
         securite::executable_present(chemin)
@@ -104,6 +116,14 @@ impl Systeme for SystemeWindows {
         activer: bool,
     ) -> std::io::Result<Option<Vec<u8>>> {
         demarrage::regler(source, nom, activer, filetime_maintenant())
+    }
+
+    fn retirer_valeur_run(&self, attendue: &demarrage::ValeurRun) -> std::io::Result<()> {
+        demarrage::retirer_valeur_run(attendue)
+    }
+
+    fn remettre_valeur_run(&self, v: &demarrage::ValeurRun) -> std::io::Result<()> {
+        demarrage::remettre_valeur_run(v)
     }
 
     fn chercher_logiciels(

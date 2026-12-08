@@ -270,9 +270,106 @@ function entree(e: Partial<EntreeDemarrage> & Pick<EntreeDemarrage, "id" | "sour
     reactive_seul: false,
     ailleurs: null,
     categorie: categorieDe(e.id),
+    introuvable: false,
+    retrait: e.source === "hkcu-run" || e.source === "hkcu-dossier" ? "clean" : e.source === "strategie" ? "aucun" : "a-la-main",
+    commandes_retrait: [],
     ...e,
   };
 }
+
+const RUN_HKCU = String.raw`HKCU\Software\Microsoft\Windows\CurrentVersion\Run`;
+const RUN_HKLM = String.raw`HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Run`;
+const SAUVEGARDE_REG = String.raw`"$env:USERPROFILE\Desktop\demarrage-sauvegarde.reg"`;
+const commandesRun = (cle: string, nom: string) => [`reg export '${cle}' ${SAUVEGARDE_REG} /y`, `reg delete '${cle}' /v '${nom}' /f`];
+const INTROUVABLE = "Ne lance plus rien : le programme n'existe plus.";
+
+/** `?scenario=demarrage-orphelines` (spec 032) : des entrées dont le programme a disparu. */
+const ORPHELINES: EntreeDemarrage[] = [
+  entree({
+    id: "hkcu-run:Ancien lecteur",
+    source: "hkcu-run",
+    nom: "Ancien lecteur",
+    commande: String.raw`"${P}\AppData\Local\Ancien lecteur\lecteur.exe" --tray`,
+    cible: String.raw`${P}\AppData\Local\Ancien lecteur\lecteur.exe`,
+    cible_existe: false,
+    introuvable: true,
+    niveau: "desactivable",
+    conseil: INTROUVABLE,
+    commandes_retrait: commandesRun(RUN_HKCU, "Ancien lecteur"),
+  }),
+  entree({
+    id: "hkcu-run:Outil revenu",
+    source: "hkcu-run",
+    nom: "Outil revenu",
+    commande: String.raw`"${P}\AppData\Local\Outil\outil.exe"`,
+    cible: String.raw`${P}\AppData\Local\Outil\outil.exe`,
+    cible_existe: false,
+    introuvable: true,
+    niveau: "desactivable",
+    conseil: INTROUVABLE,
+    commandes_retrait: commandesRun(RUN_HKCU, "Outil revenu"),
+  }),
+  entree({
+    id: "hkcu-dossier:Ancienne note.lnk",
+    source: "hkcu-dossier",
+    nom: "Ancienne note.lnk",
+    nom_affiche: "Ancienne note",
+    commande: String.raw`"C:\Program Files\Ancienne note\note.exe"`,
+    cible: String.raw`C:\Program Files\Ancienne note\note.exe`,
+    cible_existe: false,
+    introuvable: true,
+    niveau: "desactivable",
+    conseil: INTROUVABLE,
+    commandes_retrait: [
+      String.raw`Move-Item -LiteralPath '${P}\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Startup\Ancienne note.lnk' -Destination "$env:USERPROFILE\Desktop"`,
+    ],
+  }),
+  entree({
+    id: "hklm-run:Pilote ancien",
+    source: "hklm-run",
+    nom: "Pilote ancien",
+    commande: String.raw`"C:\Program Files\Pilote ancien\tray.exe"`,
+    cible: String.raw`C:\Program Files\Pilote ancien\tray.exe`,
+    cible_existe: false,
+    introuvable: true,
+    niveau: "desactivable",
+    conseil: INTROUVABLE,
+    pour_tous: true,
+    ailleurs: "gestionnaire",
+    commandes_retrait: commandesRun(RUN_HKLM, "Pilote ancien"),
+  }),
+  entree({
+    id: String.raw`tache:\Editeur\Mise a jour`,
+    source: "tache",
+    nom: String.raw`\Editeur\Mise a jour`,
+    nom_affiche: "Mise à jour de l’éditeur",
+    commande: String.raw`"C:\Program Files\Editeur\maj.exe" /silencieux`,
+    cible: String.raw`C:\Program Files\Editeur\maj.exe`,
+    cible_existe: false,
+    introuvable: true,
+    niveau: "desactivable",
+    conseil: INTROUVABLE,
+    pour_tous: true,
+    ailleurs: "planificateur",
+    declencheurs: ["ouverture de session"],
+    commandes_retrait: [
+      String.raw`schtasks /Query /TN '\Editeur\Mise a jour' /XML | Out-File -Encoding unicode "$env:USERPROFILE\Desktop\tache-sauvegarde.xml"`,
+      String.raw`schtasks /Delete /TN '\Editeur\Mise a jour' /F`,
+    ],
+  }),
+  entree({
+    id: "hkcu-run:Sauvegarde USB",
+    source: "hkcu-run",
+    nom: "Sauvegarde USB",
+    commande: String.raw`"E:\Outils\sauvegarde.exe"`,
+    cible: String.raw`E:\Outils\sauvegarde.exe`,
+    cible_existe: false,
+    niveau: "a-vous-de-voir",
+    conseil: "Son programme est sur un disque absent, débranché, en réseau ou synchronisé : Clean ne peut pas dire qu'il a disparu.",
+  }),
+];
+/** Les entrées retirées dans la session du faux cœur. */
+const RETIREES: { e: EntreeDemarrage; horodatage: number }[] = [];
 
 const DEMARRAGE: EntreeDemarrage[] = [
   entree({
@@ -320,7 +417,10 @@ const DEMARRAGE: EntreeDemarrage[] = [
     commande: String.raw`"C:\Program Files\Ancien outil\outil.exe" /tray`,
     niveau: "desactivable",
     conseil: "Ne lance plus rien : le programme n’existe plus.",
+    cible: String.raw`C:\Program Files\Ancien outil\outil.exe`,
     cible_existe: false,
+    introuvable: true,
+    commandes_retrait: commandesRun(RUN_HKCU, "Ancien outil"),
   }),
   entree({
     id: "hkcu-run:OneDrive",
@@ -369,13 +469,19 @@ const DEMARRAGE: EntreeDemarrage[] = [
   }),
 ];
 
-function vueDemarrage(): DemarrageVue {
-  const entrees = DEMARRAGE.map((e) => ({ ...e }));
+function listeDemarrage(scenario: string): EntreeDemarrage[] {
+  const retirees = new Set(RETIREES.map((r) => r.e.id));
+  return [...DEMARRAGE, ...(scenario === "demarrage-orphelines" ? ORPHELINES : [])].filter((e) => !retirees.has(e.id));
+}
+
+function vueDemarrage(scenario: string): DemarrageVue {
+  const entrees = listeDemarrage(scenario).map((e) => ({ ...e }));
   return {
     entrees,
     erreur_taches: null,
     actives: entrees.filter((e) => e.etat === "activee").length,
     desactivables: entrees.filter((e) => e.etat === "activee" && e.niveau === "desactivable").length,
+    retirees: RETIREES.map((r) => ({ id: r.e.id, nom: r.e.nom_affiche, horodatage: r.horodatage, remettable: r.e.source === "hkcu-run" })),
   };
 }
 
@@ -491,6 +597,8 @@ type Entretien = Pick<
   | "preparerRestes"
   | "demarrage"
   | "reglerDemarrage"
+  | "retirerDemarrage"
+  | "remettreDemarrage"
   | "chercherLogiciels"
   | "annulerLogiciels"
   | "nePlusProposer"
@@ -693,12 +801,12 @@ export function entretienSimule(c: Contexte): Entretien & { restes: (programmeId
     async demarrage() {
       noter("demarrage");
       await attendre(120);
-      return vueDemarrage();
+      return vueDemarrage(scenario);
     },
     async reglerDemarrage(id, activer) {
       noter("regler_demarrage", { id, activer });
       await attendre(100);
-      const e = DEMARRAGE.find((x) => x.id === id);
+      const e = listeDemarrage(scenario).find((x) => x.id === id);
       if (!e) throw "Cette entrée n’existe plus. Relisez la liste.";
       if (!e.reglable) throw "Cette entrée se règle dans les outils de Windows.";
       e.etat = activer ? "activee" : "desactivee";
@@ -714,6 +822,40 @@ export function entretienSimule(c: Contexte): Entretien & { restes: (programmeId
         libere: 0,
       });
       return e.etat;
+    },
+    async retirerDemarrage(id) {
+      noter("retirer_demarrage", { id });
+      await attendre(150);
+      const e = listeDemarrage(scenario).find((x) => x.id === id);
+      if (!e) throw "L’entrée n’existe plus : rien à retirer.";
+      if (e.retrait !== "clean") throw "Clean ne retire pas cette entrée : lancez vous-même la commande affichée.";
+      if (!e.introuvable) throw "Clean ne peut pas dire que son programme a disparu : l’entrée est gardée.";
+      if (e.nom === "Outil revenu") throw "Le programme est de nouveau là : l’entrée est gardée.";
+      const horodatage = maintenant();
+      RETIREES.push({ e, horodatage });
+      const run = e.source === "hkcu-run";
+      journal.push({
+        horodatage,
+        regle: "demarrage",
+        nom: e.nom_affiche,
+        action: "demarrage-retire",
+        detail: run ? "Entrée retirée : programme introuvable. « Remettre l’entrée » dans l’écran Démarrage" : "Raccourci mis à la corbeille : programme introuvable",
+        deplace: 0,
+        saute: 0,
+        libere: 0,
+      });
+      return run ? `${e.nom_affiche} est retirée du démarrage. Clean garde de quoi la remettre.` : `Le raccourci de ${e.nom_affiche} est dans la corbeille.`;
+    },
+    async remettreDemarrage(id) {
+      noter("remettre_demarrage", { id });
+      await attendre(100);
+      const i = RETIREES.findIndex((r) => r.e.id === id);
+      if (i < 0) throw "Cette entrée n’a pas été retirée par Clean, ou elle est déjà remise.";
+      const { e } = RETIREES[i];
+      if (e.source !== "hkcu-run") throw "Ce raccourci se remet depuis la corbeille.";
+      RETIREES.splice(i, 1);
+      journal.push({ horodatage: maintenant(), regle: "demarrage", nom: e.nom_affiche, action: "demarrage-remis", detail: "Entrée remise au démarrage, à l’identique", deplace: 0, saute: 0, libere: 0 });
+      return `${e.nom_affiche} est remise au démarrage, à l’identique.`;
     },
     async chercherLogiciels(accepterSources) {
       noter("chercher_logiciels", { accepter_sources: accepterSources });

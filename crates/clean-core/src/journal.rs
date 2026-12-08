@@ -85,6 +85,30 @@ impl Journal {
         }))
     }
 
+    /// Une entrée de démarrage orpheline retirée (spec 032, ADR 0013), notée **avant** le retrait :
+    /// la valeur `Run` exacte (type, octets, état) ou le raccourci mis à la corbeille.
+    pub fn ecrire_retrait_demarrage(
+        &self,
+        entree: &str,
+        nom: &str,
+        valeur: Option<&crate::demarrage::ValeurRun>,
+        raccourci: Option<&Path>,
+    ) -> io::Result<()> {
+        self.ajouter(&serde_json::json!({
+            "horodatage": maintenant(), "regle": "demarrage", "action": "demarrage-retire", "entree": entree,
+            "nom": nom, "valeur": valeur, "raccourci": raccourci.map(|r| r.display().to_string()),
+        }))
+    }
+
+    /// Une entrée de démarrage remise par « Remettre l'entrée », ou un retrait qui a échoué après
+    /// avoir été noté (`remise` faux).
+    pub fn ecrire_remise_demarrage(&self, entree: &str, nom: &str, remise: bool) -> io::Result<()> {
+        self.ajouter(&serde_json::json!({
+            "horodatage": maintenant(), "regle": "demarrage",
+            "action": if remise { "demarrage-remis" } else { "demarrage-non-retire" }, "entree": entree, "nom": nom,
+        }))
+    }
+
     /// Un geste de l'écran « Vitesse » (spec 020, ADR 0010) : lequel, et ce qu'il a donné.
     pub fn ecrire_geste(&self, geste: &str, nom: &str, fait: bool, message: &str) -> io::Result<()> {
         self.ajouter(&serde_json::json!({

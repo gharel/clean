@@ -407,6 +407,13 @@
         <p id="resume-demarrage"></p>
         <div id="groupes-demarrage"></div>
         <div class="demarrage" id="liste-demarrage"></div>
+        <section class="ui-card" id="carte-retirees" aria-labelledby="titre-retirees" hidden>
+          <div class="ui-card__header">
+            <h2 class="ui-card__title" id="titre-retirees">Entrées retirées par Clean</h2>
+            <p class="ui-card__description">Leur programme était introuvable. Chacune se remet à l’identique.</p>
+          </div>
+          <ul class="entrees" id="liste-retirees"></ul>
+        </section>
       </section>
 
       <section class="ecran" id="ecran-maj" aria-labelledby="titre-maj" hidden>
@@ -701,6 +708,14 @@
     <div id="geste-corps" style="display:grid;gap:12px"></div>
   </div>
   <div class="dialogue__pied" id="geste-pied"></div>
+</dialog>
+
+<dialog class="dialogue" id="dlg-retrait" aria-labelledby="retrait-titre">
+  <div class="dialogue__corps">
+    <h2 id="retrait-titre">Retirer l’entrée&nbsp;?</h2>
+    <div id="retrait-corps" style="display:grid;gap:12px"></div>
+  </div>
+  <div class="dialogue__pied" id="retrait-pied"></div>
 </dialog>
 
 <dialog class="dialogue" id="dlg-vider" aria-labelledby="vider-titre">

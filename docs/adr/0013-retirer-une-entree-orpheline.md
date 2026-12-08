@@ -1,6 +1,6 @@
 # ADR 0013 : retirer une entrée de démarrage orpheline
 
-- Statut : **proposé** le 8 décembre 2026 (spec 032), amende l'ADR 0007
+- Statut : **accepté** le 8 décembre 2026 (spec 032, codée le même jour), amende l'ADR 0007
 - Contexte : ADR 0002 (tout passe par la corbeille), ADR 0007 (agir sur le système par le geste officiel ; « Clean ne supprime jamais une entrée de démarrage »)
 
 ## Contexte

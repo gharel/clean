@@ -17,7 +17,7 @@ use clean_core::catalogue::{Catalogue, INTEGRE};
 use clean_core::categories::Categorie;
 use clean_core::chemins::{self, Interdits};
 use clean_core::corbeille::{Corbeille, EtatCorbeille, Garde, ResultatRecyclage};
-use clean_core::demarrage::{self, Entree, Etat, Niveau, Source};
+use clean_core::demarrage::{self, Entree, Etat, Niveau, Retrait, Source, ValeurRun};
 use clean_core::journal::Journal;
 use clean_core::logiciels::{self, Analyse, ErreurLogiciels, Issue, MiseAJour};
 use clean_core::pilotes;
@@ -43,6 +43,9 @@ struct Appels {
     gestes: Mutex<Vec<vitesse::Geste>>,
     /// Lectures de la durée du démarrage.
     durees: AtomicUsize,
+    /// Valeurs `Run` retirées puis remises (spec 032).
+    retraits_run: Mutex<Vec<String>>,
+    remises_run: Mutex<Vec<String>>,
 }
 
 struct FauxWindows {
@@ -55,9 +58,38 @@ struct FauxWindows {
     /// Code d'échec rendu par winget pour un identifiant.
     echecs: HashMap<String, u32>,
     en_cours: Vec<PathBuf>,
+    /// La clé `Run` factice de l'utilisateur (spec 032).
+    run: Arc<Mutex<Vec<ValeurRun>>>,
+    /// Le dossier Démarrage factice, dans le bac à sable.
+    dossier_demarrage: PathBuf,
 }
 
 impl Systeme for FauxWindows {
+    fn lire_valeur_run(&self, nom: &str) -> Option<ValeurRun> {
+        self.run.lock().unwrap().iter().find(|v| v.nom == nom).cloned()
+    }
+    fn retirer_valeur_run(&self, attendue: &ValeurRun) -> io::Result<()> {
+        let mut run = self.run.lock().unwrap();
+        if !run.contains(attendue) {
+            return Err(io::Error::other("l'entrée a changé"));
+        }
+        run.retain(|v| v != attendue);
+        self.appels.retraits_run.lock().unwrap().push(attendue.nom.clone());
+        self.entrees.lock().unwrap().retain(|e| !(e.source == Source::HkcuRun && e.nom == attendue.nom));
+        Ok(())
+    }
+    fn remettre_valeur_run(&self, v: &ValeurRun) -> io::Result<()> {
+        let mut run = self.run.lock().unwrap();
+        if run.iter().any(|x| x.nom == v.nom) {
+            return Err(io::Error::new(io::ErrorKind::AlreadyExists, "nom pris"));
+        }
+        run.push(v.clone());
+        self.appels.remises_run.lock().unwrap().push(v.nom.clone());
+        Ok(())
+    }
+    fn raccourci_demarrage(&self, nom: &str) -> Option<PathBuf> {
+        Some(self.dossier_demarrage.join(nom))
+    }
     fn programmes(&self) -> (Vec<Programme>, Option<String>) {
         (self.programmes.clone(), None)
     }
@@ -209,8 +241,27 @@ impl Corbeille for CorbeilleFactice {
             max_par_defaut: true,
         })
     }
-    fn recycler(&self, _chemins: &[PathBuf], _garde: Garde) -> io::Result<Vec<ResultatRecyclage>> {
-        panic!("BANC D’ESSAI : rien ne part à la corbeille dans ces tests");
+    fn recycler(&self, chemins: &[PathBuf], garde: Garde) -> io::Result<Vec<ResultatRecyclage>> {
+        // Seul le raccourci du dossier Démarrage factice (spec 032) part, et il est retiré du bac.
+        assert!(
+            chemins.iter().all(|c| {
+                let t = c.to_string_lossy();
+                t.contains(r"\clean-essai\") && t.contains(r"\Demarrage\")
+            }),
+            "BANC D’ESSAI : rien d’autre ne part à la corbeille dans ces tests"
+        );
+        Ok(chemins
+            .iter()
+            .map(|c| {
+                let issue = if garde(c) {
+                    fs::remove_file(c).unwrap();
+                    clean_core::corbeille::Issue::Corbeille(c.clone())
+                } else {
+                    clean_core::corbeille::Issue::Refuse
+                };
+                ResultatRecyclage { chemin: c.clone(), issue }
+            })
+            .collect())
     }
 }
 
@@ -265,6 +316,19 @@ fn entree(source: Source, nom: &str, niveau: Niveau) -> Entree {
         systeme: false,
         declencheurs: Vec::new(),
         pour_tous: source.reglable_par_clean(),
+        introuvable: false,
+        retrait: source.retrait(),
+        commandes_retrait: Vec::new(),
+    }
+}
+
+/// Une entrée dont le programme est introuvable (spec 032).
+fn orpheline(source: Source, nom: &str) -> Entree {
+    Entree {
+        cible_existe: false,
+        introuvable: true,
+        commandes_retrait: vec![format!("reg delete … /v '{nom}' /f")],
+        ..entree(source, nom, Niveau::Desactivable)
     }
 }
 
@@ -343,6 +407,8 @@ fn monde_avec(en_plus: Vec<Programme>) -> Monde {
         entree(Source::Tache, "Tache", Niveau::AVousDeVoir),
     ]));
     let installes = Arc::new(Mutex::new(programmes.iter().map(|p| p.id.clone()).collect::<Vec<_>>()));
+    let dossier_demarrage = racine.join("Demarrage");
+    fs::create_dir_all(&dossier_demarrage).unwrap();
     service.systeme = Box::new(FauxWindows {
         appels: Arc::clone(&appels),
         programmes,
@@ -365,6 +431,8 @@ fn monde_avec(en_plus: Vec<Programme>) -> Monde {
             ("Exemple.Runtime".to_string(), 0x8A15_010B),
         ]),
         en_cours: vec![local.join(r"Ouvert\ouvert.exe")],
+        run: Arc::new(Mutex::new(Vec::new())),
+        dossier_demarrage,
     });
     Monde { racine, service, appels, installes, entrees }
 }
@@ -777,4 +845,119 @@ fn usage_conseils_et_inscriptions_orphelines() {
     let defense = ins.iter().find(|i| i.nom == "Défense intégrée").unwrap();
     assert!(!defense.orpheline && defense.commande.is_none());
     assert_eq!(defense.etat, "Actif");
+}
+
+// ---------------------------------------------------------------------------------------------
+// Entrées de démarrage orphelines (spec 032, ADR 0013)
+// ---------------------------------------------------------------------------------------------
+
+#[test]
+fn retrait_note_au_journal_puis_remis_a_l_identique() {
+    let m = monde();
+    m.entrees.lock().unwrap().push(orpheline(Source::HkcuRun, "Ancien"));
+    let valeur = ValeurRun {
+        nom: "Ancien".into(),
+        genre: 2,
+        donnees: "250041007000700044006100740061002500".into(),
+        approbation: Some("030000000000000000000000".into()),
+    };
+    m.service.systeme.remettre_valeur_run(&valeur).unwrap();
+    m.appels.remises_run.lock().unwrap().clear();
+
+    let vue = m.service.demarrage().unwrap();
+    let e = vue.entrees.iter().find(|e| e.entree.id == "hkcu-run:Ancien").unwrap();
+    assert!(e.entree.introuvable && e.entree.retrait == Retrait::Clean);
+
+    let message = m.service.retirer_demarrage("hkcu-run:Ancien").unwrap();
+    assert!(message.contains("de quoi la remettre"), "{message}");
+    assert_eq!(*m.appels.retraits_run.lock().unwrap(), ["Ancien"]);
+    // Noté avant le retrait, avec le type et les octets exacts.
+    let lignes = m.service.journal.lire().unwrap();
+    let l = lignes.iter().find(|l| l["action"] == "demarrage-retire").unwrap();
+    assert_eq!(l["valeur"]["genre"], 2);
+    assert_eq!(l["valeur"]["donnees"], valeur.donnees);
+    assert_eq!(l["valeur"]["approbation"], "030000000000000000000000");
+
+    let vue = m.service.demarrage().unwrap();
+    assert_eq!(vue.retirees.len(), 1);
+    assert!(vue.retirees[0].remettable);
+    m.service.remettre_demarrage("hkcu-run:Ancien").unwrap();
+    assert_eq!(m.service.systeme.lire_valeur_run("Ancien"), Some(valeur));
+    assert!(m.service.demarrage().unwrap().retirees.is_empty());
+    // Déjà remise : rien à refaire.
+    assert!(m.service.remettre_demarrage("hkcu-run:Ancien").is_err());
+}
+
+#[test]
+fn remise_refusee_si_le_nom_est_pris() {
+    let m = monde();
+    m.entrees.lock().unwrap().push(orpheline(Source::HkcuRun, "Ancien"));
+    let valeur = ValeurRun { nom: "Ancien".into(), genre: 1, donnees: "4100".into(), approbation: None };
+    m.service.systeme.remettre_valeur_run(&valeur).unwrap();
+    m.service.demarrage().unwrap();
+    m.service.retirer_demarrage("hkcu-run:Ancien").unwrap();
+    // Le programme réinstallé a recréé son entrée.
+    let nouvelle = ValeurRun { donnees: "4200".into(), ..valeur };
+    m.service.systeme.remettre_valeur_run(&nouvelle).unwrap();
+    let erreur = m.service.remettre_demarrage("hkcu-run:Ancien").unwrap_err();
+    assert!(erreur.contains("existe déjà"), "{erreur}");
+    assert_eq!(m.service.systeme.lire_valeur_run("Ancien"), Some(nouvelle), "rien n’est écrasé");
+}
+
+#[test]
+fn retrait_refuse_si_le_programme_revient_ou_si_l_entree_change() {
+    let m = monde();
+    m.entrees.lock().unwrap().push(orpheline(Source::HkcuRun, "Ancien"));
+    let valeur = ValeurRun { nom: "Ancien".into(), genre: 1, donnees: "4100".into(), approbation: None };
+    m.service.systeme.remettre_valeur_run(&valeur).unwrap();
+    m.service.demarrage().unwrap();
+
+    // Le programme est revenu entre la liste et le clic.
+    for e in m.entrees.lock().unwrap().iter_mut().filter(|e| e.nom == "Ancien") {
+        e.cible_existe = true;
+        e.introuvable = false;
+    }
+    let erreur = m.service.retirer_demarrage("hkcu-run:Ancien").unwrap_err();
+    assert!(erreur.contains("de nouveau là"), "{erreur}");
+
+    // L'entrée a changé de commande.
+    for e in m.entrees.lock().unwrap().iter_mut().filter(|e| e.nom == "Ancien") {
+        e.cible_existe = false;
+        e.introuvable = true;
+        e.commande = r#""C:\Autre\x.exe""#.into();
+    }
+    let erreur = m.service.retirer_demarrage("hkcu-run:Ancien").unwrap_err();
+    assert!(erreur.contains("a changé"), "{erreur}");
+    assert!(m.appels.retraits_run.lock().unwrap().is_empty());
+    assert!(m.service.journal.lire().unwrap_or_default().iter().all(|l| l["action"] != "demarrage-retire"));
+}
+
+#[test]
+fn retrait_refuse_hors_des_entrees_de_l_utilisateur() {
+    let m = monde();
+    m.entrees.lock().unwrap().push(orpheline(Source::HklmRun, "Commun"));
+    m.entrees.lock().unwrap().push(orpheline(Source::Tache, r"\Editeur\Maj"));
+    m.service.demarrage().unwrap();
+    for id in ["hklm-run:Commun", r"tache:\Editeur\Maj", "strategie:x", "inconnue:x", "sans-deux-points"] {
+        assert!(m.service.retirer_demarrage(id).is_err(), "{id}");
+    }
+    // Une entrée dont le programme existe n'est jamais retirée.
+    assert!(m.service.retirer_demarrage("hkcu-run:Moi").is_err());
+    assert!(m.appels.retraits_run.lock().unwrap().is_empty());
+}
+
+#[test]
+fn raccourci_orphelin_a_la_corbeille() {
+    let m = monde();
+    let dossier = m.racine.join("Demarrage");
+    fs::write(dossier.join("Ancien.lnk"), b"raccourci").unwrap();
+    fs::write(dossier.join("Autre.lnk"), b"raccourci").unwrap();
+    m.entrees.lock().unwrap().push(orpheline(Source::HkcuDossier, "Ancien.lnk"));
+    m.service.demarrage().unwrap();
+    let message = m.service.retirer_demarrage("hkcu-dossier:Ancien.lnk").unwrap();
+    assert!(message.contains("corbeille"), "{message}");
+    assert!(!dossier.join("Ancien.lnk").exists());
+    assert!(dossier.join("Autre.lnk").exists(), "seul le raccourci visé part");
+    let vue = m.service.demarrage().unwrap();
+    assert!(!vue.retirees[0].remettable, "un raccourci se remet depuis la corbeille");
 }

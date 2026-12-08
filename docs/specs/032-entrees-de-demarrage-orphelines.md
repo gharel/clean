@@ -1,6 +1,6 @@
 # 032 : entrées de démarrage orphelines
 
-- Statut : proposée le 8 décembre 2026
+- Statut : codée le 8 décembre 2026 (proposée le même jour). Écarts : voir les notes de livraison.
 - Étape : 4 (docs/PLAN.md § 6)
 - Contexte : spec 011 (programmes au démarrage), ADR 0007 (agir sur le système), ADR 0013 (retirer une entrée orpheline)
 
@@ -42,4 +42,11 @@ Un programme désinstallé laisse souvent son entrée de démarrage. Clean la mo
 
 ## Notes de livraison
 
-(à remplir)
+- Cœur : `demarrage::absence_constatable` (lettre de disque fixe, ni UNC, ni `%…%` non développé, ni dossier synchronisé), champs `introuvable`, `retrait` (`clean`, `a-la-main`, `aucun`) et `commandes_retrait` de chaque entrée ; `ValeurRun` (type et octets exacts en hexadécimal, état `StartupApproved`), `lire_valeur_run`, `retirer_valeur_run` (refusé si la valeur a changé), `remettre_valeur_run` (refusé si le nom est pris). `win/registre.rs` ne retire une valeur que des deux clés de `RETRAIT_PERMIS`, sous HKCU (test).
+- Une entrée dont le programme est sur un disque absent, débranché, en réseau ou synchronisé passe en « À vous de voir », avec une phrase qui le dit, au lieu de « Ne lance plus rien ».
+- Les commandes sont écrites pour **PowerShell** (guillemets simples, `$env:USERPROFILE`), pas pour l'invite de commandes : un nom avec `%`, `&` ou `'` y reste du texte. Un nom avec un guillemet double ou un caractère de contrôle n'a pas de commande (Windows PowerShell 5.1 le passerait mal). Construites dans `montrees.rs`, qui ne lance rien. La sauvegarde exporte toute la clé `Run` (`demarrage-sauvegarde.reg`) ; un raccourci du dossier commun est déplacé sur le Bureau (`Move-Item`), pas supprimé.
+- `RunOnce` n'est pas lu par l'écran Démarrage : il n'est donc ni montré ni retiré.
+- « Remettre l'entrée » est dans l'écran Démarrage (carte « Entrées retirées par Clean », lue dans le journal, donc gardée d'une session à l'autre) ; la ligne du journal le dit, sans bouton. Un raccourci se restaure depuis la corbeille de Windows.
+- Journal : `demarrage-retire` (noté avant le retrait, avec la valeur), `demarrage-remis`, et `demarrage-non-retire` si le retrait échoue après avoir été noté.
+- Intégration continue : `retirer_puis_remettre_une_entree_orpheline` (`CLEAN_ESSAI_DEMARRAGE=1`), valeur `REG_EXPAND_SZ` factice, désactivée, retirée puis remise, type et état gardés, autres valeurs inchangées.
+- Reste avec l'utilisateur : une vraie entrée orpheline de ce PC, retirée puis remise.

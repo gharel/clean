@@ -189,7 +189,19 @@ export interface EntreeJournal {
   regle: string;
   nom: string;
   /** « corbeille », « compacte » (aucune donnée retirée), « definitif » (Docker), et l’entretien du PC. */
-  action: "corbeille" | "compacte" | "definitif" | "desinstalle" | "demarrage-desactive" | "demarrage-reactive" | "mis-a-jour" | "geste" | "fermeture";
+  action:
+    | "corbeille"
+    | "compacte"
+    | "definitif"
+    | "desinstalle"
+    | "demarrage-desactive"
+    | "demarrage-reactive"
+    | "demarrage-retire"
+    | "demarrage-remis"
+    | "demarrage-non-retire"
+    | "mis-a-jour"
+    | "geste"
+    | "fermeture";
   /** Ce qui s’est passé, en clair, pour l’entretien du PC. */
   detail?: string | null;
   deplace: number;
@@ -596,6 +608,21 @@ export interface EntreeDemarrage {
   /** « gestionnaire », « planificateur »… quand Clean ne règle pas l’entrée. */
   ailleurs: string | null;
   categorie: Categorie;
+  /** Programme introuvable, et son absence est sûre (spec 032, ADR 0013). */
+  introuvable: boolean;
+  /** Qui peut la retirer : Clean, vous par la commande, ou personne (stratégie). */
+  retrait: "clean" | "a-la-main" | "aucun";
+  /** Commandes pour la retirer vous-même, sauvegarde d’abord. */
+  commandes_retrait: string[];
+}
+
+/** Une entrée retirée par Clean, pas encore remise (spec 032). */
+export interface RetireeDemarrage {
+  id: string;
+  nom: string;
+  horodatage: number;
+  /** Valeur du registre : « Remettre l’entrée » ; sinon un raccourci, dans la corbeille. */
+  remettable: boolean;
 }
 
 export interface DemarrageVue {
@@ -603,6 +630,7 @@ export interface DemarrageVue {
   erreur_taches: string | null;
   actives: number;
   desactivables: number;
+  retirees: RetireeDemarrage[];
 }
 
 export interface LogicielVue {
@@ -854,6 +882,9 @@ export interface Api {
   preparerRestes(id: string, cles: string[]): Promise<ApercuVue>;
   demarrage(): Promise<DemarrageVue>;
   reglerDemarrage(id: string, activer: boolean): Promise<EtatDemarrage>;
+  /** Retire une entrée dont le programme est introuvable ; rend la phrase à afficher. */
+  retirerDemarrage(id: string): Promise<string>;
+  remettreDemarrage(id: string): Promise<string>;
   chercherLogiciels(accepterSources: boolean): Promise<LogicielsVue>;
   annulerLogiciels(): Promise<void>;
   nePlusProposer(id: string, oui: boolean): Promise<void>;

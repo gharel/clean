@@ -37,6 +37,12 @@ export function resultat(e: EntreeJournal): string {
       return "Désactivé";
     case "demarrage-reactive":
       return "Réactivé";
+    case "demarrage-retire":
+      return "Retiré";
+    case "demarrage-remis":
+      return "Remis";
+    case "demarrage-non-retire":
+      return "Échec";
     case "fermeture":
       return "Fermés";
     case "mis-a-jour":
@@ -111,6 +117,10 @@ export function resumeGroupe(entrees: EntreeJournal[]): string {
     morceaux.push(`${n(desactive, "entrée du démarrage désactivée", "entrées du démarrage désactivées")}, ${n(reactive, "réactivée", "réactivées")}`);
   else if (desactive) morceaux.push(n(desactive, "entrée du démarrage désactivée", "entrées du démarrage désactivées"));
   else if (reactive) morceaux.push(n(reactive, "entrée du démarrage réactivée", "entrées du démarrage réactivées"));
+  const retire = de("demarrage-retire");
+  if (retire) morceaux.push(n(retire, "entrée du démarrage retirée", "entrées du démarrage retirées"));
+  const remis = de("demarrage-remis");
+  if (remis) morceaux.push(n(remis, "entrée du démarrage remise", "entrées du démarrage remises"));
   const majs = entrees.filter((e) => e.action === "mis-a-jour");
   const majsEchec = majs.filter(estEchec).length;
   const majsOk = majs.length - majsEchec;

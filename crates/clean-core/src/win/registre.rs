@@ -1,16 +1,19 @@
-//! Lecture d'une clé du registre en une fois (specs 010 et 011), et la seule écriture que Clean
-//! fait hors des réglages : une valeur binaire `StartupApproved` (spec 011, ADR 0007).
+//! Lecture d'une clé du registre en une fois (specs 010 et 011), et les seules écritures que Clean
+//! fait hors des réglages : une valeur binaire `StartupApproved` (spec 011, ADR 0007), et le
+//! retrait ou la remise d'une valeur `Run` de l'utilisateur dont le programme est introuvable
+//! (spec 032, ADR 0013).
 //!
-//! Aucune fonction de ce module ne supprime une clé ni une valeur.
+//! Aucune fonction de ce module ne supprime une clé. Le retrait d'une valeur est limité aux clés
+//! de [`RETRAIT_PERMIS`], sous `HKEY_CURRENT_USER` seulement.
 
 use std::ffi::OsStr;
 use std::io;
 
-use windows::Win32::Foundation::{ERROR_MORE_DATA, ERROR_NO_MORE_ITEMS, ERROR_SUCCESS, FILETIME};
+use windows::Win32::Foundation::{ERROR_FILE_NOT_FOUND, ERROR_MORE_DATA, ERROR_NO_MORE_ITEMS, ERROR_SUCCESS, FILETIME};
 use windows::Win32::System::Environment::ExpandEnvironmentStringsW;
 use windows::Win32::System::Registry::{
-    HKEY, KEY_READ, REG_BINARY, REG_DWORD, REG_EXPAND_SZ, REG_SZ, REG_VALUE_TYPE, RegCloseKey, RegEnumValueW,
-    RegOpenKeyExW, RegQueryInfoKeyW, RegSetValueExW,
+    HKEY, KEY_READ, REG_BINARY, REG_DWORD, REG_EXPAND_SZ, REG_SZ, REG_VALUE_TYPE, RegCloseKey, RegDeleteKeyValueW,
+    RegEnumValueW, RegOpenKeyExW, RegQueryInfoKeyW, RegQueryValueExW, RegSetValueExW,
 };
 use windows::core::{PCWSTR, PWSTR};
 
@@ -198,6 +201,82 @@ pub(crate) fn ecrire_octets(r: Ruche, chemin: &str, nom: &str, octets: &[u8]) ->
     if resultat == ERROR_SUCCESS { Ok(()) } else { Err(io::Error::from_raw_os_error(resultat.0 as i32)) }
 }
 
+/// Les seules clés où Clean retire une valeur (ADR 0013), sous `HKEY_CURRENT_USER` seulement :
+/// la clé `Run` de l'utilisateur et l'état `StartupApproved` qui l'accompagne.
+pub(crate) const RETRAIT_PERMIS: [&str; 2] = [
+    r"Software\Microsoft\Windows\CurrentVersion\Run",
+    r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run",
+];
+
+/// Une valeur lue telle quelle : son type (`REG_SZ` = 1, `REG_EXPAND_SZ` = 2…) et ses octets,
+/// sans développer les variables.
+pub(crate) fn lire_brute(r: Ruche, chemin: &str, nom: &str) -> Option<(u32, Vec<u8>)> {
+    let cle = ouvrir(r, chemin, KEY_READ).ok()?;
+    let nom = large(OsStr::new(nom));
+    let mut taille = 0u32;
+    let mut genre = REG_VALUE_TYPE(0);
+    // SÛRETÉ : clé ouverte, nom terminé par zéro ; premier appel pour la taille seulement.
+    let r = unsafe {
+        RegQueryValueExW(cle.0, PCWSTR(nom.as_ptr()), None, Some(&raw mut genre), None, Some(&raw mut taille))
+    };
+    if r != ERROR_SUCCESS {
+        return None;
+    }
+    let mut donnees = vec![0u8; taille as usize];
+    // SÛRETÉ : `donnees` possédé ici, de la taille annoncée par l'appel précédent.
+    let r = unsafe {
+        RegQueryValueExW(
+            cle.0,
+            PCWSTR(nom.as_ptr()),
+            None,
+            Some(&raw mut genre),
+            Some(donnees.as_mut_ptr()),
+            Some(&raw mut taille),
+        )
+    };
+    if r != ERROR_SUCCESS {
+        return None;
+    }
+    donnees.truncate(taille as usize);
+    Some((genre.0, donnees))
+}
+
+/// Retire **une** valeur d'une clé de [`RETRAIT_PERMIS`], sous `HKEY_CURRENT_USER` (ADR 0013).
+/// Toute autre clé ou ruche est refusée. Une valeur déjà absente n'est pas une erreur.
+pub(crate) fn retirer_valeur(r: Ruche, chemin: &str, nom: &str) -> io::Result<()> {
+    if !matches!(r, Ruche::Utilisateur) || !RETRAIT_PERMIS.iter().any(|p| p.eq_ignore_ascii_case(chemin)) {
+        return Err(io::Error::other("Clean ne retire une valeur que de la clé Run de votre compte"));
+    }
+    if nom.is_empty() {
+        return Err(io::Error::other("la valeur par défaut n'est jamais retirée"));
+    }
+    let chemin = large(OsStr::new(chemin));
+    let nom = large(OsStr::new(nom));
+    // SÛRETÉ : chaînes terminées par zéro, vivantes pendant l'appel ; une seule valeur est visée.
+    let r = unsafe { RegDeleteKeyValueW(ruche(r), PCWSTR(chemin.as_ptr()), PCWSTR(nom.as_ptr())) };
+    if r == ERROR_SUCCESS || r == ERROR_FILE_NOT_FOUND { Ok(()) } else { Err(io::Error::from_raw_os_error(r.0 as i32)) }
+}
+
+/// Réécrit une valeur texte retirée par Clean (`REG_SZ` ou `REG_EXPAND_SZ`), à l'identique.
+/// Refusé si une valeur du même nom existe déjà : rien n'est écrasé.
+pub(crate) fn remettre_texte(r: Ruche, chemin: &str, nom: &str, genre: u32, donnees: &[u8]) -> io::Result<()> {
+    if !matches!(r, Ruche::Utilisateur) || !RETRAIT_PERMIS[0].eq_ignore_ascii_case(chemin) {
+        return Err(io::Error::other("Clean ne remet une valeur que dans la clé Run de votre compte"));
+    }
+    if genre != REG_SZ.0 && genre != REG_EXPAND_SZ.0 {
+        return Err(io::Error::other("seule une valeur texte se remet"));
+    }
+    if lire_brute(r, chemin, nom).is_some() {
+        return Err(io::Error::new(io::ErrorKind::AlreadyExists, "une valeur du même nom existe déjà"));
+    }
+    use windows::Win32::System::Registry::KEY_SET_VALUE;
+    let cle = ouvrir(r, chemin, KEY_SET_VALUE)?;
+    let nom = large(OsStr::new(nom));
+    // SÛRETÉ : clé ouverte en écriture ; `donnees` est une tranche vivante.
+    let resultat = unsafe { RegSetValueExW(cle.0, PCWSTR(nom.as_ptr()), None, REG_VALUE_TYPE(genre), Some(donnees)) };
+    if resultat == ERROR_SUCCESS { Ok(()) } else { Err(io::Error::from_raw_os_error(resultat.0 as i32)) }
+}
+
 /// Décodage d'une donnée brute, pour les tests.
 #[cfg(test)]
 fn decoder_pour_essai(genre: u32, donnees: &[u8]) -> Valeur {
@@ -224,5 +303,17 @@ mod tests {
         assert!(cle.texte("ProductName").is_some());
         assert!(cle.modifiee > 0);
         assert!(lire_cle(Ruche::Utilisateur, r"Software\Clean-cle-qui-n-existe-pas").is_none());
+        assert!(lire_brute(Ruche::Machine, r"SOFTWARE\Microsoft\Windows NT\CurrentVersion", "ProductName").is_some());
+    }
+
+    /// Le retrait d'une valeur est refusé hors de la clé Run de l'utilisateur, sans rien toucher.
+    #[test]
+    fn retrait_limite_a_la_cle_run_de_l_utilisateur() {
+        assert!(retirer_valeur(Ruche::Machine, RETRAIT_PERMIS[0], "x").is_err());
+        assert!(retirer_valeur(Ruche::Utilisateur, r"Software\Microsoft\Windows\CurrentVersion\RunOnce", "x").is_err());
+        assert!(retirer_valeur(Ruche::Utilisateur, r"Software\Classes", "x").is_err());
+        assert!(retirer_valeur(Ruche::Utilisateur, RETRAIT_PERMIS[0], "").is_err());
+        assert!(remettre_texte(Ruche::Utilisateur, RETRAIT_PERMIS[0], "x", REG_BINARY.0, &[]).is_err());
+        assert!(remettre_texte(Ruche::Machine, RETRAIT_PERMIS[0], "x", REG_SZ.0, &[]).is_err());
     }
 }

@@ -1,15 +1,16 @@
 // Écran « Démarrage » (spec 011). Clean règle seulement les entrées de votre compte (un
 // interrupteur) ; celles de la machine et les tâches planifiées se règlent dans les outils de
-// Windows, que l'écran ouvre.
+// Windows, que l'écran ouvre. Une entrée dont le programme est introuvable se retire (les vôtres,
+// par Clean, de quoi la remettre gardé) ou par la commande affichée (spec 032, ADR 0013).
 import { suivre } from "./analyses";
 import { api } from "./api";
 import { $ } from "./etat";
-import { echapper, pluriel } from "./format";
+import { date, echapper, pluriel } from "./format";
 import { segments } from "./graphiques";
 import { I } from "./icones";
 import { chargerIcones, iconeConnue } from "./icones-programmes";
 import { badge, vignette } from "./reperes";
-import type { DemarrageVue, EntreeDemarrage, NiveauDemarrage, Outil } from "./types";
+import type { DemarrageVue, EntreeDemarrage, NiveauDemarrage, Outil, RetireeDemarrage } from "./types";
 
 let vue: DemarrageVue | null = null;
 let enCours: Promise<void> | null = null;
@@ -70,27 +71,61 @@ function ligne(e: EntreeDemarrage): string {
     .join(" · ");
   const badges = [
     e.reactive_seul ? badge("ui-badge--warning", I.redemarrage, "S’est réactivé tout seul") : "",
-    !e.cible_existe && !e.script_inconnu ? badge("ui-badge--secondary", I.fichierAbsent, "Programme introuvable") : "",
+    e.introuvable ? badge("ui-badge--secondary", I.fichierAbsent, "Programme introuvable") : "",
   ].join("");
+  const retirer =
+    e.introuvable && e.retrait === "clean"
+      ? `<button type="button" class="ui-btn ui-btn--outline ui-btn--sm" data-retirer="${echapper(e.id)}">Retirer l’entrée…</button>`
+      : "";
   const ailleurs = e.ailleurs ? AILLEURS[e.ailleurs] : null;
   // L'état est écrit à côté de l'interrupteur (le lecteur d'écran l'entend par l'interrupteur lui-même).
   const action = e.reglable
     ? `<label class="demarrage__interrupteur"><span class="demarrage__etat" aria-hidden="true">${etatTexte(e)}</span><span class="sr-only">Lancer ${echapper(e.nom_affiche)} à l’ouverture de session</span><input type="checkbox" role="switch" class="ui-switch" data-entree="${echapper(e.id)}"${e.etat === "activee" ? " checked" : ""}></label>`
     : `<span class="ui-note">${etatTexte(e)}</span>${ailleurs ? `<button type="button" class="ui-btn ui-btn--link ui-btn--sm" data-outil="${ailleurs.outil}">${ailleurs.texte}</button>` : ""}`;
+  const commandes = e.introuvable && e.commandes_retrait.length ? blocCommandes(e) : "";
   const retourIci = retour?.id === e.id ? retour.html : "";
   return `<li class="entree${e.reglable ? " entree--reglable" : ""}" data-id="${echapper(e.id)}">
     <div class="entree__corps avec-vignette">${vignette({ categorie: e.categorie, cle: `demarrage:${e.id}`, icone: iconeConnue(`demarrage:${e.id}`) })}<span class="entree__nom">${echapper(e.nom_affiche)}</span>${badges}
       ${e.conseil ? `<span class="entree__conseil">${echapper(e.conseil)}</span>` : ""}
       <span class="entree__meta">${meta}</span>
-      <details class="entree__commande"${(ouvertes.get(e.id) ?? e.niveau === "a-vous-de-voir") ? " open" : ""}><summary>Commande</summary><span class="mono">${echapper(e.commande)}</span></details></div>
-    <div class="entree__action">${action}</div>
+      <details class="entree__commande"${(ouvertes.get(e.id) ?? e.niveau === "a-vous-de-voir") ? " open" : ""}><summary>Commande</summary><span class="mono">${echapper(e.commande)}</span></details>${commandes}</div>
+    <div class="entree__action">${action}${retirer}</div>
     <div class="entree__retour" role="status">${retourIci}</div>
   </li>`;
+}
+
+/** Les identifiants des blocs de commande, numérotés à chaque rendu (un identifiant HTML sûr). */
+let numeroBloc = 0;
+
+/** Les commandes pour retirer l’entrée vous-même, avec « Copier » (spec 032). */
+function blocCommandes(e: EntreeDemarrage): string {
+  const id = `commande-retrait-${numeroBloc++}`;
+  const admin = e.pour_tous && e.source !== "tache";
+  const resume = e.retrait === "clean" ? "Commande pour le faire à la main" : "Voir la commande";
+  const note = `À lancer dans PowerShell${admin ? " ouvert en administrateur" : ""}. ${
+    e.source === "hkcu-dossier" || e.source === "hklm-dossier"
+      ? "Le raccourci est déplacé sur le Bureau, pas supprimé."
+      : "La première ligne garde une sauvegarde sur le Bureau."
+  } Clean ne la lance jamais.`;
+  return `<details class="entree__commande entree__retrait"><summary>${resume}</summary><p class="ui-note">${note}</p><pre class="mono" id="${id}">${echapper(e.commandes_retrait.join("\n"))}</pre><button type="button" class="ui-btn ui-btn--outline ui-btn--sm" data-copier="${id}">Copier la commande</button></details>`;
+}
+
+function rendreRetirees(liste: RetireeDemarrage[]) {
+  $("#carte-retirees").hidden = liste.length === 0;
+  $("#liste-retirees").innerHTML = liste
+    .map(
+      (r) => `<li class="entree" data-retiree="${echapper(r.id)}"><div class="entree__corps"><span class="entree__nom">${echapper(r.nom)}</span><span class="entree__meta">Retirée le ${date(r.horodatage)}${r.remettable ? "" : " · raccourci dans la corbeille de Windows, à restaurer depuis la corbeille"}</span></div>
+      <div class="entree__action">${r.remettable ? `<button type="button" class="ui-btn ui-btn--outline ui-btn--sm" data-remettre="${echapper(r.id)}">Remettre l’entrée</button>` : ""}</div>
+      <div class="entree__retour" role="status"></div></li>`,
+    )
+    .join("");
 }
 
 function rendre() {
   if (!vue) return;
   const v = vue;
+  numeroBloc = 0;
+  rendreRetirees(v.retirees ?? []);
   const coupees = v.entrees.filter((e) => e.etat === "desactivee").length;
   $("#resume-demarrage").textContent = `${v.actives} ${pluriel(v.actives, "programme se lance", "programmes se lancent")} à l’ouverture de session, dont ${v.desactivables} ${pluriel(v.desactivables, "désactivable", "désactivables")} sans rien casser.${coupees ? ` ${coupees} ${pluriel(coupees, "entrée est déjà désactivée", "entrées sont déjà désactivées")}.` : ""}`;
   // La barre compte ce qui se lance, comme la phrase au-dessus ; les entrées coupées à part.
@@ -182,8 +217,89 @@ async function regler(c: HTMLInputElement) {
   }
 }
 
+// ---------- Retirer une entrée orpheline (spec 032, ADR 0013) ----------
+
+let aRetirer: EntreeDemarrage | null = null;
+
+function ouvrirRetrait(id: string) {
+  const e = vue?.entrees.find((x) => x.id === id);
+  if (!e || !e.introuvable || e.retrait !== "clean") return;
+  aRetirer = e;
+  const raccourci = e.source === "hkcu-dossier";
+  $("#retrait-titre").textContent = `Retirer l’entrée ${e.nom_affiche}\u00a0?`;
+  $("#retrait-corps").innerHTML = `<dl class="retrait__details">
+      <dt>Source</dt><dd>${echapper(SOURCES[e.source])}</dd>
+      <dt>Nom</dt><dd class="mono">${echapper(e.nom)}</dd>
+      <dt>Commande</dt><dd class="mono">${echapper(e.commande)}</dd>
+      ${e.cible ? `<dt>Introuvable</dt><dd class="mono">${echapper(e.cible)}</dd>` : ""}
+    </dl>
+    <p>${raccourci ? "Le raccourci va à la corbeille\u00a0: il se restaure depuis la corbeille de Windows." : "Clean garde de quoi la remettre\u00a0: «\u00a0Remettre l’entrée\u00a0» la réécrit à l’identique."}</p>
+    <p class="ui-note">Juste avant, Clean relit l’entrée et son programme\u00a0: si le programme est revenu ou si l’entrée a changé, rien n’est retiré. Noté dans le journal.</p>`;
+  $("#retrait-pied").innerHTML = `<button type="button" class="ui-btn ui-btn--outline" data-fermer>Annuler</button><button type="button" class="ui-btn" id="retrait-valider">Retirer l’entrée</button>`;
+  $<HTMLDialogElement>("#dlg-retrait").showModal();
+  $<HTMLButtonElement>("#dlg-retrait [data-fermer]").focus();
+}
+
+async function validerRetrait() {
+  const e = aRetirer;
+  if (!e) return;
+  const valider = $<HTMLButtonElement>("#retrait-valider");
+  valider.disabled = true;
+  valider.textContent = "En cours…";
+  try {
+    const message = await api.retirerDemarrage(e.id);
+    $<HTMLDialogElement>("#dlg-retrait").close();
+    await recharger();
+    statut(`<p class="entree__fait">${I.coche}<span>${echapper(message)}</span></p>`);
+    $<HTMLElement>("#titre-demarrage").focus();
+  } catch (err) {
+    $("#retrait-corps").innerHTML = `<div class="ui-alert ui-alert--attention">${I.alerte}<p class="ui-alert__title">Rien n’est retiré</p><p class="ui-alert__description">${echapper(String(err))}</p></div>`;
+    $("#retrait-pied").innerHTML = `<button type="button" class="ui-btn" data-fermer>Fermer</button>`;
+    $<HTMLButtonElement>("#dlg-retrait [data-fermer]").focus();
+  } finally {
+    aRetirer = null;
+  }
+}
+
+async function remettre(b: HTMLButtonElement) {
+  const id = b.dataset.remettre ?? "";
+  b.disabled = true;
+  try {
+    const message = await api.remettreDemarrage(id);
+    await recharger();
+    statut(`<p class="entree__fait">${I.coche}<span>${echapper(message)}</span></p>`);
+  } catch (err) {
+    b.disabled = false;
+    const zone = b.closest(".entree")?.querySelector(".entree__retour");
+    const alerte = `<div class="ui-alert ui-alert--attention">${I.alerte}<p class="ui-alert__title">Entrée non remise</p><p class="ui-alert__description">${echapper(String(err))}</p></div>`;
+    if (zone) zone.innerHTML = alerte;
+    else statut(alerte);
+  }
+}
+
+/** Relit la liste après un retrait ou une remise. */
+async function recharger() {
+  vue = await api.demarrage();
+  retour = null;
+  rendre();
+  auChargement(vue);
+}
+
 export function brancherDemarrage(surChargement: (v: DemarrageVue) => void) {
   auChargement = surChargement;
+  $("#liste-demarrage").addEventListener("click", (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLButtonElement>("[data-retirer]");
+    if (b?.dataset.retirer) ouvrirRetrait(b.dataset.retirer);
+  });
+  $("#liste-retirees").addEventListener("click", (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLButtonElement>("[data-remettre]");
+    if (b && !b.disabled) void remettre(b);
+  });
+  $("#dlg-retrait").addEventListener("click", (e) => {
+    const t = e.target as HTMLElement;
+    if (t.closest("#retrait-valider")) void validerRetrait();
+    else if (t.closest("[data-fermer]")) $<HTMLDialogElement>("#dlg-retrait").close();
+  });
   $("#liste-demarrage").addEventListener("change", (e) => {
     const c = e.target as HTMLInputElement;
     if (c.dataset.entree) void regler(c);

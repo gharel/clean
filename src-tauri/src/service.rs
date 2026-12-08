@@ -1159,6 +1159,14 @@ impl Service {
                     "desinstalle" => Some(format!("Désinstallé : {}", l["issue"].as_str().unwrap_or("retiré"))),
                     "demarrage-desactive" => Some("Ne se lance plus à l’ouverture de session".to_string()),
                     "demarrage-reactive" => Some("Se lance de nouveau à l’ouverture de session".to_string()),
+                    "demarrage-retire" => Some(if l["valeur"].is_object() {
+                        "Entrée retirée : programme introuvable. « Remettre l’entrée » dans l’écran Démarrage"
+                            .to_string()
+                    } else {
+                        "Raccourci mis à la corbeille : programme introuvable".to_string()
+                    }),
+                    "demarrage-remis" => Some("Entrée remise au démarrage, à l’identique".to_string()),
+                    "demarrage-non-retire" => Some("Retrait échoué : l’entrée est restée".to_string()),
                     "fermeture" => {
                         let liste = |cle: &str| {
                             l[cle]

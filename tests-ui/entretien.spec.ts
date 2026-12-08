@@ -1202,3 +1202,71 @@ for (const largeur of [320, 390, 820, 1440]) {
     });
   }
 }
+
+test.describe("Entrées de démarrage orphelines (spec 032)", () => {
+  test("retirer : aperçu, un identifiant envoyé, puis « Remettre l’entrée »", async ({ page }) => {
+    const erreurs = erreursConsole(page);
+    await page.goto("/?scenario=demarrage-orphelines#demarrage");
+    const ligne = page.locator('.entree[data-id="hkcu-run:Ancien lecteur"]');
+    await expect(ligne).toContainText("Programme introuvable");
+    await ligne.getByRole("button", { name: "Retirer l’entrée…" }).click();
+    const dlg = page.locator("#dlg-retrait");
+    await expect(dlg).toBeVisible();
+    await expect(dlg).toContainText("Clean garde de quoi la remettre");
+    await expect(dlg).toContainText("lecteur.exe");
+    expect(await axe(page, "#dlg-retrait")).toEqual([]);
+    await dlg.getByRole("button", { name: "Retirer l’entrée" }).click();
+    await expect(dlg).toBeHidden();
+    await expect(page.locator("#statut-demarrage")).toContainText("Clean garde de quoi la remettre");
+    await expect(page.locator('.entree[data-id="hkcu-run:Ancien lecteur"]')).toHaveCount(0);
+    expect((await appels(page)).find((a) => a.commande === "retirer_demarrage")?.args).toEqual({ id: "hkcu-run:Ancien lecteur" });
+    const carte = page.locator("#carte-retirees");
+    await expect(carte).toBeVisible();
+    await carte.getByRole("button", { name: "Remettre l’entrée" }).click();
+    await expect(page.locator("#statut-demarrage")).toContainText("remise au démarrage");
+    await expect(carte).toBeHidden();
+    await expect(page.locator('.entree[data-id="hkcu-run:Ancien lecteur"]')).toBeVisible();
+    expect(erreurs).toEqual([]);
+  });
+
+  test("programme revenu : rien n’est retiré, l’écran dit pourquoi", async ({ page }) => {
+    await page.goto("/?scenario=demarrage-orphelines#demarrage");
+    await page.locator('.entree[data-id="hkcu-run:Outil revenu"]').getByRole("button", { name: "Retirer l’entrée…" }).click();
+    await page.locator("#dlg-retrait").getByRole("button", { name: "Retirer l’entrée" }).click();
+    await expect(page.locator("#dlg-retrait")).toContainText("Le programme est de nouveau là");
+    await page.locator("#dlg-retrait").getByRole("button", { name: "Fermer" }).click();
+    await expect(page.locator('.entree[data-id="hkcu-run:Outil revenu"]')).toBeVisible();
+  });
+
+  test("tout le PC et tâches : la commande seulement, à copier ; un disque débranché n’est jamais introuvable", async ({ page, context }) => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    await page.goto("/?scenario=demarrage-orphelines#demarrage");
+    const pilote = page.locator('.entree[data-id="hklm-run:Pilote ancien"]');
+    await expect(pilote.getByRole("button", { name: "Retirer l’entrée…" })).toHaveCount(0);
+    await pilote.getByText("Voir la commande").click();
+    await expect(pilote).toContainText("ouvert en administrateur");
+    await expect(pilote.locator("pre")).toContainText("/v 'Pilote ancien' /f");
+    await pilote.getByRole("button", { name: "Copier la commande" }).click();
+    await expect(pilote.getByRole("button", { name: "Copié" })).toBeVisible();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toContain("reg export");
+    const tache = page.locator('.entree[data-id="tache:\\\\Editeur\\\\Mise a jour"]');
+    await tache.getByText("Voir la commande").click();
+    await expect(tache.locator("pre")).toContainText("schtasks /Delete /TN");
+    const usb = page.locator('.entree[data-id="hkcu-run:Sauvegarde USB"]');
+    await expect(usb).not.toContainText("Programme introuvable");
+    await expect(usb).toContainText("disque absent");
+    await expect(usb.getByRole("button", { name: "Retirer l’entrée…" })).toHaveCount(0);
+    expect(await commandes(page)).not.toContain("retirer_demarrage");
+  });
+
+  for (const largeur of [320, 1440]) {
+    test(`orphelines, ${largeur} px : accessible, sans débordement`, async ({ page }) => {
+      await page.setViewportSize({ width: largeur, height: 900 });
+      await page.goto("/?scenario=demarrage-orphelines#demarrage");
+      await expect(page.locator('.entree[data-id="hklm-run:Pilote ancien"]')).toBeVisible();
+      await page.locator(".entree__retrait summary").first().click();
+      expect(await deborde(page)).toBe(false);
+      expect(await axe(page, "#ecran-demarrage")).toEqual([]);
+    });
+  }
+});

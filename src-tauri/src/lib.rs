@@ -437,6 +437,16 @@ async fn regler_demarrage(
 }
 
 #[tauri::command]
+async fn retirer_demarrage(id: String, etat: State<'_, Etat>) -> Result<String, String> {
+    a_part(&etat, move |s| s.retirer_demarrage(&id)).await
+}
+
+#[tauri::command]
+async fn remettre_demarrage(id: String, etat: State<'_, Etat>) -> Result<String, String> {
+    a_part(&etat, move |s| s.remettre_demarrage(&id)).await
+}
+
+#[tauri::command]
 async fn chercher_logiciels(accepter_sources: bool, etat: State<'_, Etat>) -> Result<LogicielsVue, String> {
     a_part(&etat, move |s| s.chercher_logiciels(accepter_sources)).await
 }
@@ -633,6 +643,8 @@ pub fn lancer() {
             demarrage,
             icones,
             regler_demarrage,
+            retirer_demarrage,
+            remettre_demarrage,
             chercher_logiciels,
             annuler_logiciels,
             ne_plus_proposer,

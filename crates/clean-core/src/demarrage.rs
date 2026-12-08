@@ -2,8 +2,10 @@
 //!
 //! Clean lit les entrées comme le Gestionnaire des tâches et les règle **par le même mécanisme** :
 //! la valeur `StartupApproved` qui porte le nom de l'entrée. L'entrée elle-même (valeur `Run`,
-//! raccourci du dossier Démarrage) n'est jamais modifiée ni retirée : ce module n'a aucune
-//! fonction de suppression.
+//! raccourci du dossier Démarrage) n'est jamais modifiée, sauf une exception étroite (spec 032,
+//! ADR 0013) : une entrée de l'utilisateur dont le programme est introuvable lors d'une lecture
+//! fraîche peut être retirée, de façon à pouvoir la remettre (valeur notée au journal avant le
+//! retrait, raccourci à la corbeille).
 //!
 //! Format de `StartupApproved` (12 octets) : `02` ou `06` = activée, `03` ou `07` = désactivée ;
 //! les octets 4 à 11 portent l'heure de la désactivation (FILETIME). Une valeur absente = activée.
@@ -124,6 +126,25 @@ impl Source {
         Some((ruche, format!(r"{APPROUVE}\{sous}")))
     }
 
+    /// Comment retirer une entrée de cette source dont le programme est introuvable (ADR 0013).
+    pub fn retrait(self) -> Retrait {
+        match self {
+            Source::HkcuRun | Source::HkcuDossier => Retrait::Clean,
+            Source::HklmRun | Source::HklmRun32 | Source::HklmDossier | Source::Tache => Retrait::ALaMain,
+            Source::Strategie => Retrait::Aucun,
+        }
+    }
+
+    /// La clé du registre complète, pour la commande à lancer vous-même.
+    pub fn cle_complete(self) -> Option<&'static str> {
+        match self {
+            Source::HkcuRun => Some(r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run"),
+            Source::HklmRun => Some(r"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Run"),
+            Source::HklmRun32 => Some(r"HKLM\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Run"),
+            _ => None,
+        }
+    }
+
     pub fn libelle(self) -> &'static str {
         match self {
             Source::HkcuRun | Source::HklmRun | Source::HklmRun32 => "registre",
@@ -132,6 +153,19 @@ impl Source {
             Source::Tache => "tâche planifiée",
         }
     }
+}
+
+/// Qui peut retirer une entrée orpheline (ADR 0013).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Retrait {
+    /// Clean, sans droits, de façon à pouvoir la remettre (valeur `Run` de HKCU, raccourci de
+    /// votre dossier Démarrage).
+    Clean,
+    /// Vous, par la commande affichée (entrées de tout le PC, tâches planifiées).
+    ALaMain,
+    /// Personne : imposée par une stratégie.
+    Aucun,
 }
 
 /// État d'une entrée, tel que le Gestionnaire des tâches l'affiche.
@@ -178,6 +212,13 @@ pub struct Entree {
     pub systeme: bool,
     pub declencheurs: Vec<String>,
     pub pour_tous: bool,
+    /// Le programme est introuvable, et son absence est sûre : ni disque amovible, ni réseau, ni
+    /// lecteur absent, ni dossier synchronisé, ni hôte de Windows au script inconnu (ADR 0013).
+    pub introuvable: bool,
+    /// Comment la retirer quand elle est introuvable.
+    pub retrait: Retrait,
+    /// Les commandes pour la retirer vous-même, avec une sauvegarde (vide : pas de commande sûre).
+    pub commandes_retrait: Vec<String>,
 }
 
 impl Entree {
@@ -291,6 +332,38 @@ pub fn cible_reelle(cible: Option<PathBuf>, commande: &str) -> (Option<PathBuf>,
         Some(f) => (Some(f), false),
         None => (Some(exe), true),
     }
+}
+
+/// Vrai si l'absence de `cible` peut être constatée (ADR 0013) : chemin complet sur un disque fixe
+/// de ce PC, hors dossier synchronisé. Une cible sur un disque amovible, un lecteur réseau, un
+/// chemin UNC, une lettre absente ou dans Drive, OneDrive ou Dropbox peut être débranchée ou pas
+/// encore téléchargée : elle n'est jamais dite introuvable.
+pub fn absence_constatable(cible: &Path, disque_fixe: &dyn Fn(char) -> bool) -> bool {
+    let texte = cible.to_string_lossy();
+    if texte.starts_with(r"\\") || texte.contains('%') {
+        return false;
+    }
+    let mut c = texte.chars();
+    let (Some(lettre), Some(':'), Some('\\')) = (c.next(), c.next(), c.next()) else { return false };
+    lettre.is_ascii_alphabetic()
+        && disque_fixe(lettre)
+        && crate::doublons::protection_par_chemin(cible) != Some(crate::doublons::RAISON_SYNC)
+}
+
+/// Les commandes pour retirer vous-même une entrée, avec sa sauvegarde (spec 032).
+pub fn commandes_retrait(source: Source, nom: &str, dossier: Option<&Path>) -> Vec<String> {
+    use crate::montrees;
+    let commandes = match source {
+        Source::HkcuRun | Source::HklmRun | Source::HklmRun32 => {
+            source.cle_complete().and_then(|cle| montrees::sauver_et_retirer_valeur(cle, nom))
+        }
+        Source::HkcuDossier | Source::HklmDossier => {
+            dossier.and_then(|d| montrees::mettre_de_cote_raccourci(&d.join(nom)))
+        }
+        Source::Tache => montrees::sauver_et_retirer_tache(nom),
+        Source::Strategie => None,
+    };
+    commandes.unwrap_or_default()
 }
 
 fn est_dans_windows(chemin: &Path) -> bool {
@@ -577,6 +650,17 @@ pub fn completer(
     } else {
         conseiller(regles, b.cible.as_deref(), cible_existe, &b.commande)
     };
+    let constatable = b.cible.as_deref().is_some_and(|c| absence_constatable(c, &crate::win::icone::disque_fixe));
+    let introuvable = !cible_existe && !script_inconnu && !systeme && b.source != Source::Strategie && constatable;
+    // Un programme sur un disque débranché n'a pas disparu : à vous de voir, jamais « introuvable ».
+    let (niveau, conseil) = if !cible_existe && !script_inconnu && !systeme && !constatable && b.cible.is_some() {
+        (
+            Niveau::AVousDeVoir,
+            "Son programme est sur un disque absent, débranché, en réseau ou synchronisé : Clean ne peut pas dire qu'il a disparu.".into(),
+        )
+    } else {
+        (niveau, conseil)
+    };
     let editeur = if cible_existe { b.cible.as_deref().and_then(editeur) } else { None };
     let nom_affiche = match (&nom_regle, b.source) {
         (Some(n), _) => n.clone(),
@@ -584,6 +668,12 @@ pub fn completer(
             Path::new(&b.nom).file_stem().map_or_else(|| b.nom.clone(), |s| s.to_string_lossy().into_owned())
         }
         (None, _) => b.nom.clone(),
+    };
+    let nom_brut = b.nom.clone();
+    let dossier = match b.source {
+        Source::HkcuDossier if introuvable => dossiers_demarrage().0,
+        Source::HklmDossier if introuvable => dossiers_demarrage().1,
+        _ => None,
     };
     Entree {
         id: format!("{}:{}", b.source.nom(), b.nom),
@@ -601,6 +691,13 @@ pub fn completer(
         systeme,
         declencheurs: b.declencheurs,
         pour_tous: b.pour_tous,
+        introuvable,
+        retrait: b.source.retrait(),
+        commandes_retrait: if introuvable {
+            commandes_retrait(b.source, &nom_brut, dossier.as_deref())
+        } else {
+            Vec::new()
+        },
     }
 }
 
@@ -664,9 +761,116 @@ pub fn regler(source: Source, nom: &str, activer: bool, maintenant_filetime: u64
     Ok(avant)
 }
 
+// ---------------------------------------------------------------------------------------------
+// Retrait d'une entrée orpheline de l'utilisateur (spec 032, ADR 0013)
+// ---------------------------------------------------------------------------------------------
+
+/// Une valeur `Run` de l'utilisateur telle qu'elle était : de quoi la remettre à l'identique.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ValeurRun {
+    pub nom: String,
+    /// `REG_SZ` (1) ou `REG_EXPAND_SZ` (2).
+    pub genre: u32,
+    /// Les octets exacts, en hexadécimal.
+    pub donnees: String,
+    /// La valeur `StartupApproved` d'avant, en hexadécimal, s'il y en avait une.
+    pub approbation: Option<String>,
+}
+
+fn hex(o: &[u8]) -> String {
+    o.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+fn depuis_hex(t: &str) -> Option<Vec<u8>> {
+    if !t.len().is_multiple_of(2) {
+        return None;
+    }
+    (0..t.len()).step_by(2).map(|i| u8::from_str_radix(t.get(i..i + 2)?, 16).ok()).collect()
+}
+
+/// La valeur `Run` de l'utilisateur, lue telle quelle (type et octets), avec son état.
+pub fn lire_valeur_run(nom: &str) -> Option<ValeurRun> {
+    let (genre, donnees) = registre::lire_brute(Ruche::Utilisateur, RUN, nom)?;
+    if genre != 1 && genre != 2 {
+        return None;
+    }
+    let (_, approbation) = relire(Source::HkcuRun, nom);
+    Some(ValeurRun { nom: nom.to_string(), genre, donnees: hex(&donnees), approbation: approbation.map(|a| hex(&a)) })
+}
+
+/// Retire la valeur `Run` de l'utilisateur et son état `StartupApproved`, **seulement** si elle
+/// est encore celle qui a été notée au journal (`attendue`).
+pub fn retirer_valeur_run(attendue: &ValeurRun) -> std::io::Result<()> {
+    if lire_valeur_run(&attendue.nom).as_ref() != Some(attendue) {
+        return Err(std::io::Error::other("l'entrée a changé depuis la lecture : rien n'est retiré"));
+    }
+    registre::retirer_valeur(Ruche::Utilisateur, RUN, &attendue.nom)?;
+    registre::retirer_valeur(Ruche::Utilisateur, &format!(r"{APPROUVE}\Run"), &attendue.nom)
+}
+
+/// Remet une valeur `Run` retirée par Clean, à l'identique (type compris), avec son état.
+/// Refusé si une valeur du même nom existe déjà.
+pub fn remettre_valeur_run(v: &ValeurRun) -> std::io::Result<()> {
+    let donnees = depuis_hex(&v.donnees).ok_or_else(|| std::io::Error::other("valeur notée illisible"))?;
+    registre::remettre_texte(Ruche::Utilisateur, RUN, &v.nom, v.genre, &donnees)?;
+    if let Some(a) = v.approbation.as_deref().and_then(depuis_hex) {
+        registre::ecrire_octets(Ruche::Utilisateur, &format!(r"{APPROUVE}\Run"), &v.nom, &a)?;
+    }
+    Ok(())
+}
+
+/// Le raccourci de votre dossier Démarrage qui porte ce nom (un nom de fichier seul).
+pub fn raccourci_utilisateur(nom: &str) -> Option<PathBuf> {
+    if nom.is_empty() || nom.contains(['\\', '/', ':']) || nom == "." || nom == ".." {
+        return None;
+    }
+    let dossier = dossiers_demarrage().0?;
+    Some(dossier.join(nom))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn absence_jamais_dite_sur_un_disque_qui_peut_manquer() {
+        let fixe = |l: char| l == 'C';
+        assert!(absence_constatable(Path::new(r"C:\Prog\x.exe"), &fixe));
+        // Clé USB, lecteur réseau, lettre absente : `disque_fixe` faux.
+        assert!(!absence_constatable(Path::new(r"E:\Outils\x.exe"), &fixe));
+        assert!(!absence_constatable(Path::new(r"\\serveur\partage\x.exe"), &fixe));
+        assert!(!absence_constatable(Path::new(r"x.exe"), &fixe));
+        assert!(!absence_constatable(Path::new(r"%ProgramFiles%\x.exe"), &fixe));
+        for sync in [r"C:\Users\U\OneDrive\x.exe", r"C:\Users\U\Dropbox\x.exe", r"C:\Users\U\Google Drive\x.exe"] {
+            assert!(!absence_constatable(Path::new(sync), &fixe), "{sync}");
+        }
+    }
+
+    #[test]
+    fn retrait_par_source() {
+        assert_eq!(Source::HkcuRun.retrait(), Retrait::Clean);
+        assert_eq!(Source::HkcuDossier.retrait(), Retrait::Clean);
+        assert_eq!(Source::HklmRun.retrait(), Retrait::ALaMain);
+        assert_eq!(Source::Tache.retrait(), Retrait::ALaMain);
+        assert_eq!(Source::Strategie.retrait(), Retrait::Aucun);
+        assert!(commandes_retrait(Source::Strategie, "x", None).is_empty());
+        let c = commandes_retrait(Source::HklmRun, "Outil & 100%", None);
+        assert_eq!(c[1], r"reg delete 'HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Run' /v 'Outil & 100%' /f");
+    }
+
+    #[test]
+    fn hexadecimal_aller_retour() {
+        assert_eq!(depuis_hex(&hex(&[0, 1, 0xab, 0xff])), Some(vec![0, 1, 0xab, 0xff]));
+        assert_eq!(depuis_hex("abc"), None);
+        assert_eq!(depuis_hex("zz"), None);
+    }
+
+    #[test]
+    fn raccourci_un_nom_seul() {
+        assert!(raccourci_utilisateur(r"..\x.lnk").is_none());
+        assert!(raccourci_utilisateur("a/b.lnk").is_none());
+        assert!(raccourci_utilisateur("..").is_none());
+    }
 
     #[test]
     fn decodage_comme_le_gestionnaire_des_taches() {

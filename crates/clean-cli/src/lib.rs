@@ -950,7 +950,8 @@ fn demarrage_cmd(json: bool, sortie: &mut dyn Write) -> std::io::Result<i32> {
             demarrage::Niveau::AGarder => "à laisser actif",
             demarrage::Niveau::AVousDeVoir => "à vous de voir",
         };
-        writeln!(sortie, "  {}  ({}, {etat}, {niveau})", e.nom_affiche, e.source.libelle())?;
+        let introuvable = if e.introuvable { ", programme introuvable" } else { "" };
+        writeln!(sortie, "  {}  ({}, {etat}, {niveau}{introuvable})", e.nom_affiche, e.source.libelle())?;
         if !e.conseil.is_empty() {
             writeln!(sortie, "      {}", e.conseil)?;
         }

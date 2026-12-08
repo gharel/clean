@@ -200,3 +200,55 @@ fn desactiver_puis_reactiver_une_entree_de_l_utilisateur() {
     // L'entrée elle-même n'a jamais été touchée.
     assert_eq!(valeur_run(), avant);
 }
+
+const NOM_ORPHELINE: &str = "CleanEssaiOrpheline";
+
+/// Spec 032, ADR 0013 : une valeur `Run` factice (REG_EXPAND_SZ) vers un programme absent est vue
+/// introuvable, retirée avec son état, puis remise à l'identique, type compris ; la remise est
+/// refusée quand le nom est pris ; les autres valeurs de la clé ne bougent pas.
+#[test]
+#[ignore = "écrit dans la clé Run : CLEAN_ESSAI_DEMARRAGE=1 et --include-ignored"]
+fn retirer_puis_remettre_une_entree_orpheline() {
+    if !active("CLEAN_ESSAI_DEMARRAGE") {
+        return;
+    }
+    let _nettoyage = Nettoyage(vec![
+        vec!["delete", RUN, "/v", NOM_ORPHELINE, "/f"],
+        vec!["delete", APPROUVE_RUN, "/v", NOM_ORPHELINE, "/f"],
+    ]);
+    let commande = r#""%LOCALAPPDATA%\CleanEssaiAbsent\absent.exe" --demarrage"#;
+    assert!(reg(&["add", RUN, "/v", NOM_ORPHELINE, "/t", "REG_EXPAND_SZ", "/d", commande, "/f"]).status.success());
+    demarrage::regler(Source::HkcuRun, NOM_ORPHELINE, false, 0x01DB_0102_0304_0506).unwrap();
+    let autres = || {
+        let mut lignes: Vec<String> = String::from_utf8_lossy(&reg(&["query", RUN]).stdout)
+            .lines()
+            .filter(|l| !l.contains(NOM_ORPHELINE))
+            .map(str::to_string)
+            .collect();
+        lignes.sort();
+        lignes
+    };
+    let avant_autres = autres();
+
+    let regles = demarrage::conseils().unwrap();
+    let entrees = demarrage::preparer(demarrage::lire_brutes(), &regles);
+    let e = entrees.iter().find(|e| e.nom == NOM_ORPHELINE).expect("entrée factice lue");
+    assert!(e.introuvable, "{e:?}");
+    assert!(!e.commandes_retrait.is_empty());
+
+    let valeur = demarrage::lire_valeur_run(NOM_ORPHELINE).unwrap();
+    assert_eq!(valeur.genre, 2);
+    demarrage::retirer_valeur_run(&valeur).unwrap();
+    assert!(demarrage::lire_valeur_run(NOM_ORPHELINE).is_none());
+    assert_eq!(demarrage::relire(Source::HkcuRun, NOM_ORPHELINE).1, None, "état retiré aussi");
+    assert_eq!(autres(), avant_autres, "seule la valeur visée manque");
+
+    demarrage::remettre_valeur_run(&valeur).unwrap();
+    assert_eq!(demarrage::lire_valeur_run(NOM_ORPHELINE), Some(valeur.clone()));
+    assert_eq!(demarrage::relire(Source::HkcuRun, NOM_ORPHELINE).0, Etat::Desactivee);
+    assert!(demarrage::remettre_valeur_run(&valeur).is_err(), "nom pris : rien n'est écrasé");
+    // Une valeur qui a changé n'est pas retirée.
+    let changee = demarrage::ValeurRun { donnees: "4100".into(), ..valeur };
+    assert!(demarrage::retirer_valeur_run(&changee).is_err());
+    assert!(demarrage::lire_valeur_run(NOM_ORPHELINE).is_some());
+}
