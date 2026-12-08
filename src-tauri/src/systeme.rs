@@ -8,7 +8,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, SystemTime};
 
 use clean_core::{
-    demarrage, diagnostic, eleve, gestes, icones, logiciels, pilotes, programmes, sante, securite, usage, vitesse,
+    defender, demarrage, diagnostic, eleve, gestes, icones, logiciels, pilotes, ports, programmes, sante, securite,
+    usage, vitesse,
 };
 
 /// Ce que Clean demande à Windows.
@@ -63,6 +64,16 @@ pub trait Systeme: Send + Sync {
     fn raccourci_demarrage(&self, nom: &str) -> Option<PathBuf> {
         demarrage::raccourci_utilisateur(nom)
     }
+    /// L'état de Microsoft Defender, sans droits (spec 034).
+    fn etat_defender(&self) -> Result<defender::EtatDefender, String>;
+    /// Les exclusions de Defender, par l'aide élevée en lecture seule (ADR 0015). `None` : invite
+    /// refusée.
+    fn exclusions_defender(
+        &self,
+        env: clean_core::catalogue::Environnement<'_>,
+    ) -> Result<Option<Vec<defender::Exclusion>>, String>;
+    /// Les ports en écoute, sans droits (spec 034).
+    fn ports(&self) -> Result<Vec<ports::Ecoute>, String>;
     /// Un exécutable inscrit au Centre de sécurité existe-t-il encore ?
     fn executable_present(&self, chemin: &str) -> bool {
         securite::executable_present(chemin)
@@ -166,6 +177,26 @@ impl Systeme for SystemeWindows {
             Err(e) => Err(e.to_string()),
         }
     }
+
+    fn etat_defender(&self) -> Result<defender::EtatDefender, String> {
+        defender::lire_etat()
+    }
+
+    fn exclusions_defender(
+        &self,
+        env: clean_core::catalogue::Environnement<'_>,
+    ) -> Result<Option<Vec<defender::Exclusion>>, String> {
+        let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+        match defender::lire_exclusions(&exe, true, env) {
+            Ok(l) => Ok(Some(l)),
+            Err(eleve::ErreurRapide::Refusee | eleve::ErreurRapide::Annulee) => Ok(None),
+            Err(e) => Err(e.to_string()),
+        }
+    }
+
+    fn ports(&self) -> Result<Vec<ports::Ecoute>, String> {
+        ports::lire()
+    }
 }
 
 /// L'état de l'entretien gardé par le service entre deux commandes.
@@ -205,6 +236,13 @@ pub struct EtatEntretien {
     pub depots: Mutex<Vec<(String, crate::vue_depots::Element)>>,
     /// Place et nombre des copies fusionnées de cette lecture, et son heure (pour le Bilan).
     pub resume_depots: Mutex<Option<(u64, usize, u64)>>,
+    /// Écran Sécurité (spec 034) : les fichiers des trouvailles et les exécutables des écoutes, par
+    /// indice de clé opaque ; les comptes du Bilan ; la recherche des secrets, une à la fois.
+    pub fichiers_secrets: Mutex<Vec<PathBuf>>,
+    pub chemins_ecoutes: Mutex<Vec<Option<PathBuf>>>,
+    pub resume_securite: Mutex<crate::vue_securite::SecuriteBilan>,
+    pub recherche_secrets: AtomicBool,
+    pub annule_secrets: AtomicBool,
     /// Icônes déjà lues pendant la session, par source et date de modification du fichier.
     pub icones: Mutex<CacheIcones>,
 }

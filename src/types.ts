@@ -467,6 +467,8 @@ export interface BilanVue {
   logiciels_cherches_le: number | null;
   /** Les copies de travail fusionnées, d’après la dernière lecture de la session (spec 033). */
   depots?: { place: number; copies: number; lu_le: number } | null;
+  /** Les comptes de l’écran Sécurité, d’après les lectures de la session (spec 034). */
+  securite?: { secrets: number | null; exclusions_larges: number | null; programmes_reseau: number | null } | null;
 }
 
 export type EtatSante = "sain" | "avertissement" | "defaillant" | "inconnu";
@@ -628,6 +630,77 @@ export interface RetireeDemarrage {
   horodatage: number;
   /** Valeur du registre : « Remettre l’entrée » ; sinon un raccourci, dans la corbeille. */
   remettable: boolean;
+}
+
+// ---------- Sécurité (spec 034) ----------
+
+export interface TrouvailleVue {
+  cle: string;
+  id: string;
+  nom: string;
+  fichier: string;
+  ligne: number;
+  occurrences: number;
+  gravite: "a-proteger" | "a-surveiller" | "attendu";
+  sorte: "identifiants" | "cles" | "historique" | "conversation" | "projet";
+  raisons: string[];
+  depot: string | null;
+  regle: string | null;
+  commandes: string[];
+  conseil: string | null;
+}
+
+export interface SecretsVue {
+  trouvailles: TrouvailleVue[];
+  a_proteger: number;
+  fichiers_lus: number;
+  trop_gros: number;
+  binaires: number;
+  en_ligne: number;
+  interrompue: boolean;
+  projets: string[];
+  date: number;
+}
+
+export interface DefenderVue {
+  etat: {
+    temps_reel: boolean;
+    mode: "actif" | "passif" | "desactive" | "inconnu";
+    age_definitions: number | null;
+    derniere_analyse: number | null;
+  } | null;
+  erreur: string | null;
+}
+
+export interface ExclusionVue {
+  genre: "chemin" | "extension" | "processus" | "adresse";
+  valeur: string;
+  classe: "large" | "chemin-absent" | "ciblee";
+  explication: string;
+  commandes: string[];
+}
+
+export interface ExclusionsVue {
+  exclusions: ExclusionVue[];
+  larges: number;
+  date: number;
+}
+
+export interface EcouteVue {
+  cle: string;
+  protocole: string;
+  port: number;
+  adresses: string[];
+  reseau: boolean;
+  programme: string | null;
+  chemin: string | null;
+  systeme: boolean;
+}
+
+export interface PortsVue {
+  ecoutes: EcouteVue[];
+  programmes_reseau: number;
+  date: number;
 }
 
 // ---------- Dépôts git (spec 033) ----------
@@ -802,7 +875,9 @@ export type Outil =
   | "mises-a-jour-facultatives"
   | "economiseur"
   | "effets-visuels"
-  | "analyse-antivirus";
+  | "analyse-antivirus"
+  // Spec 034.
+  | "pare-feu";
 
 // ---------- Vitesse du PC (spec 015) ----------
 /** Jamais une note : « Non lu » n’est jamais présenté comme « En ordre ». */
@@ -952,6 +1027,13 @@ export interface Api {
   depots(): Promise<DepotsVue>;
   nettoyerDepots(cles: string[]): Promise<ResultatDepots>;
   remettreBranche(cle: string): Promise<string>;
+  chercherSecrets(): Promise<SecretsVue>;
+  annulerSecrets(): Promise<void>;
+  etatDefender(): Promise<DefenderVue>;
+  /** `null` : invite refusée, rien n’a été lu. */
+  lireExclusions(): Promise<ExclusionsVue | null>;
+  ports(): Promise<PortsVue>;
+  ouvrirDossierSecurite(cle: string): Promise<void>;
   chercherLogiciels(accepterSources: boolean): Promise<LogicielsVue>;
   annulerLogiciels(): Promise<void>;
   nePlusProposer(id: string, oui: boolean): Promise<void>;

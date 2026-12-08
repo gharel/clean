@@ -92,6 +92,17 @@ function rendreVider() {
     : "";
 }
 
+/** Sécurité (spec 034) : un compte par carte, seulement après une lecture faite dans la session. */
+function rendreSecuriteBilan() {
+  const s = bilan?.securite;
+  const morceaux: string[] = [];
+  const n = (x: number, un: string, plusieurs: string) => `${x} ${x > 1 ? plusieurs : un}`;
+  if (s?.secrets != null) morceaux.push(n(s.secrets, "secret à protéger", "secrets à protéger"));
+  if (s?.exclusions_larges != null) morceaux.push(n(s.exclusions_larges, "exclusion large", "exclusions larges"));
+  if (s?.programmes_reseau != null) morceaux.push(n(s.programmes_reseau, "programme ouvert au réseau", "programmes ouverts au réseau"));
+  $("#bilan-securite").textContent = morceaux.length ? `${morceaux.join(" · ")}.` : "Pas encore lue.";
+}
+
 export function rendreMisesAJourBilan() {
   const r = resumeMisesAJour();
   const zone = $("#bilan-maj");
@@ -147,6 +158,7 @@ export async function chargerBilan() {
   rendreDisques();
   rendreVider();
   rendreMisesAJourBilan();
+  rendreSecuriteBilan();
   if (sante === null) {
     try {
       sante = await api.santeDisques();

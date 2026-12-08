@@ -281,7 +281,7 @@ const RUN_HKCU = String.raw`HKCU\Software\Microsoft\Windows\CurrentVersion\Run`;
 const RUN_HKLM = String.raw`HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Run`;
 const SAUVEGARDE_REG = String.raw`"$env:USERPROFILE\Desktop\demarrage-sauvegarde.reg"`;
 const commandesRun = (cle: string, nom: string) => [`reg export '${cle}' ${SAUVEGARDE_REG} /y`, `reg delete '${cle}' /v '${nom}' /f`];
-const INTROUVABLE = "Ne lance plus rien : le programme n'existe plus.";
+const INTROUVABLE = "Ne lance plus rien\u00a0: le programme n'existe plus.";
 
 /** `?scenario=demarrage-orphelines` (spec 032) : des entrées dont le programme a disparu. */
 const ORPHELINES: EntreeDemarrage[] = [
@@ -365,7 +365,7 @@ const ORPHELINES: EntreeDemarrage[] = [
     cible: String.raw`E:\Outils\sauvegarde.exe`,
     cible_existe: false,
     niveau: "a-vous-de-voir",
-    conseil: "Son programme est sur un disque absent, débranché, en réseau ou synchronisé : Clean ne peut pas dire qu'il a disparu.",
+    conseil: "Son programme est sur un disque absent, débranché, en réseau ou synchronisé\u00a0: Clean ne peut pas dire qu'il a disparu.",
   }),
 ];
 /** Les entrées retirées dans la session du faux cœur. */
@@ -827,10 +827,10 @@ export function entretienSimule(c: Contexte): Entretien & { restes: (programmeId
       noter("retirer_demarrage", { id });
       await attendre(150);
       const e = listeDemarrage(scenario).find((x) => x.id === id);
-      if (!e) throw "L’entrée n’existe plus : rien à retirer.";
-      if (e.retrait !== "clean") throw "Clean ne retire pas cette entrée : lancez vous-même la commande affichée.";
-      if (!e.introuvable) throw "Clean ne peut pas dire que son programme a disparu : l’entrée est gardée.";
-      if (e.nom === "Outil revenu") throw "Le programme est de nouveau là : l’entrée est gardée.";
+      if (!e) throw "L’entrée n’existe plus\u00a0: rien à retirer.";
+      if (e.retrait !== "clean") throw "Clean ne retire pas cette entrée\u00a0: lancez vous-même la commande affichée.";
+      if (!e.introuvable) throw "Clean ne peut pas dire que son programme a disparu\u00a0: l’entrée est gardée.";
+      if (e.nom === "Outil revenu") throw "Le programme est de nouveau là\u00a0: l’entrée est gardée.";
       const horodatage = maintenant();
       RETIREES.push({ e, horodatage });
       const run = e.source === "hkcu-run";
@@ -839,7 +839,7 @@ export function entretienSimule(c: Contexte): Entretien & { restes: (programmeId
         regle: "demarrage",
         nom: e.nom_affiche,
         action: "demarrage-retire",
-        detail: run ? "Entrée retirée : programme introuvable. « Remettre l’entrée » dans l’écran Démarrage" : "Raccourci mis à la corbeille : programme introuvable",
+        detail: run ? "Entrée retirée\u00a0: programme introuvable. «\u00a0Remettre l’entrée\u00a0» dans l’écran Démarrage" : "Raccourci mis à la corbeille\u00a0: programme introuvable",
         deplace: 0,
         saute: 0,
         libere: 0,

@@ -17,6 +17,7 @@ pub mod vue_mises_a_jour;
 pub mod vue_programmes;
 pub mod vue_rappel;
 pub mod vue_reglages;
+pub mod vue_securite;
 pub mod vue_virtuels;
 pub mod vue_vitesse;
 
@@ -222,9 +223,51 @@ async fn ouvrir_emplacement(regle: String, cle: String, etat: State<'_, Etat>) -
     let chemin = a_part(&etat, move |s| s.dossier_emplacement(&regle, &cle)).await?;
     let dossier = chemin.is_dir();
     let texte = chemin.display().to_string();
-    let texte = texte.strip_prefix(r"\?\").unwrap_or(&texte).replace('"', "");
+    let texte = texte.strip_prefix(r"\\?\").unwrap_or(&texte).replace('"', "");
     let argument = if dossier { format!("\"{texte}\"") } else { format!("/select,\"{texte}\"") };
     std::process::Command::new("explorer.exe").raw_arg(argument).spawn().map(|_| ()).map_err(|e| e.to_string())
+}
+
+/// Écran Sécurité (spec 034) : les secrets en clair, jamais leur valeur.
+#[tauri::command]
+async fn chercher_secrets(etat: State<'_, Etat>) -> Result<vue_securite::SecretsVue, String> {
+    a_part(&etat, |s| s.chercher_secrets()).await
+}
+
+#[tauri::command]
+async fn annuler_secrets(etat: State<'_, Etat>) -> Result<(), String> {
+    etat.0.annuler_secrets();
+    Ok(())
+}
+
+#[tauri::command]
+async fn etat_defender(etat: State<'_, Etat>) -> Result<vue_securite::DefenderVue, String> {
+    a_part(&etat, |s| Ok(s.etat_defender())).await
+}
+
+/// Les exclusions de Defender par l'aide élevée (invite UAC) ; `None` : invite refusée.
+#[tauri::command]
+async fn lire_exclusions(etat: State<'_, Etat>) -> Result<Option<vue_securite::ExclusionsVue>, String> {
+    a_part(&etat, |s| s.lire_exclusions()).await
+}
+
+#[tauri::command]
+async fn ports(etat: State<'_, Etat>) -> Result<vue_securite::PortsVue, String> {
+    a_part(&etat, |s| s.ports()).await
+}
+
+/// Montre le fichier d'une trouvaille ou l'exécutable d'une écoute, sélectionné dans l'Explorateur.
+#[tauri::command]
+async fn ouvrir_dossier_securite(cle: String, etat: State<'_, Etat>) -> Result<(), String> {
+    use std::os::windows::process::CommandExt;
+    let chemin = a_part(&etat, move |s| s.fichier_securite(&cle)).await?;
+    let texte = chemin.display().to_string();
+    let texte = texte.strip_prefix(r"\\?\").unwrap_or(&texte).replace('"', "");
+    std::process::Command::new("explorer.exe")
+        .raw_arg(format!("/select,\"{texte}\""))
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| e.to_string())
 }
 
 /// Les inscriptions du Centre de sécurité de Windows et les orphelines (spec 029), lecture seule.
@@ -675,6 +718,12 @@ pub fn lancer() {
             annuler_vitesse,
             faire_geste_vitesse,
             lire_duree_demarrage,
+            chercher_secrets,
+            annuler_secrets,
+            etat_defender,
+            lire_exclusions,
+            ports,
+            ouvrir_dossier_securite,
             ouvrir_outil,
             verifier_mise_a_jour_clean,
             installer_mise_a_jour_clean,

@@ -45,6 +45,8 @@ struct Appels {
     durees: AtomicUsize,
     /// Valeurs `Run` retirées puis remises (spec 032).
     retraits_run: Mutex<Vec<String>>,
+    /// Lectures des exclusions de Defender (aide élevée, spec 034).
+    exclusions: AtomicUsize,
     remises_run: Mutex<Vec<String>>,
 }
 
@@ -190,6 +192,36 @@ impl Systeme for FauxWindows {
             }],
             ..Default::default()
         }))
+    }
+    fn etat_defender(&self) -> Result<clean_core::defender::EtatDefender, String> {
+        Ok(clean_core::defender::EtatDefender {
+            temps_reel: true,
+            mode: clean_core::defender::Mode::Actif,
+            age_definitions: Some(1),
+            derniere_analyse: None,
+        })
+    }
+    /// Spec 034 : une exclusion large (le profil), une ciblée ; la deuxième lecture est refusée (UAC).
+    fn exclusions_defender(
+        &self,
+        env: clean_core::catalogue::Environnement<'_>,
+    ) -> Result<Option<Vec<clean_core::defender::Exclusion>>, String> {
+        use clean_core::defender::{GenreExclusion, classer};
+        if self.appels.exclusions.fetch_add(1, Ordering::SeqCst) > 0 {
+            return Ok(None);
+        }
+        Ok(Some(vec![
+            classer(GenreExclusion::Chemin, r"C:\Users", env)?,
+            classer(GenreExclusion::Extension, "vhdx", env)?,
+        ]))
+    }
+    fn ports(&self) -> Result<Vec<clean_core::ports::Ecoute>, String> {
+        Ok(clean_core::ports::depuis_json(serde_json::json!([
+            {"protocole": "TCP", "adresse": "0.0.0.0", "port": 8080, "pid": 7, "nom": "serveur", "chemin": r"C:\Outils\serveur.exe"},
+            {"protocole": "TCP", "adresse": "::", "port": 8080, "pid": 7, "nom": "serveur", "chemin": r"C:\Outils\serveur.exe"},
+            {"protocole": "TCP", "adresse": "127.0.0.1", "port": 5173, "pid": 8, "nom": "node", "chemin": r"C:\Outils\node.exe"},
+            {"protocole": "TCP", "adresse": "0.0.0.0", "port": 445, "pid": 4}
+        ])))
     }
     /// Spec 029 : « Exemple » lancé il y a 300 jours, « Logiciel ouvert » hier.
     fn lancements(&self) -> Vec<clean_core::usage::Lancement> {
@@ -960,4 +992,27 @@ fn raccourci_orphelin_a_la_corbeille() {
     assert!(dossier.join("Autre.lnk").exists(), "seul le raccourci visé part");
     let vue = m.service.demarrage().unwrap();
     assert!(!vue.retirees[0].remettable, "un raccourci se remet depuis la corbeille");
+}
+
+/// Spec 034 : les lectures de l'écran Sécurité passent par Windows (faux ici), comptent au Bilan
+/// seulement une fois faites ; une invite refusée ne lit rien ; une clé inconnue est refusée.
+#[test]
+fn securite_lectures_et_bilan() {
+    let m = monde();
+    assert_eq!(m.service.bilan().securite, None, "rien avant une lecture");
+    let d = m.service.etat_defender();
+    assert!(d.etat.is_some_and(|e| e.temps_reel));
+    let e = m.service.lire_exclusions().unwrap().unwrap();
+    assert_eq!(e.larges, 1);
+    assert_eq!(e.exclusions[0].classe, clean_core::defender::Classe::Large);
+    assert!(e.exclusions[0].commandes[0].starts_with("Remove-MpPreference -ExclusionPath"));
+    assert!(m.service.lire_exclusions().unwrap().is_none(), "invite refusée");
+    let p = m.service.ports().unwrap();
+    assert_eq!(p.programmes_reseau, 1);
+    assert_eq!((p.ecoutes[0].port, p.ecoutes[0].reseau, p.ecoutes[0].systeme), (8080, true, false));
+    let b = m.service.bilan().securite.unwrap();
+    assert_eq!((b.secrets, b.exclusions_larges, b.programmes_reseau), (None, Some(1), Some(1)));
+    assert!(m.service.fichier_securite("s0").is_err());
+    assert!(m.service.fichier_securite("p999").is_err());
+    assert!(m.service.fichier_securite(r"C:\Windows").is_err());
 }

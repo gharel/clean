@@ -53,7 +53,7 @@ pub enum ErreurScript {
     Echec(String),
 }
 
-fn base64(octets: &[u8]) -> String {
+pub(crate) fn base64(octets: &[u8]) -> String {
     const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut sortie = String::with_capacity(octets.len().div_ceil(3) * 4);
     for bloc in octets.chunks(3) {

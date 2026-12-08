@@ -26,7 +26,7 @@ const ENV: [(&str, &str); 3] =
     [("GIT_TERMINAL_PROMPT", "0"), ("GIT_OPTIONAL_LOCKS", "0"), ("GCM_INTERACTIVE", "never")];
 
 /// Les lectures, par leurs arguments constants (les valeurs vérifiées viennent après).
-pub const LECTURES: [&[&str]; 7] = [
+pub const LECTURES: [&[&str]; 9] = [
     &["symbolic-ref", "--quiet", "refs/remotes/origin/HEAD"],
     &["show-ref", "--verify", "--quiet"],
     &["worktree", "list", "--porcelain", "-z"],
@@ -34,6 +34,9 @@ pub const LECTURES: [&[&str]; 7] = [
     &["status", "--porcelain=v2", "-z", "--untracked-files=normal"],
     &["merge-base", "--is-ancestor"],
     &["log", "-1", "--format=%ct"],
+    // Spec 034 : un fichier est-il suivi, ou ignoré ?
+    &["ls-files", "--error-unmatch", "--"],
+    &["check-ignore", "-q", "--"],
 ];
 /// Les gestes, par leurs arguments constants.
 pub const GESTES: [&[&str]; 3] =
@@ -503,6 +506,33 @@ const IGNORES: [&str; 14] = [
 
 /// Les dépôts (dossiers qui contiennent un dossier `.git`) sous `racines`, jusqu'à `profondeur`
 /// niveaux, sans traverser de jonction ni de lien, sans entrer dans un dépôt trouvé.
+/// Ce que git dit d'un fichier d'un dépôt (spec 034).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SuiviFichier {
+    Suivi,
+    Ignore,
+    NonSuivi,
+}
+
+impl Git {
+    /// Suivi, ignoré, ou ni l'un ni l'autre ; `relatif` est le chemin dans le dépôt.
+    pub fn suivi(&self, depot: &Path, relatif: &str) -> Result<SuiviFichier, ErreurGit> {
+        let relatif = relatif.replace('\\', "/");
+        if relatif.is_empty() || relatif.chars().any(char::is_control) {
+            return Err(ErreurGit::Valeur("chemin vide".into()));
+        }
+        if self.oui(depot, LECTURES[7], &[&relatif])? {
+            return Ok(SuiviFichier::Suivi);
+        }
+        Ok(if self.oui(depot, LECTURES[8], &[&relatif])? { SuiviFichier::Ignore } else { SuiviFichier::NonSuivi })
+    }
+}
+
+/// Le dépôt git qui contient `fichier` (le dossier qui porte `.git`), s'il y en a un.
+pub fn depot_de(fichier: &Path) -> Option<PathBuf> {
+    fichier.ancestors().skip(1).find(|d| d.join(".git").exists()).map(Path::to_path_buf)
+}
+
 pub fn chercher_depots(racines: &[PathBuf], profondeur: usize) -> Vec<PathBuf> {
     let mut trouves = Vec::new();
     let mut pile: Vec<(PathBuf, usize)> = racines.iter().map(|r| (r.clone(), 0)).collect();

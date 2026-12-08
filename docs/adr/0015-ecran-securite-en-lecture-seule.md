@@ -1,6 +1,6 @@
 # ADR 0015 : écran Sécurité en lecture seule (secrets, Defender, ports)
 
-- Statut : **proposé** le 8 décembre 2026 (spec 034)
+- Statut : **accepté** le 8 décembre 2026 (spec 034, codée le même jour)
 - Contexte : ADR 0003 (droits au clic), ADR 0006 (Clean n'envoie rien), ADR 0009 (aide élevée en lecture seule), spec 029 (`securite.rs`, inscriptions de Sécurité Windows)
 
 ## Contexte

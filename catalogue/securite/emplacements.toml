@@ -1,0 +1,96 @@
+# Où chercher les secrets en clair (spec 034, ADR 0015) : une liste fermée, jamais tout le disque.
+# `chemin` : variables %USERPROFILE%, %APPDATA%, %LOCALAPPDATA%. `genre` : « fichier » ou « dossier »
+# (fichiers du dossier, `profondeur` niveaux ; `extensions` : seules celles-ci).
+# `sorte` : « identifiants » (fichier d'un outil : attendu s'il est réservé à votre compte),
+# « cles » (clés SSH), « historique » (historique des commandes), « conversation » (outil d'IA).
+
+[[emplacement]]
+chemin = '%USERPROFILE%\.ssh'
+genre = "dossier"
+profondeur = 1
+sorte = "cles"
+
+[[emplacement]]
+chemin = '%USERPROFILE%\.aws\credentials'
+genre = "fichier"
+sorte = "identifiants"
+
+[[emplacement]]
+chemin = '%USERPROFILE%\.git-credentials'
+genre = "fichier"
+sorte = "identifiants"
+
+[[emplacement]]
+chemin = '%USERPROFILE%\.npmrc'
+genre = "fichier"
+sorte = "identifiants"
+
+[[emplacement]]
+chemin = '%USERPROFILE%\.netrc'
+genre = "fichier"
+sorte = "identifiants"
+
+[[emplacement]]
+chemin = '%USERPROFILE%\_netrc'
+genre = "fichier"
+sorte = "identifiants"
+
+[[emplacement]]
+chemin = '%USERPROFILE%\.pypirc'
+genre = "fichier"
+sorte = "identifiants"
+
+[[emplacement]]
+chemin = '%USERPROFILE%\.docker\config.json'
+genre = "fichier"
+sorte = "identifiants"
+
+[[emplacement]]
+chemin = '%USERPROFILE%\.kube\config'
+genre = "fichier"
+sorte = "identifiants"
+
+[[emplacement]]
+chemin = '%USERPROFILE%\.codex\auth.json'
+genre = "fichier"
+sorte = "identifiants"
+
+[[emplacement]]
+chemin = '%USERPROFILE%\.claude\.credentials.json'
+genre = "fichier"
+sorte = "identifiants"
+
+[[emplacement]]
+chemin = '%APPDATA%\GitHub CLI\hosts.yml'
+genre = "fichier"
+sorte = "identifiants"
+
+[[emplacement]]
+chemin = '%APPDATA%\Microsoft\Windows\PowerShell\PSReadLine\ConsoleHost_history.txt'
+genre = "fichier"
+sorte = "historique"
+
+[[emplacement]]
+chemin = '%USERPROFILE%\.claude\projects'
+genre = "dossier"
+profondeur = 3
+extensions = ["jsonl"]
+sorte = "conversation"
+regle = "claude-conversations"
+
+[[emplacement]]
+chemin = '%USERPROFILE%\.codex\sessions'
+genre = "dossier"
+profondeur = 5
+extensions = ["jsonl"]
+sorte = "conversation"
+regle = "codex-conversations"
+
+# Dans les dossiers de projets (spec 007) : ces fichiers seulement, sans entrer dans les dossiers ignorés.
+[projets]
+profondeur = 6
+noms = [".env", ".npmrc", ".netrc", ".git-credentials", ".pypirc", "id_rsa", "id_ed25519", "id_ecdsa", "id_dsa", "credentials"]
+prefixes = [".env."]
+extensions = ["pem", "key", "ppk"]
+exclus = [".env.example", ".env.sample", ".env.template", ".env.dist", ".env.defaults"]
+dossiers_ignores = ["node_modules", ".git", "target", "dist", "build", "vendor", ".venv", "venv", "__pycache__", ".next", ".nuxt", ".cache", ".gradle", ".idea", "bower_components", "worktrees"]

@@ -1,0 +1,19 @@
+# Exclusions de Microsoft Defender jugées larges (spec 034, ADR 0015). Lu par crates/clean-core/src/defender.rs.
+# Un dossier exclu est large s'il est l'un de ceux-ci, ou s'il en contient un (la racine d'un disque, C:\Users…).
+dossiers = [
+  "%USERPROFILE%",
+  '%USERPROFILE%\Downloads',
+  '%USERPROFILE%\Desktop',
+  '%USERPROFILE%\Documents',
+  '%USERPROFILE%\AppData',
+  "%APPDATA%",
+  "%LOCALAPPDATA%",
+  '%LOCALAPPDATA%\Temp',
+  "%TEMP%",
+  "%SystemRoot%",
+  '%SystemRoot%\Temp',
+  "%ProgramData%",
+  "%PUBLIC%",
+]
+extensions = ["exe", "dll", "ps1", "bat", "cmd", "js", "vbs", "msi", "scr", "com", "hta", "jar", "lnk", "zip"]
+processus = ["powershell.exe", "pwsh.exe", "cmd.exe", "wscript.exe", "cscript.exe", "mshta.exe", "rundll32.exe", "regsvr32.exe", "explorer.exe", "msiexec.exe", "node.exe", "python.exe"]

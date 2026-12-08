@@ -25,6 +25,41 @@ fn argument_sur(t: &str) -> bool {
     !t.is_empty() && !t.contains('"') && !t.chars().any(char::is_control)
 }
 
+/// Protéger une clé privée par une phrase de passe (spec 034) : la clé publique ne change pas.
+pub fn proteger_cle(chemin: &str) -> Option<Vec<String>> {
+    argument_sur(chemin).then(|| vec![format!("ssh-keygen -p -f {}", guillemets_ps(chemin))])
+}
+
+/// Réserver un fichier à votre compte (spec 034) : héritage coupé, vous seul avec tous les droits.
+pub fn reserver_au_compte(chemin: &str) -> Option<Vec<String>> {
+    argument_sur(chemin)
+        .then(|| vec![format!(r#"icacls {} /inheritance:r /grant:r "${{env:USERNAME}}:F""#, guillemets_ps(chemin))])
+}
+
+/// Ne plus suivre un fichier dans git, puis l'ignorer (spec 034). Le fichier reste sur le disque ;
+/// le secret reste dans l'historique du dépôt.
+pub fn ne_plus_suivre(depot: &str, relatif: &str) -> Option<Vec<String>> {
+    if !argument_sur(depot) || !argument_sur(relatif) {
+        return None;
+    }
+    let motif = relatif.replace('\\', "/");
+    Some(vec![
+        format!("git -C {} rm --cached -- {}", guillemets_ps(depot), guillemets_ps(&motif)),
+        format!(
+            "Add-Content -LiteralPath {} -Value {}",
+            guillemets_ps(&format!("{depot}\\.gitignore")),
+            guillemets_ps(&format!("/{motif}"))
+        ),
+    ])
+}
+
+/// Retirer une exclusion de Microsoft Defender (spec 034), dans un terminal administrateur.
+/// `genre` : `Path`, `Extension`, `Process` ou `IpAddress`.
+pub fn retirer_exclusion(genre: &str, valeur: &str) -> Option<Vec<String>> {
+    let genre = ["Path", "Extension", "Process", "IpAddress"].into_iter().find(|g| *g == genre)?;
+    argument_sur(valeur).then(|| vec![format!("Remove-MpPreference -Exclusion{genre} {}", guillemets_ps(valeur))])
+}
+
 /// Sauver la clé `Run` sur le Bureau, puis retirer **une** valeur (spec 032). Dans PowerShell ;
 /// pour une clé de HKLM, dans un terminal administrateur. `None` si le nom ne peut pas être écrit
 /// sans risque.

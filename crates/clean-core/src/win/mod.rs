@@ -31,6 +31,7 @@ use windows::Win32::UI::Shell::{
 use windows::core::{HRESULT, PCWSTR, Ref};
 use windows_core::implement;
 
+pub(crate) mod acl;
 pub(crate) mod alimentation;
 pub(crate) mod eleve;
 pub(crate) mod empreinte;

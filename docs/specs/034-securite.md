@@ -1,6 +1,6 @@
 # 034 : écran Sécurité (secrets en clair, Defender, ports en écoute)
 
-- Statut : proposée le 8 décembre 2026
+- Statut : codée le 8 décembre 2026 (proposée le même jour). Écarts : voir les notes de livraison.
 - Étape : 4 (docs/PLAN.md § 6)
 - Contexte : spec 029 (inscriptions de Sécurité Windows, `securite.rs`), spec 015 et 020 (Defender dans Vitesse), ADR 0006, ADR 0015 (écran Sécurité en lecture seule)
 
@@ -66,4 +66,16 @@ Vous demandez une section Sécurité qui cherche, dans l'application, les clés,
 
 ## Notes de livraison
 
-(à remplir)
+- Cœur : `secrets.rs` (motifs et emplacements en données dans `catalogue/securite/`, lecture seule, test qui lit la source), `defender.rs` (état sans droits, exclusions par l'aide élevée `--exclusions-defender`, classement d'après `catalogue/securite/exclusions.toml`), `ports.rs` (script constant), `win/acl.rs` (DACL lue : Tout le monde, Utilisateurs, Utilisateurs authentifiés, Invités, Anonyme), commandes montrées dans `montrees.rs` (`proteger_cle`, `reserver_au_compte`, `ne_plus_suivre`, `retirer_exclusion`), lectures git `ls-files --error-unmatch` et `check-ignore -q` (ADR 0014). L'aide des exclusions partage le transport de celle de la durée du démarrage (`diagnostic::servir_script`, `lancer_aide`).
+- **Code de sortie de `clean secrets` : 5** (et non 1) quand il y a une trouvaille « À protéger » : le code 1 dit déjà « commande mal écrite ».
+- Écran **Sécurité** dans un groupe « Protéger » de la barre latérale (pas de section « Entretien » dans la navigation). La progression de la recherche est dans la carte (temps écoulé, « Arrêter la recherche »), comme la recherche de winget, pas dans le panneau Activités.
+- Les dossiers de projets ne sont cherchés que s'ils sont dans les Réglages (pas de repli sur le profil entier, trop long) ; l'écran le dit.
+- Les jetons sont reconnus avec un préfixe, un alphabet et une longueur ; les `NOM=valeur` seulement dans les fichiers de configuration et les historiques (pas dans les conversations des IA, trop de faux positifs). Une clé PuTTY sans chiffrement est trouvée, sans commande (PuTTYgen).
+- Une trouvaille « À protéger » d'un fichier suivi par git porte toujours le conseil de changer le secret chez son fournisseur (Clean ne sait pas si le commit a été poussé).
+- Rien n'est écrit au journal pour une recherche : rien n'est gardé.
+- Les ports n'ont pas d'icône de programme (icône de la carte seulement) ; les écoutes locales et celles du système sont repliées sous « Autres écoutes ».
+- Le badge « Contient un secret » du Nettoyage (spec 035) n'est pas fait.
+- Le flux d'intégration continue n'ajoute pas d'exclusion factice : le test `lecture_reelle_des_exclusions` lit les vraies (administrateur en intégration continue, erreur en clair sans droits).
+- Mesuré sur ce PC le 8 décembre 2026 : `clean secrets` en 16 s, conversations des IA comprises (196 fichiers lus, 30 de plus de 20 Mo sautés), sans dossier de projets réglé.
+- Faux cœur : `src/api-simulee-securite.ts`, scénarios `securite`, `securite-vide`, `exclusions-refusees`.
+- Reste : une recherche relue avec l'utilisateur, et la lecture des exclusions avec l'invite UAC.

@@ -127,7 +127,7 @@ test.describe("Navigation", () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto("/#programmes");
     const nav = page.locator(".laterale .nav");
-    await expect(nav.locator("a")).toHaveCount(11);
+    await expect(nav.locator("a")).toHaveCount(12);
     await expect(nav.getByRole("link", { name: "Programmes" })).toHaveAttribute("aria-current", "page");
     await nav.getByRole("link", { name: "Mises à jour" }).click();
     await expect(page.locator("#ecran-maj")).toBeVisible();
@@ -1286,7 +1286,7 @@ test.describe("Dépôts git (spec 033)", () => {
     await expect(page.getByLabel("Cocher refonte")).toHaveCount(0);
     await expect(page.getByLabel("Cocher la branche codex/tri-liste")).toHaveCount(0);
     await expect(liste).toContainText("3 fichiers modifiés");
-    await expect(liste).toContainText("En cours : touchée");
+    await expect(liste).toContainText("En cours\u00a0: touchée");
     await expect(liste).toContainText("Verrouillée par git worktree lock");
     await expect(liste).toContainText("Pas de branche par défaut trouvée");
     await expect(page.locator("#depots-action-texte")).toContainText("3 éléments cochés");
@@ -1304,7 +1304,7 @@ test.describe("Dépôts git (spec 033)", () => {
     await expect(dlg).toBeVisible();
     await expect(dlg).toContainText("tache-rapide");
     await expect(dlg).toContainText("Branche claude/menu-mobile de projet-a, dernier commit 3f9a1c2e");
-    await expect(dlg).toContainText("412 Mo");
+    await expect(dlg).toContainText("412\u00a0Mo");
     expect(await axe(page, "#dlg-depots")).toEqual([]);
     await dlg.getByRole("button", { name: "Retirer les éléments cochés" }).click();
     await expect(dlg).toContainText("Dossier mis à la corbeille");
@@ -1322,7 +1322,7 @@ test.describe("Dépôts git (spec 033)", () => {
 
     // Le Bilan reprend la dernière lecture : export-pdf et l’inscription disparue restent.
     await page.locator('nav.nav a[data-ecran="bilan"]').first().click();
-    await expect(page.locator("#bilan-depots")).toContainText("2 copies de travail fusionnées, 1,2 Go");
+    await expect(page.locator("#bilan-depots")).toContainText("2 copies de travail fusionnées, 1,2\u00a0Go");
     await page.locator("#bilan-ouvrir-depots").click();
     await expect(page.locator("#titre-depots")).toBeFocused();
   });
@@ -1340,6 +1340,84 @@ test.describe("Dépôts git (spec 033)", () => {
       await page.goto("/?scenario=depots#depots");
       await expect(page.locator("#liste-depots .depot")).toHaveCount(3);
       expect(await deborde(page)).toBe(false);
+    });
+  }
+});
+
+test.describe("Sécurité (spec 034)", () => {
+  test("secrets : gravités, raisons, commandes à copier, jamais de valeur ; le Bilan compte", async ({ page }) => {
+    const erreurs = erreursConsole(page);
+    await page.goto("/?scenario=securite#securite");
+    await expect(page.locator("#etat-defender")).toContainText("Active");
+    await page.getByRole("button", { name: "Chercher les secrets" }).click();
+    const liste = page.locator("#liste-secrets");
+    await expect(liste).toContainText("À protéger (3)");
+    await expect(liste).toContainText("À surveiller (2)");
+    await expect(liste.locator("details.securite__groupe")).not.toHaveAttribute("open", "");
+    const jeton = liste.locator('[data-trouvaille="s0"]');
+    await expect(jeton).toContainText("Fichier suivi par git");
+    await expect(jeton).toContainText("Changez-le chez son fournisseur (GitHub)");
+    await jeton.getByText("Voir la commande").click();
+    await expect(jeton.locator("pre")).toContainText("rm --cached");
+    await jeton.getByRole("button", { name: "Ouvrir le dossier" }).click();
+    expect((await appels(page)).find((a) => a.commande === "ouvrir_dossier_securite")?.args).toEqual({ cle: "s0" });
+    await expect(liste.locator('[data-trouvaille="s4"]').getByRole("button", { name: "Voir dans le Nettoyage" })).toBeVisible();
+    expect(await axe(page)).toEqual([]);
+    await page.locator('nav.nav a[data-ecran="bilan"]').first().click();
+    await expect(page.locator("#bilan-securite")).toHaveText("3 secrets à protéger.");
+    expect(erreurs).toEqual([]);
+  });
+
+  test("Defender : exclusions classées avec la commande ; invite refusée : rien n’est lu", async ({ page }) => {
+    await page.goto("/?scenario=securite#securite");
+    await page.getByRole("button", { name: "Lire les exclusions…" }).click();
+    const l = page.locator("#liste-exclusions");
+    await expect(l.locator(".securite__ligne")).toHaveCount(4);
+    await expect(l.locator(".securite__ligne").first()).toContainText("Large");
+    await l.locator(".securite__ligne").first().getByText("Voir la commande").click();
+    await expect(l.locator("pre").first()).toContainText("Remove-MpPreference -ExclusionPath");
+    await expect(l).toContainText("Chemin absent");
+    expect(await axe(page)).toEqual([]);
+
+    await page.goto("/?scenario=exclusions-refusees#securite");
+    await page.getByRole("button", { name: "Lire les exclusions…" }).click();
+    await expect(page.locator("#liste-exclusions")).toHaveText("Invite refusée : rien n’a été lu.");
+  });
+
+  test("ports : programmes ouverts au réseau en tête, outils de Windows, rien de fermé", async ({ page }) => {
+    await page.goto("/?scenario=securite#securite");
+    await page.getByRole("button", { name: "Lister les ports" }).click();
+    await expect(page.locator("#resume-ports")).toContainText("2 programmes ouverts au réseau");
+    const tete = page.locator("#liste-ports > .securite__liste .securite__ligne");
+    await expect(tete).toHaveCount(2);
+    await expect(tete.first()).toContainText("Ouvert au réseau");
+    await expect(page.locator("#liste-ports details")).toContainText("Autres écoutes (4)");
+    await page.getByRole("button", { name: "Ouvrir Pare-feu Windows" }).click();
+    expect((await appels(page)).find((a) => a.commande === "ouvrir_outil")?.args).toEqual({ outil: "pare-feu" });
+    const cmds = await commandes(page);
+    expect(cmds.some((c) => /fermer|arreter|stop/i.test(c))).toBe(false);
+  });
+
+  test("rien à signaler : états vides", async ({ page }) => {
+    await page.goto("/?scenario=securite-vide#securite");
+    await page.getByRole("button", { name: "Chercher les secrets" }).click();
+    await expect(page.locator("#liste-secrets")).toContainText("Aucun secret en clair");
+    await expect(page.locator("#resume-secrets")).toContainText("Ajoutez vos dossiers de projets");
+    await page.getByRole("button", { name: "Lire les exclusions…" }).click();
+    await expect(page.locator("#liste-exclusions")).toContainText("Aucune exclusion");
+  });
+
+  for (const largeur of [320, 1440]) {
+    test(`sécurité, ${largeur} px : sans débordement, accessible`, async ({ page }) => {
+      await page.setViewportSize({ width: largeur, height: 900 });
+      await page.goto("/?scenario=securite#securite");
+      await page.getByRole("button", { name: "Chercher les secrets" }).click();
+      await page.getByRole("button", { name: "Lister les ports" }).click();
+      await page.getByRole("button", { name: "Lire les exclusions…" }).click();
+      await expect(page.locator("#liste-exclusions .securite__ligne")).toHaveCount(4);
+      await expect(page.locator("#liste-secrets .securite__ligne").first()).toBeVisible();
+      expect(await deborde(page)).toBe(false);
+      expect(await axe(page)).toEqual([]);
     });
   }
 });

@@ -5,10 +5,21 @@ import { pourcentage, temps } from "./activite-calcul";
 import { quand } from "./format";
 import { ecrire, lire } from "./memoire";
 
-export type IdAnalyse = "nettoyage" | "disque" | "doublons" | "logiciels" | "pilotes" | "vitesse" | "programmes" | "demarrage";
+export type IdAnalyse =
+  | "nettoyage"
+  | "disque"
+  | "doublons"
+  | "logiciels"
+  | "pilotes"
+  | "vitesse"
+  | "programmes"
+  | "demarrage"
+  | "secrets"
+  | "exclusions"
+  | "ports";
 
 /** Une analyse lit ce PC ; une recherche compare ou interroge (spec 026). */
-const RECHERCHES: IdAnalyse[] = ["doublons", "logiciels", "pilotes"];
+const RECHERCHES: IdAnalyse[] = ["doublons", "logiciels", "pilotes", "secrets"];
 
 const CLE = "clean:analyses";
 const dates: Partial<Record<IdAnalyse, number>> = lire(CLE, {});

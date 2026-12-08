@@ -20,7 +20,7 @@ function statut(html: string) {
 function raisonCopie(c: CopieDepot, d: DepotVue): string {
   switch (c.etat) {
     case "dossier-disparu":
-      return "Dossier disparu : seule son inscription dans le dépôt est retirée";
+      return "Dossier disparu\u00a0: seule son inscription dans le dépôt est retirée";
     case "fusionnee":
       return "Fusionnée, rien en cours";
     case "modifiee":
@@ -28,7 +28,7 @@ function raisonCopie(c: CopieDepot, d: DepotVue): string {
     case "non-fusionnee":
       return `Des commits absents de ${d.defaut ?? "la branche par défaut"}`;
     case "en-cours":
-      return `En cours : touchée ${c.touchee_le ? quand(c.touchee_le) : "récemment"}`;
+      return `En cours\u00a0: touchée ${c.touchee_le ? quand(c.touchee_le) : "récemment"}`;
     case "verrouillee":
       return "Verrouillée par git worktree lock";
   }
@@ -81,8 +81,8 @@ function carteDepot(d: DepotVue, i: number): string {
     ? `<h3 class="depot__titre">Branches locales</h3><ul class="depot__liste">${d.branches.map((b) => ligneBranche(b, d)).join("")}</ul>`
     : "";
   const vide = !d.copies.length && !d.branches.length ? `<p class="ui-note">Ni copie de travail, ni branche en plus de la branche par défaut.</p>` : "";
-  const sansDefaut = d.defaut ? "" : `<p class="ui-note">Pas de branche par défaut trouvée (origin/HEAD, main ou master) : rien n’est proposé dans ce dépôt.</p>`;
-  const erreur = d.erreur ? `<p class="ui-note">Lecture incomplète : ${echapper(d.erreur)}</p>` : "";
+  const sansDefaut = d.defaut ? "" : `<p class="ui-note">Pas de branche par défaut trouvée (origin/HEAD, main ou master)\u00a0: rien n’est proposé dans ce dépôt.</p>`;
+  const erreur = d.erreur ? `<p class="ui-note">Lecture incomplète\u00a0: ${echapper(d.erreur)}</p>` : "";
   return `<section class="ui-card depot" aria-labelledby="depot-${i}">
     <div class="ui-card__header"><h2 class="ui-card__title" id="depot-${i}">${I.dossier}${echapper(d.nom)}</h2>
     <p class="ui-card__description"><span class="mono">${echapper(d.chemin)}</span> · branche par défaut ${echapper(d.defaut ?? "inconnue")} · ${synchro}</p></div>
@@ -162,10 +162,10 @@ function ouvrirApercu() {
   const choisies = proposees(vue).filter((l) => cochees.has(l.cle));
   if (!choisies.length) return;
   const total = choisies.reduce((s, l) => s + l.taille, 0);
-  $("#depots-apercu-titre").textContent = `Retirer ${nombre(choisies.length)} ${pluriel(choisies.length, "élément", "éléments")} ?`;
+  $("#depots-apercu-titre").textContent = `Retirer ${nombre(choisies.length)} ${pluriel(choisies.length, "élément", "éléments")}\u00a0?`;
   $("#depots-apercu-corps").innerHTML = `<p>Les dossiers des copies de travail vont à la corbeille${total ? ` (${taille(total)})` : ""}, puis git retire leur inscription (git worktree prune). Chaque branche est notée au journal avec son dernier commit, puis retirée par git branch -d, qui refuse une branche non fusionnée.</p>
     <ul class="depots__apercu">${choisies.map((l) => `<li><span class="mono">${echapper(l.texte)}</span>${l.taille ? `<span class="chiffre">${taille(l.taille)}</span>` : ""}</li>`).join("")}</ul>
-    <p class="ui-note">Juste avant, Clean relit chaque élément : ce qui a changé est laissé de côté. Rien n’est envoyé sur Internet.</p>`;
+    <p class="ui-note">Juste avant, Clean relit chaque élément\u00a0: ce qui a changé est laissé de côté. Rien n’est envoyé sur Internet.</p>`;
   $("#depots-apercu-pied").innerHTML = `<button type="button" class="ui-btn ui-btn--outline" data-fermer>Annuler</button><button type="button" class="ui-btn" id="depots-valider">Retirer les éléments cochés</button>`;
   $<HTMLDialogElement>("#dlg-depots").showModal();
   $<HTMLButtonElement>("#dlg-depots [data-fermer]").focus();
@@ -175,7 +175,7 @@ function rendreResultat(r: ResultatDepots) {
   const faits = r.lignes.filter((l) => l.fait).length;
   $("#depots-apercu-titre").textContent = faits === r.lignes.length ? "Fait" : `${nombre(faits)} sur ${nombre(r.lignes.length)} retirés`;
   $("#depots-apercu-corps").innerHTML = `${r.libere ? `<p>${taille(r.libere)} mis à la corbeille. Noté dans le journal.</p>` : "<p>Noté dans le journal.</p>"}
-    <ul class="depots__apercu">${r.lignes.map((l) => `<li>${l.fait ? I.coche : I.alerte}<span><strong>${echapper(l.nom)}</strong> : ${echapper(l.message)}</span></li>`).join("")}</ul>`;
+    <ul class="depots__apercu">${r.lignes.map((l) => `<li>${l.fait ? I.coche : I.alerte}<span><strong>${echapper(l.nom)}</strong>\u00a0: ${echapper(l.message)}</span></li>`).join("")}</ul>`;
   $("#depots-apercu-pied").innerHTML = `<button type="button" class="ui-btn" data-fermer>Fermer</button>`;
   $<HTMLButtonElement>("#dlg-depots [data-fermer]").focus();
 }

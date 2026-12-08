@@ -930,3 +930,28 @@ button.point:focus-visible, .constat:focus-visible { outline: 2px solid var(--ri
 .depots__apercu { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: var(--text-sm); }
 .depots__apercu li { display: flex; justify-content: space-between; gap: 12px; overflow-wrap: anywhere; }
 #carte-branches-retirees { margin-top: 16px; }
+
+/* Sécurité (spec 034) */
+#ecran-securite .securite + .securite { margin-top: 16px; }
+.securite__liste { list-style: none; margin: 0; padding: 0; }
+.securite__ligne { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 8px 16px; padding: 12px 0; }
+.securite__ligne + .securite__ligne { border-top: 1px solid var(--border); }
+.securite__corps { display: grid; gap: 4px; min-width: 0; }
+.securite__nom { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; font-weight: 500; overflow-wrap: anywhere; }
+.securite__meta { font-size: var(--text-xs); color: var(--muted-foreground); overflow-wrap: anywhere; }
+.securite__raisons { margin: 0; padding-left: 18px; font-size: var(--text-sm); }
+.securite__conseil { display: flex; gap: 6px; align-items: flex-start; margin: 0; font-size: var(--text-sm); }
+.securite__conseil .ico { flex: none; margin-top: 2px; }
+.securite__action { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.securite__groupe { margin-top: 12px; }
+.securite__groupe h3 { display: inline; font-size: var(--text-sm); font-weight: 600; margin: 0; }
+.securite__groupe > summary { cursor: pointer; }
+.securite__commande { font-size: var(--text-xs); }
+.securite__commande pre { white-space: pre-wrap; overflow-wrap: anywhere; margin: 6px 0; }
+.securite__etat { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 16px; margin: 12px 0; font-size: var(--text-sm); }
+.securite__etat dt { color: var(--muted-foreground); }
+.securite__etat dd { margin: 0; }
+@media (max-width: 600px) {
+  .securite__ligne { grid-template-columns: minmax(0, 1fr); }
+  .securite__action { align-items: flex-start; }
+}

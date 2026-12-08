@@ -12,7 +12,7 @@ pub struct Lancement {
 }
 
 /// Les noms acceptés, dans l'ordre de la liste.
-pub const NOMS: [&str; 32] = [
+pub const NOMS: [&str; 33] = [
     "gestionnaire",
     "gestionnaire-processus",
     "planificateur",
@@ -46,6 +46,8 @@ pub const NOMS: [&str; 32] = [
     "economiseur",
     "effets-visuels",
     "analyse-antivirus",
+    // Spec 034 : le pare-feu, pour un programme ouvert au réseau.
+    "pare-feu",
 ];
 
 fn windows() -> PathBuf {
@@ -110,6 +112,7 @@ pub fn lancement(nom: &str) -> Option<Lancement> {
         "economiseur" => adresse("ms-settings:batterysaver"),
         "effets-visuels" => adresse("ms-settings:easeofaccess-visualeffects"),
         "analyse-antivirus" => adresse("windowsdefender://threat"),
+        "pare-feu" => console("WF.msc"),
         _ => return None,
     })
 }

@@ -29,6 +29,8 @@
       <a href="#demarrage" data-ecran="demarrage"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.77.04"/></svg>Démarrage</a>
       <p class="nav__groupe">Mettre à jour</p>
       <a href="#maj" data-ecran="maj"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/></svg>Mises à jour<span class="nav__compte nav__compte--file" data-file-maj hidden></span></a>
+      <p class="nav__groupe">Protéger</p>
+      <a href="#securite" data-ecran="securite"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg>Sécurité</a>
       <hr class="nav__separation">
       <a href="#journal" data-ecran="journal"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg>Journal et corbeille</a>
       <a href="#reglages" data-ecran="reglages"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7h-9"/><path d="M14 17H5"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/></svg>Réglages</a>
@@ -103,6 +105,11 @@
             <p id="bilan-programmes" aria-live="polite">Lecture en cours…</p>
             <div class="bilan__analyses"><div class="quand-ligne"><p class="ui-note quand"><span data-quand="programmes"></span></p><div class="progres" data-progres="programmes" hidden></div></div></div>
             <div><button type="button" class="ui-btn ui-btn--outline" data-aller="programmes">Ouvrir Programmes</button></div>
+          </section>
+          <section class="ui-card bilan__carte" aria-labelledby="titre-bilan-securite">
+            <h2 class="ui-card__title" id="titre-bilan-securite"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg>Sécurité</h2>
+            <p id="bilan-securite" aria-live="polite">Pas encore lue.</p>
+            <div><button type="button" class="ui-btn ui-btn--outline" data-aller="securite">Ouvrir Sécurité</button></div>
           </section>
         </div>
         <p class="bilan__total" id="bilan-total"></p>
@@ -444,6 +451,66 @@
         </section>
       </section>
 
+      <section class="ecran" id="ecran-securite" aria-labelledby="titre-securite-ecran" hidden>
+        <div class="ecran__tete">
+          <div>
+            <h1 id="titre-securite-ecran">Sécurité</h1>
+            <p class="ui-note">En lecture seule&nbsp;: Clean montre, explique et donne la commande. Il ne change aucun fichier ni aucun réglage, et n’envoie rien.</p>
+          </div>
+        </div>
+        <div id="statut-securite" role="status" aria-live="polite"></div>
+        <section class="ui-card securite" aria-labelledby="titre-secrets">
+          <div class="maj__tete">
+            <div>
+              <h2 class="ui-card__title" id="titre-secrets"><span class="tuile-icone" data-tuile="cadenas"></span>Secrets en clair</h2>
+              <p class="ui-card__description">Clés privées sans phrase de passe, jetons d’API et mots de passe dans des fichiers connus et vos dossiers de projets. Jamais la valeur&nbsp;: le type, le fichier et la ligne.</p>
+              <p class="ui-note quand" data-quand="secrets"></p>
+            </div>
+            <div class="ecran__actions">
+              <button type="button" class="ui-btn ui-btn--sm" data-action="chercher-secrets">Chercher les secrets</button>
+              <button type="button" class="ui-btn ui-btn--outline ui-btn--sm" data-action="arreter-secrets" hidden>Arrêter la recherche</button>
+            </div>
+          </div>
+          <div id="statut-secrets" role="status" aria-live="polite"></div>
+          <p class="ui-note" id="resume-secrets"></p>
+          <div id="liste-secrets"></div>
+        </section>
+        <section class="ui-card securite" aria-labelledby="titre-defender">
+          <div class="maj__tete">
+            <div>
+              <h2 class="ui-card__title" id="titre-defender"><span class="tuile-icone" data-tuile="bouclier"></span>Microsoft Defender</h2>
+              <p class="ui-card__description">Une exclusion large cache un logiciel malveillant à l’analyse. Les lire demande l’invite de Windows&nbsp;; l’aide ne fait que lire.</p>
+              <p class="ui-note quand" data-quand="exclusions"></p>
+            </div>
+            <div class="ecran__actions">
+              <button type="button" class="ui-btn ui-btn--sm" data-action="lire-exclusions">Lire les exclusions…</button>
+              <button type="button" class="ui-btn ui-btn--outline ui-btn--sm" data-outil="securite">Ouvrir Sécurité Windows</button>
+            </div>
+          </div>
+          <div id="etat-defender"></div>
+          <div id="statut-exclusions" role="status" aria-live="polite"></div>
+          <div id="liste-exclusions"></div>
+          <div id="orphelines-defender"></div>
+        </section>
+        <section class="ui-card securite" aria-labelledby="titre-ports">
+          <div class="maj__tete">
+            <div>
+              <h2 class="ui-card__title" id="titre-ports"><span class="tuile-icone" data-tuile="globe"></span>Ports en écoute</h2>
+              <p class="ui-card__description">Les programmes qui attendent des connexions. Clean ne ferme aucun port et n’arrête aucun programme.</p>
+              <p class="ui-note quand" data-quand="ports"></p>
+            </div>
+            <div class="ecran__actions">
+              <button type="button" class="ui-btn ui-btn--sm" data-action="lister-ports">Lister les ports</button>
+              <button type="button" class="ui-btn ui-btn--outline ui-btn--sm" data-outil="gestionnaire-processus">Ouvrir le Gestionnaire des tâches</button>
+              <button type="button" class="ui-btn ui-btn--outline ui-btn--sm" data-outil="pare-feu">Ouvrir Pare-feu Windows</button>
+            </div>
+          </div>
+          <div id="statut-ports" role="status" aria-live="polite"></div>
+          <p id="resume-ports"></p>
+          <div id="liste-ports"></div>
+        </section>
+      </section>
+
       <section class="ecran" id="ecran-maj" aria-labelledby="titre-maj" hidden>
         <div class="ecran__tete">
           <div>
@@ -664,6 +731,7 @@
       <a href="#depots" data-ecran="depots" data-fermer><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><line x1="6" x2="6" y1="3" y2="15"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></svg>Dépôts git</a>
       <a href="#vitesse" data-ecran="vitesse" data-fermer><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></svg>Vitesse</a>
       <a href="#demarrage" data-ecran="demarrage" data-fermer><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.77.04"/></svg>Démarrage</a>
+      <a href="#securite" data-ecran="securite" data-fermer><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg>Sécurité</a>
       <a href="#journal" data-ecran="journal" data-fermer><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg>Journal et corbeille</a>
       <a href="#reglages" data-ecran="reglages" data-fermer><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7h-9"/><path d="M14 17H5"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/></svg>Réglages</a>
     </nav>

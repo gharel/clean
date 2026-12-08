@@ -35,6 +35,8 @@ pub struct BilanVue {
     /// Copies de travail git fusionnées, rien en cours (spec 033) : place, nombre et heure de la
     /// dernière lecture de la session.
     pub depots: Option<DepotsBilan>,
+    /// Les comptes de l'écran Sécurité (spec 034), d'après les lectures de la session.
+    pub securite: Option<crate::vue_securite::SecuriteBilan>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize)]
@@ -73,6 +75,7 @@ impl Service {
             total_retire: self.journal.total_retire(),
             logiciels_cherches_le: self.entretien.logiciels.lock().ok().and_then(|g| g.as_ref().map(|(_, d)| *d)),
             depots: self.resume_depots().map(|(place, copies, lu_le)| DepotsBilan { place, copies, lu_le }),
+            securite: self.resume_securite(),
         }
     }
 

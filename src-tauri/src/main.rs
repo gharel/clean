@@ -21,6 +21,11 @@ fn main() {
     if arguments.first().map(String::as_str) == Some(clean_core::diagnostic::ARG_DUREE) {
         std::process::exit(clean_core::diagnostic::servir(&arguments));
     }
+    // Exclusions de Defender (spec 034, ADR 0015) : `clean-app.exe --exclusions-defender --canal …`,
+    // lancée par l'invite UAC ; elle lit les exclusions, répond, et s'arrête. Rien n'est réglé.
+    if arguments.first().map(String::as_str) == Some(clean_core::defender::ARG_EXCLUSIONS) {
+        std::process::exit(clean_core::defender::servir(&arguments));
+    }
     // Rappel du disque plein (spec 009) : `clean-app.exe --verifier`, lancé par la tâche planifiée de
     // l'utilisateur ; rien sous le seuil, sinon une notification. Puis le processus s'arrête.
     if arguments.first().map(String::as_str) == Some(clean_core::rappel::ARG_VERIFIER) {

@@ -29,6 +29,7 @@ import type {
 import { disqueSimule, doublonsSimules } from "./api-simulee-disque";
 import { entretienSimule } from "./api-simulee-entretien";
 import { depotsSimules } from "./api-simulee-depots";
+import { securiteSimulee } from "./api-simulee-securite";
 
 const GO = 1024 ** 3;
 const MO = 1024 ** 2;
@@ -426,6 +427,7 @@ const entretien = entretienSimule({
 });
 const { restes: restesSimules, ...entretienApi } = entretien;
 const { resume: resumeDepots, ...depotsApi } = depotsSimules({ scenario, noter, journal, corbeille });
+const { resume: resumeSecurite, ...securiteApi } = securiteSimulee({ scenario, noter });
 
 /** L’aperçu simulé de ces choix, une fois « mesuré » ; `laisser` laisse de côté ce qui est retenu. */
 function construireApercu(choix: string[], laisser: boolean): ApercuVue {
@@ -496,8 +498,9 @@ function construireApercu(choix: string[], laisser: boolean): ApercuVue {
 export const api: Api = {
   ...entretienApi,
   ...depotsApi,
+  ...securiteApi,
   async bilan() {
-    return { ...(await entretienApi.bilan()), depots: resumeDepots() };
+    return { ...(await entretienApi.bilan()), depots: resumeDepots(), securite: resumeSecurite() };
   },
   async catalogue() {
     noter("catalogue");

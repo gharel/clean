@@ -62,6 +62,8 @@ Utilisation :
   clean depots [dossier] [--json]
                                  Copies de travail et branches git de vos dossiers de projets (ou du
                                  dossier donné), avec leur état ; lecture seule, sans réseau
+  clean secrets [--json]         Clés, jetons et mots de passe laissés en clair (emplacements connus et
+                                 dossiers de projets) : le type, le fichier et la ligne, jamais la valeur
   clean logiciels [--json]       Les mises à jour proposées par winget, qui interroge les serveurs de
                                  Microsoft et des éditeurs (Clean n’envoie rien) ; lecture seule
   clean pilotes [--json]         Les pilotes que Windows Update propose, lecture seule (l’installation
@@ -76,6 +78,7 @@ Codes de sortie :
   2  refusé : cible interdite ou introuvable, programme ouvert, droits manquants
   3  alerte : Windows a supprimé un fichier sans passer par la corbeille
   4  outil de Windows absent ou trop ancien (winget)
+  5  secrets : au moins une trouvaille « À protéger »
 
 Les sorties --json de gros, doublons, programmes, demarrage, logiciels, pilotes et vitesse portent un numéro
 de format (\"format\": 1), comme depots.
@@ -98,6 +101,8 @@ pub fn lancer(args: &[String], ctx: &Contexte<'_>, sortie: &mut dyn Write) -> i3
         ["demarrage"] => demarrage_cmd(false, sortie),
         ["demarrage", "--json"] => demarrage_cmd(true, sortie),
         ["depots", reste @ ..] => depots_cmd(reste, ctx, sortie),
+        ["secrets"] => secrets_cmd(false, ctx, sortie),
+        ["secrets", "--json"] => secrets_cmd(true, ctx, sortie),
         ["vitesse"] => vitesse_cmd(false, sortie),
         ["vitesse", "--json"] => vitesse_cmd(true, sortie),
         ["pilotes"] => pilotes_cmd(false, sortie),
@@ -965,6 +970,77 @@ fn demarrage_cmd(json: bool, sortie: &mut dyn Write) -> std::io::Result<i32> {
     }
     writeln!(sortie, "\nPour régler une entrée : l’application Clean (les vôtres) ou le Gestionnaire des tâches.")?;
     Ok(OK)
+}
+
+/// Les dossiers de projets des Réglages (spec 007), lus dans `%LOCALAPPDATA%\Clean`.
+fn dossiers_de_projets(ctx: &Contexte<'_>) -> Vec<std::path::PathBuf> {
+    let reglages = (ctx.env)("LOCALAPPDATA")
+        .map(|l| clean_core::reglages::Reglages::lire(&std::path::PathBuf::from(l).join("Clean").join("reglages.json")))
+        .unwrap_or_default();
+    reglages.projets.iter().map(std::path::PathBuf::from).filter(|p| p.is_absolute()).collect()
+}
+
+/// Au moins une trouvaille « À protéger » (spec 034).
+pub const SECRETS_A_PROTEGER: i32 = 5;
+
+#[derive(serde::Serialize)]
+struct SecretsJson<'a> {
+    format: u32,
+    recherche: &'a clean_core::secrets::Recherche,
+}
+
+/// Les secrets en clair (spec 034), en lecture seule : jamais la valeur.
+fn secrets_cmd(json: bool, ctx: &Contexte<'_>, sortie: &mut dyn Write) -> std::io::Result<i32> {
+    use clean_core::secrets::{Gravite, Regles, chercher};
+    let regles = match Regles::charger() {
+        Ok(r) => r,
+        Err(e) => {
+            writeln!(sortie, "Catalogue illisible : {e}")?;
+            return Ok(REFUS);
+        }
+    };
+    let git = clean_core::git::Git::trouver();
+    let annule = std::sync::atomic::AtomicBool::new(false);
+    let r = chercher(&regles, &dossiers_de_projets(ctx), ctx.env, git.as_ref(), &annule, &mut |_, _| {});
+    let code = if r.trouvailles.iter().any(|t| t.gravite == Gravite::AProteger) { SECRETS_A_PROTEGER } else { OK };
+    if json {
+        serde_json::to_writer_pretty(&mut *sortie, &SecretsJson { format: FORMAT_JSON, recherche: &r })?;
+        writeln!(sortie)?;
+        return Ok(code);
+    }
+    writeln!(
+        sortie,
+        "{} fichier(s) lu(s), {} trouvaille(s). Pas lus : {} de plus de 20 Mo, {} binaire(s), {} en ligne seulement.\n",
+        r.fichiers_lus,
+        r.trouvailles.len(),
+        r.trop_gros,
+        r.binaires,
+        r.en_ligne
+    )?;
+    for (gravite, titre) in
+        [(Gravite::AProteger, "À protéger"), (Gravite::ASurveiller, "À surveiller"), (Gravite::Attendu, "Attendu")]
+    {
+        let liste: Vec<_> = r.trouvailles.iter().filter(|t| t.gravite == gravite).collect();
+        if liste.is_empty() {
+            continue;
+        }
+        writeln!(sortie, "{titre} :")?;
+        for t in liste {
+            writeln!(sortie, "  {}  {}, ligne {}", t.nom, t.fichier.display(), t.ligne)?;
+            for raison in &t.raisons {
+                writeln!(sortie, "    {raison}")?;
+            }
+            for c in &t.commandes {
+                writeln!(sortie, "    > {c}")?;
+            }
+            if let Some(c) = &t.conseil {
+                writeln!(sortie, "    {c}")?;
+            }
+        }
+        writeln!(sortie)?;
+    }
+    writeln!(sortie, "Clean ne lance aucune de ces commandes et ne modifie aucun fichier.")?;
+    Ok(code)
 }
 
 #[derive(serde::Serialize)]

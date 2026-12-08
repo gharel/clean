@@ -175,25 +175,37 @@ pub fn lire_journal() -> Result<DureeDemarrage, String> {
 /// Analyse les arguments de l'aide (sans le nom de l'exécutable) : exactement
 /// `--duree-demarrage --canal clean-mft-<32 hex>`.
 pub fn analyser_arguments(arguments: &[String]) -> Result<String, String> {
+    analyser_arguments_de(ARG_DUREE, arguments)
+}
+
+/// Exactement `<ordre> --canal clean-mft-<32 hex>` (aides en lecture seule : ADR 0009 et 0015).
+pub(crate) fn analyser_arguments_de(attendu: &str, arguments: &[String]) -> Result<String, String> {
+    let message = || format!("arguments attendus : {attendu} --canal <nom>");
     let [ordre, canal_arg, canal] = arguments else {
-        return Err("arguments attendus : --duree-demarrage --canal <nom>".into());
+        return Err(message());
     };
-    if ordre != ARG_DUREE || canal_arg != eleve::ARG_CANAL || !eleve::canal_valide(canal) {
-        return Err("arguments attendus : --duree-demarrage --canal <nom>".into());
+    if ordre != attendu || canal_arg != eleve::ARG_CANAL || !eleve::canal_valide(canal) {
+        return Err(message());
     }
     Ok(canal.clone())
 }
 
 /// Point d'entrée de l'aide (`clean-app.exe --duree-demarrage --canal …`) : rend le code de sortie.
 pub fn servir(arguments: &[String]) -> i32 {
+    servir_script(ARG_DUREE, SCRIPT, arguments)
+}
+
+/// Une aide élevée **en lecture seule** : vérifie ses arguments, lance le script constant, envoie
+/// son JSON par le tube, s'arrête. Rend le code de sortie.
+pub(crate) fn servir_script(ordre: &str, script: &str, arguments: &[String]) -> i32 {
     let Some(canal) = arguments.get(2).filter(|c| eleve::canal_valide(c)) else { return 2 };
     let Ok(mut tube) = eleve::ouvrir_tube_client(canal) else { return 3 };
-    if let Err(e) = analyser_arguments(arguments) {
+    if let Err(e) = analyser_arguments_de(ordre, arguments) {
         let _ = eleve::ecrire_erreur(&mut tube, &e);
         return 2;
     }
     let annule = std::sync::atomic::AtomicBool::new(false);
-    let envoi = match powershell::lire(SCRIPT, Duration::from_secs(60), &annule) {
+    let envoi = match powershell::lire(script, Duration::from_secs(60), &annule) {
         Ok(json) => {
             let octets = json.to_string().into_bytes();
             if octets.len() > TAILLE_MAX {
@@ -220,9 +232,15 @@ impl Read for LecteurTube {
 
 /// Côté principal : lance l'aide (par l'invite UAC si `eleve`), attend sa réponse et la lit.
 pub fn mesurer(exe: &Path, eleve: bool) -> Result<DureeDemarrage, ErreurRapide> {
+    let json = lancer_aide(exe, ARG_DUREE, eleve)?;
+    depuis_json(&json).map_err(ErreurRapide::Aide)
+}
+
+/// Lance une aide en lecture seule (`exe <ordre> --canal …`) et rend son JSON.
+pub(crate) fn lancer_aide(exe: &Path, ordre: &str, eleve: bool) -> Result<Value, ErreurRapide> {
     let canal = eleve::nom_de_canal()?;
     let tube = win::eleve::Tube::creer(&canal)?;
-    let processus = match win::eleve::lancer(exe, &format!("{ARG_DUREE} {} {canal}", eleve::ARG_CANAL), eleve) {
+    let processus = match win::eleve::lancer(exe, &format!("{ordre} {} {canal}", eleve::ARG_CANAL), eleve) {
         Ok(p) => p,
         Err(e) if e.raw_os_error() == Some(win::eleve::ERREUR_ANNULEE) => return Err(ErreurRapide::Refusee),
         Err(e) => return Err(e.into()),
@@ -252,8 +270,7 @@ pub fn mesurer(exe: &Path, eleve: bool) -> Result<DureeDemarrage, ErreurRapide> 
     let mut octets = vec![0u8; longueur];
     lecteur.read_exact(&mut octets)?;
     processus.attendre_fin(5_000);
-    let json: Value = serde_json::from_slice(&octets).map_err(|e| ErreurRapide::Aide(e.to_string()))?;
-    depuis_json(&json).map_err(ErreurRapide::Aide)
+    serde_json::from_slice(&octets).map_err(|e| ErreurRapide::Aide(e.to_string()))
 }
 
 #[cfg(test)]

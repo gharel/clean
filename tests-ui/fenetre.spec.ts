@@ -1183,7 +1183,7 @@ test.describe("Retours d'usage n° 4 (spec 027)", () => {
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.goto("/#bilan");
     const cartes = page.locator(".bilan > .bilan__carte");
-    await expect(cartes).toHaveCount(5);
+    await expect(cartes).toHaveCount(6);
     const boites = await cartes.evaluateAll((l) => l.map((c) => c.getBoundingClientRect()).map((r) => ({ x: Math.round(r.x), y: r.y, b: r.bottom })));
     const colonnes = new Map<number, { y: number; b: number }[]>();
     for (const r of boites) colonnes.set(r.x, [...(colonnes.get(r.x) ?? []), r]);

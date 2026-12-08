@@ -12,7 +12,7 @@ export function brancherCopie() {
     void navigator.clipboard
       .writeText(texte)
       .then(() => (b.textContent = "Copié"))
-      .catch(() => (b.textContent = "Copie impossible : sélectionnez le texte"))
+      .catch(() => (b.textContent = "Copie impossible\u00a0: sélectionnez le texte"))
       .finally(() => setTimeout(() => (b.textContent = avant), 2500));
   });
 }
