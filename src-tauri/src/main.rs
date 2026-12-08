@@ -26,6 +26,12 @@ fn main() {
     if arguments.first().map(String::as_str) == Some(clean_core::defender::ARG_EXCLUSIONS) {
         std::process::exit(clean_core::defender::servir(&arguments));
     }
+    // Réglage d'entrées de démarrage (spec 036, ADR 0016) : `clean-app.exe --regler-demarrage
+    // <identifiants> <0|1> --canal …`, lancée par l'invite UAC ; elle relit les entrées, règle
+    // celles qui le permettent, répond, et s'arrête. Rien n'est retiré.
+    if arguments.first().map(String::as_str) == Some(clean_core::reglage_demarrage::ARG_REGLER) {
+        std::process::exit(clean_core::reglage_demarrage::servir(&arguments));
+    }
     // Rappel du disque plein (spec 009) : `clean-app.exe --verifier`, lancé par la tâche planifiée de
     // l'utilisateur ; rien sous le seuil, sinon une notification. Puis le processus s'arrête.
     if arguments.first().map(String::as_str) == Some(clean_core::rappel::ARG_VERIFIER) {

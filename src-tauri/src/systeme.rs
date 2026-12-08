@@ -8,8 +8,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, SystemTime};
 
 use clean_core::{
-    defender, demarrage, diagnostic, eleve, gestes, icones, logiciels, pilotes, ports, programmes, sante, securite,
-    usage, vitesse,
+    defender, demarrage, diagnostic, eleve, gestes, icones, logiciels, pilotes, ports, programmes, reglage_demarrage,
+    sante, securite, usage, vitesse,
 };
 
 /// Ce que Clean demande à Windows.
@@ -25,6 +25,15 @@ pub trait Systeme: Send + Sync {
     /// Règle une entrée de l'utilisateur ; rend la valeur d'avant.
     fn regler_demarrage(&self, source: demarrage::Source, nom: &str, activer: bool)
     -> std::io::Result<Option<Vec<u8>>>;
+    /// Active ou désactive une tâche planifiée de votre compte, sans droits (spec 036).
+    fn regler_tache(&self, chemin: &str, activer: bool) -> std::io::Result<()>;
+    /// Règle des entrées par l'aide élevée (ADR 0016), une seule invite de Windows. `None` :
+    /// invite refusée.
+    fn regler_demarrage_eleve(
+        &self,
+        ids: &[String],
+        activer: bool,
+    ) -> Result<Option<Vec<reglage_demarrage::Resultat>>, String>;
     fn chercher_logiciels(
         &self,
         accepter_sources: bool,
@@ -180,6 +189,23 @@ impl Systeme for SystemeWindows {
 
     fn etat_defender(&self) -> Result<defender::EtatDefender, String> {
         defender::lire_etat()
+    }
+
+    fn regler_tache(&self, chemin: &str, activer: bool) -> std::io::Result<()> {
+        demarrage::regler_tache(chemin, activer)
+    }
+
+    fn regler_demarrage_eleve(
+        &self,
+        ids: &[String],
+        activer: bool,
+    ) -> Result<Option<Vec<reglage_demarrage::Resultat>>, String> {
+        let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+        match reglage_demarrage::regler_par_aide(&exe, ids, activer, true) {
+            Ok(r) => Ok(Some(r)),
+            Err(eleve::ErreurRapide::Refusee | eleve::ErreurRapide::Annulee) => Ok(None),
+            Err(e) => Err(e.to_string()),
+        }
     }
 
     fn exclusions_defender(

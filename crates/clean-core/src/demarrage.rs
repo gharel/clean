@@ -12,11 +12,11 @@
 //! Toute autre valeur (`04…` existe en HKLM, sans documentation) = **état inconnu** : Clean ne
 //! propose alors pas d'interrupteur.
 //!
-//! Clean ne règle que les entrées **de l'utilisateur** (clé `Run` de HKCU et son dossier
-//! Démarrage), sans droits. Les entrées de la machine et les tâches planifiées sont montrées avec
-//! leur état ; elles se règlent dans le Gestionnaire des tâches ou le Planificateur (relecture du
-//! 4 décembre 2026 : pas d'aide élevée qui écrit). Les applis du Store ne sont pas lues : aucune
-//! API ne les expose hors de leur paquet.
+//! Clean règle l'état de toute entrée lue (spec 036, ADR 0016) : celles de l'utilisateur sans
+//! droits, ses tâches planifiées par `schtasks.exe /Change`, et les entrées de tous les comptes ou
+//! les tâches d'un autre compte par une aide élevée qui ne reçoit que des identifiants et relit
+//! tout elle-même. Jamais les composants de Windows, les stratégies ni ce que le catalogue
+//! verrouille. Les applis du Store ne sont pas lues : aucune API ne les expose hors de leur paquet.
 
 use std::path::{Path, PathBuf};
 
@@ -98,9 +98,21 @@ impl Source {
         Source::TOUTES.into_iter().find(|s| s.nom() == nom)
     }
 
-    /// Vrai si Clean règle lui-même ce genre d'entrée (celles de l'utilisateur, sans droits).
+    /// Vrai si Clean règle lui-même ce genre d'entrée sans droits (celles de l'utilisateur, par
+    /// `StartupApproved`).
     pub fn reglable_par_clean(self) -> bool {
         matches!(self, Source::HkcuRun | Source::HkcuDossier)
+    }
+
+    /// Comment Clean règle l'état d'une entrée de cette source (ADR 0016). `pour_tous` : pour une
+    /// tâche, vrai si elle ne tourne pas sous votre compte.
+    pub fn reglage(self, pour_tous: bool) -> Reglage {
+        match self {
+            Source::HkcuRun | Source::HkcuDossier => Reglage::Clean,
+            Source::Tache if !pour_tous => Reglage::Tache,
+            Source::Tache | Source::HklmRun | Source::HklmRun32 | Source::HklmDossier => Reglage::Administrateur,
+            Source::Strategie => Reglage::Aucun,
+        }
     }
 
     /// Où régler une entrée que Clean ne règle pas.
@@ -153,6 +165,21 @@ impl Source {
             Source::Tache => "tâche planifiée",
         }
     }
+}
+
+/// Comment Clean règle l'état d'une entrée (spec 036, ADR 0016).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Reglage {
+    /// `StartupApproved` de votre compte, sans droits.
+    Clean,
+    /// Une tâche de votre compte, par `schtasks.exe /Change`, sans droits (l'invite de Windows si
+    /// Windows refuse).
+    Tache,
+    /// Par l'aide élevée, après l'invite de Windows.
+    Administrateur,
+    /// Jamais (stratégie).
+    Aucun,
 }
 
 /// Qui peut retirer une entrée orpheline (ADR 0013).
@@ -219,12 +246,16 @@ pub struct Entree {
     pub retrait: Retrait,
     /// Les commandes pour la retirer vous-même, avec une sauvegarde (vide : pas de commande sûre).
     pub commandes_retrait: Vec<String>,
+    /// Comment Clean la règle (spec 036).
+    pub reglage: Reglage,
+    /// Verrouillée par le catalogue (antivirus, matériel) : Clean n'y touche pas.
+    pub verrouille: bool,
 }
 
 impl Entree {
-    /// Vrai si Clean peut proposer de la désactiver ou de la réactiver lui-même.
+    /// Vrai si Clean peut proposer de la désactiver ou de la réactiver (ADR 0016).
     pub fn reglable(&self) -> bool {
-        self.source.reglable_par_clean() && !self.systeme && self.etat != Etat::Inconnu
+        self.reglage != Reglage::Aucun && !self.systeme && !self.verrouille && self.etat != Etat::Inconnu
     }
 }
 
@@ -382,6 +413,9 @@ pub struct Regle {
     pub contient: Option<String>,
     pub niveau: Niveau,
     pub conseil: String,
+    /// Jamais réglée par Clean (protection, matériel) : spec 036.
+    #[serde(default)]
+    pub verrou: bool,
 }
 
 #[derive(Deserialize)]
@@ -398,6 +432,9 @@ pub fn conseils() -> Result<Vec<Regle>, String> {
         }
         if r.exe.iter().any(|e| e != &e.to_lowercase() || !e.ends_with(".exe")) {
             return Err(format!("règle « {} » : exécutables en minuscules, finissant par .exe", r.nom));
+        }
+        if r.verrou && r.niveau != Niveau::AGarder {
+            return Err(format!("règle « {} » : seul ce qui est « à garder » se verrouille", r.nom));
         }
     }
     Ok(f.regle)
@@ -555,8 +592,18 @@ pub fn declencheur(classe: &str) -> &'static str {
     }
 }
 
-/// Les tâches lues par le script (JSON déjà analysé).
+/// Les tâches lues par le script (JSON déjà analysé), pour le compte qui lance Clean.
 pub fn taches_depuis_json(valeur: serde_json::Value) -> Vec<Brute> {
+    taches_depuis_json_de(valeur, &std::env::var("USERNAME").unwrap_or_default())
+}
+
+/// Vrai si le compte d'une tâche (`moi`, `PC\moi`, `DOMAINE\moi`) est `compte`.
+pub fn compte_de(utilisateur: &str, compte: &str) -> bool {
+    !compte.is_empty() && utilisateur.rsplit('\\').next().is_some_and(|u| u.eq_ignore_ascii_case(compte))
+}
+
+/// Les tâches lues par le script ; `compte` est le nom du compte qui lance Clean.
+pub fn taches_depuis_json_de(valeur: serde_json::Value, compte: &str) -> Vec<Brute> {
     crate::powershell::liste(valeur)
         .into_iter()
         .filter_map(|v| {
@@ -583,8 +630,9 @@ pub fn taches_depuis_json(valeur: serde_json::Value) -> Vec<Brute> {
                 .map(|c| declencheur(c).to_string())
                 .collect();
             declencheurs.dedup();
-            // Sans compte précis, ou pour un groupe (Utilisateurs, Système…), la tâche vaut pour tous.
-            let pour_tous = texte("utilisateur").is_empty() || !texte("groupe").is_empty();
+            // Une tâche qui ne tourne pas sous votre compte (Système, un groupe, un autre compte)
+            // vaut pour tous : la régler demande l'administrateur (ADR 0016).
+            let pour_tous = !texte("groupe").is_empty() || !compte_de(&texte("utilisateur"), compte);
             let commande =
                 if exe.is_empty() { String::new() } else { format!("\"{exe}\" {arguments}").trim().to_string() };
             let cible = (!exe.is_empty()).then(|| PathBuf::from(&exe));
@@ -633,6 +681,9 @@ pub fn completer(
     let cible_existe = b.cible.as_deref().is_some_and(existe);
     // Un hôte de Windows qui lance on ne sait quoi n'est pas un composant de Windows.
     let systeme = !script_inconnu && b.cible.as_deref().is_some_and(est_dans_windows);
+    let verrouille = !systeme
+        && b.source != Source::Strategie
+        && reconnaitre(regles, b.cible.as_deref(), &b.commande).is_some_and(|r| r.verrou);
     let (niveau, conseil, nom_regle) = if b.source == Source::Strategie {
         (
             Niveau::AGarder,
@@ -698,6 +749,8 @@ pub fn completer(
         } else {
             Vec::new()
         },
+        reglage: b.source.reglage(b.pour_tous),
+        verrouille,
     }
 }
 
@@ -759,6 +812,58 @@ pub fn regler(source: Source, nom: &str, activer: bool, maintenant_filetime: u64
     }
     registre::ecrire_octets(ruche, &cle, nom, &valeur_approbation(activer, maintenant_filetime))?;
     Ok(avant)
+}
+
+/// Règle l'état d'une entrée **de tous les comptes** (`HKLM`), par sa valeur `StartupApproved`,
+/// comme le Gestionnaire des tâches (ADR 0016). Demande l'administrateur : appelée par l'aide
+/// élevée. Rend les octets d'avant.
+pub fn regler_machine(
+    source: Source,
+    nom: &str,
+    activer: bool,
+    maintenant_filetime: u64,
+) -> std::io::Result<Option<Vec<u8>>> {
+    if !matches!(source, Source::HklmRun | Source::HklmRun32 | Source::HklmDossier) {
+        return Err(std::io::Error::other("seules les entrées de tous les comptes passent par ici"));
+    }
+    let Some((ruche, cle)) = source.approbation() else {
+        return Err(std::io::Error::other("cette entrée ne se règle pas par StartupApproved"));
+    };
+    let (etat, avant) = relire(source, nom);
+    if etat == Etat::Inconnu {
+        return Err(std::io::Error::other("état inconnu : Clean n'y touche pas"));
+    }
+    registre::ecrire_octets(ruche, &cle, nom, &valeur_approbation(activer, maintenant_filetime))?;
+    Ok(avant)
+}
+
+/// Vrai pour un chemin de tâche que Clean accepte de régler : complet, hors des tâches de Windows.
+pub fn tache_permise(chemin: &str) -> bool {
+    chemin.starts_with('\\')
+        && !chemin.to_lowercase().starts_with(r"\microsoft\")
+        && !chemin.contains(['"', '\n', '\r', '\0'])
+        && chemin.len() < 1024
+}
+
+/// Active ou désactive une tâche planifiée par `schtasks.exe /Change`, comme le Planificateur
+/// (ADR 0016). Les arguments sont passés un à un, jamais à un interpréteur. La tâche n'est jamais
+/// retirée.
+pub fn regler_tache(chemin: &str, activer: bool) -> std::io::Result<()> {
+    use std::os::windows::process::CommandExt;
+    const SANS_FENETRE: u32 = 0x0800_0000;
+    if !tache_permise(chemin) {
+        return Err(std::io::Error::other("tâche refusée"));
+    }
+    let o = std::process::Command::new("schtasks.exe")
+        .args(["/Change", "/TN", chemin, if activer { "/ENABLE" } else { "/DISABLE" }])
+        .creation_flags(SANS_FENETRE)
+        .output()?;
+    if o.status.success() {
+        return Ok(());
+    }
+    let texte = String::from_utf8_lossy(&o.stderr).trim().to_string();
+    let texte = if texte.is_empty() { String::from_utf8_lossy(&o.stdout).trim().to_string() } else { texte };
+    Err(std::io::Error::other(texte.trim_start_matches("ERREUR :").trim_start_matches("ERROR:").trim().to_string()))
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1014,7 +1119,7 @@ mod tests {
              "declencheurs": "MSFT_TaskLogonTrigger", "utilisateur": "moi", "groupe": ""},
             {"chemin": "", "etat": "Ready"}
         ]);
-        let t = taches_depuis_json(json);
+        let t = taches_depuis_json_de(json, "moi");
         assert_eq!(t.len(), 2);
         assert_eq!(t[0].declencheurs, ["ouverture de session", "chaque jour"]);
         assert!(t[0].pour_tous && t[0].etat == Etat::Activee);
@@ -1029,6 +1134,48 @@ mod tests {
         // Un objet seul (PowerShell n'en fait pas une liste) est lu aussi.
         let seul = serde_json::json!({"chemin": r"\Seul", "etat": "Ready", "exe": "a.exe"});
         assert_eq!(taches_depuis_json(seul).len(), 1);
+    }
+
+    #[test]
+    fn reglage_par_source() {
+        assert_eq!(Source::HkcuRun.reglage(false), Reglage::Clean);
+        assert_eq!(Source::HkcuDossier.reglage(false), Reglage::Clean);
+        assert_eq!(Source::Tache.reglage(false), Reglage::Tache);
+        assert_eq!(Source::Tache.reglage(true), Reglage::Administrateur);
+        for s in [Source::HklmRun, Source::HklmRun32, Source::HklmDossier] {
+            assert_eq!(s.reglage(true), Reglage::Administrateur);
+        }
+        assert_eq!(Source::Strategie.reglage(true), Reglage::Aucun);
+        assert!(compte_de(r"PC\Moi", "moi") && compte_de("moi", "Moi"));
+        assert!(!compte_de("SYSTEM", "moi") && !compte_de("", "moi") && !compte_de("moi", ""));
+    }
+
+    #[test]
+    fn taches_de_windows_jamais_reglees() {
+        assert!(tache_permise(r"\Éditeur\Mise à jour"));
+        for t in [r"\Microsoft\Windows\Defrag", r"\microsoft\x", "Sans barre", r#"\a\"b""#, "\\a\nb"] {
+            assert!(!tache_permise(t), "{t}");
+        }
+    }
+
+    #[test]
+    fn verrous_du_catalogue() {
+        let regles = conseils().unwrap();
+        let verrouillees: Vec<&str> = regles.iter().filter(|r| r.verrou).map(|r| r.nom.as_str()).collect();
+        assert!(verrouillees.contains(&"Antivirus") && verrouillees.contains(&"Pavé tactile"), "{verrouillees:?}");
+        let b = |exe: &str| Brute {
+            source: Source::HklmRun,
+            nom: "x".into(),
+            commande: format!(r#""C:\Prog\{exe}""#),
+            cible: Some(PathBuf::from(format!(r"C:\Prog\{exe}"))),
+            etat: Etat::Activee,
+            declencheurs: Vec::new(),
+            pour_tous: true,
+        };
+        let e = completer(b("avastui.exe"), &regles, &|_| true, &|_| None);
+        assert!(e.verrouille && !e.reglable() && e.reglage == Reglage::Administrateur);
+        let e = completer(b("steam.exe"), &regles, &|_| true, &|_| None);
+        assert!(!e.verrouille && e.reglable());
     }
 
     #[test]

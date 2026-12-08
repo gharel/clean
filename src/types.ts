@@ -621,6 +621,17 @@ export interface EntreeDemarrage {
   retrait: "clean" | "a-la-main" | "aucun";
   /** Commandes pour la retirer vous-même, sauvegarde d’abord. */
   commandes_retrait: string[];
+  /** Comment Clean la règle (spec 036) : sans droits, tâche de votre compte, par l’invite de Windows, ou jamais. */
+  reglage: "clean" | "tache" | "administrateur" | "aucun";
+  /** Verrouillée par le catalogue (protection, matériel) : Clean n’y touche pas. */
+  verrouille: boolean;
+}
+
+/** Le résultat d’un réglage par l’invite de Windows ou d’un lot (spec 036). */
+export interface LotDemarrage {
+  faits: string[];
+  refus: { id: string; nom: string; raison: string }[];
+  invite_refusee: boolean;
 }
 
 /** Une entrée retirée par Clean, pas encore remise (spec 032). */
@@ -695,6 +706,22 @@ export interface EcouteVue {
   programme: string | null;
   chemin: string | null;
   systeme: boolean;
+  /** Les services de Windows hébergés par ce processus (spec 037). */
+  services: string[];
+  /** L’avis : ce que c’est, et ce qu’il faut faire (spec 037). */
+  avis: AvisEcoute;
+  editeur: string | null;
+  /** Le programme installé qui contient l’exécutable. */
+  programme_installe: string | null;
+  /** L’entrée de démarrage qui lance l’exécutable. */
+  demarrage: string | null;
+}
+
+export interface AvisEcoute {
+  verdict: "a-verifier" | "attendu" | "normal";
+  titre: string;
+  explication: string;
+  conseils: string[];
 }
 
 export interface PortsVue {
@@ -768,6 +795,8 @@ export interface DemarrageVue {
   actives: number;
   desactivables: number;
   retirees: RetireeDemarrage[];
+  /** Ce que Clean a désactivé et qui l’est encore (« Tout réactiver », spec 036). */
+  a_reactiver: string[];
 }
 
 export interface LogicielVue {
@@ -877,7 +906,8 @@ export type Outil =
   | "effets-visuels"
   | "analyse-antivirus"
   // Spec 034.
-  | "pare-feu";
+  | "pare-feu"
+  | "services";
 
 // ---------- Vitesse du PC (spec 015) ----------
 /** Jamais une note : « Non lu » n’est jamais présenté comme « En ordre ». */
@@ -1021,6 +1051,10 @@ export interface Api {
   preparerRestes(id: string, cles: string[]): Promise<ApercuVue>;
   demarrage(): Promise<DemarrageVue>;
   reglerDemarrage(id: string, activer: boolean): Promise<EtatDemarrage>;
+  /** Règle des entrées par l’invite de Windows, une seule invite (spec 036, ADR 0016). */
+  reglerDemarrageEleve(ids: string[], activer: boolean): Promise<LotDemarrage>;
+  /** Désactive les entrées conseillées (`activer` faux) ou réactive ce que Clean a désactivé. */
+  lotDemarrage(activer: boolean): Promise<LotDemarrage>;
   /** Retire une entrée dont le programme est introuvable ; rend la phrase à afficher. */
   retirerDemarrage(id: string): Promise<string>;
   remettreDemarrage(id: string): Promise<string>;

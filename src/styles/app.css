@@ -598,6 +598,14 @@ label.copie__texte { cursor: pointer; }
 .entree__action { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; text-align: right; }
 .demarrage__interrupteur { display: inline-flex; align-items: center; justify-content: flex-end; gap: 8px; min-width: 44px; min-height: 44px; cursor: pointer; }
 .demarrage__etat { font-size: var(--text-sm); color: var(--muted-foreground); }
+.demarrage__lot { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 16px; }
+.demarrage__lot:empty { display: none; }
+.demarrage__lot .ui-btn svg { width: 16px; height: 16px; }
+.demarrage__droits { font-size: var(--text-xs); text-align: right; }
+.demarrage__verrou { display: inline-flex; align-items: center; gap: 6px; }
+.demarrage__verrou svg { width: 16px; height: 16px; flex: none; }
+.reglage__liste { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; max-height: 40vh; overflow-y: auto; }
+.reglage__liste li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; overflow-wrap: anywhere; }
 .entree__retour { grid-column: 1 / -1; }
 .entree__retour:empty { display: none; }
 .entree__fait { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 4px 8px; margin: 0; padding: 8px 12px; border-radius: var(--radius-md); background: var(--muted); font-size: var(--text-sm); }
@@ -943,6 +951,9 @@ button.point:focus-visible, .constat:focus-visible { outline: 2px solid var(--ri
 .securite__nom { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; font-weight: 500; overflow-wrap: anywhere; }
 .securite__meta { font-size: var(--text-xs); color: var(--muted-foreground); overflow-wrap: anywhere; }
 .securite__raisons { margin: 0; padding-left: 18px; font-size: var(--text-sm); }
+.securite__avis { font-size: var(--text-sm); }
+.securite__conseils { margin: 0; padding-left: 18px; font-size: var(--text-sm); }
+.securite__conseils li + li { margin-top: 2px; }
 .securite__conseil { display: flex; gap: 6px; align-items: flex-start; margin: 0; font-size: var(--text-sm); }
 .securite__conseil .ico { flex: none; margin-top: 2px; }
 .securite__action { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }

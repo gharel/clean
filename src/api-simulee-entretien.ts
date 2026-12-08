@@ -5,7 +5,8 @@
 // signale un disque), sante-illisible, et pour la vitesse : vitesse-en-ordre, vitesse-illisible
 // (Windows ne répond à rien), vitesse-lente (la mesure attend qu'on l'annule), vitesse-gestes (les
 // trois gestes de la spec 020 proposés) ; uac-refusee refuse aussi TRIM et la durée du démarrage ;
-// maj-lente (chaque mise à jour dure 3 secondes, spec 023).
+// maj-lente (chaque mise à jour dure 3 secondes, spec 023) ; tache-refusee (Windows refuse de
+// régler une tâche sans droits, spec 036).
 import type {
   Api,
   ApercuVue,
@@ -17,6 +18,7 @@ import type {
   EtatCorbeille,
   LogicielVue,
   LogicielsVue,
+  LotDemarrage,
   Pilote,
   ProgrammeVue,
   ReglagesVue,
@@ -256,7 +258,9 @@ const restesDonnes = new Map<string, { programme: Faux; restes: ResteVue[] }>();
 // ---------- Démarrage ----------
 
 function entree(e: Partial<EntreeDemarrage> & Pick<EntreeDemarrage, "id" | "source" | "nom" | "commande" | "niveau" | "conseil">): EntreeDemarrage {
-  return {
+  const vous = e.source === "hkcu-run" || e.source === "hkcu-dossier";
+  const pourTous = e.pour_tous ?? false;
+  const base: EntreeDemarrage = {
     nom_affiche: e.nom,
     cible: null,
     cible_existe: true,
@@ -266,15 +270,41 @@ function entree(e: Partial<EntreeDemarrage> & Pick<EntreeDemarrage, "id" | "sour
     systeme: false,
     declencheurs: [],
     pour_tous: false,
-    reglable: e.source === "hkcu-run" || e.source === "hkcu-dossier",
+    reglable: false,
     reactive_seul: false,
     ailleurs: null,
     categorie: categorieDe(e.id),
     introuvable: false,
-    retrait: e.source === "hkcu-run" || e.source === "hkcu-dossier" ? "clean" : e.source === "strategie" ? "aucun" : "a-la-main",
+    retrait: vous ? "clean" : e.source === "strategie" ? "aucun" : "a-la-main",
     commandes_retrait: [],
+    // Comme `Source::reglage` du cœur (ADR 0016).
+    reglage: vous ? "clean" : e.source === "strategie" ? "aucun" : e.source === "tache" && !pourTous ? "tache" : "administrateur",
+    verrouille: false,
     ...e,
   };
+  base.reglable = base.reglage !== "aucun" && !base.systeme && !base.verrouille && base.etat !== "inconnu";
+  base.ailleurs = base.reglable ? null : base.source === "tache" ? "planificateur" : vous ? null : "gestionnaire";
+  return base;
+}
+
+/** Ce que Clean a désactivé (comme le journal du vrai cœur), pour « Tout réactiver ». */
+const DESACTIVEES = new Set<string>();
+
+function noterReglage(journal: EntreeJournal[], e: EntreeDemarrage, activer: boolean) {
+  e.etat = activer ? "activee" : "desactivee";
+  e.reactive_seul = false;
+  if (activer) DESACTIVEES.delete(e.id);
+  else DESACTIVEES.add(e.id);
+  journal.push({
+    horodatage: maintenant(),
+    regle: "demarrage",
+    nom: e.nom_affiche,
+    action: activer ? "demarrage-reactive" : "demarrage-desactive",
+    detail: activer ? "Se lance de nouveau à l’ouverture de session." : "Ne se lance plus à l’ouverture de session.",
+    deplace: 0,
+    saute: 0,
+    libere: 0,
+  });
 }
 
 const RUN_HKCU = String.raw`HKCU\Software\Microsoft\Windows\CurrentVersion\Run`;
@@ -453,7 +483,7 @@ const DEMARRAGE: EntreeDemarrage[] = [
     niveau: "a-garder",
     conseil: "Le matériel audio peut perdre ses réglages sans lui.",
     pour_tous: true,
-    ailleurs: "gestionnaire",
+    verrouille: true,
   }),
   entree({
     id: "tache:\\Exemple\\MiseAJour",
@@ -465,13 +495,36 @@ const DEMARRAGE: EntreeDemarrage[] = [
     conseil: "Garde le programme à jour ; il se met à jour moins vite sans elle.",
     declencheurs: ["ouverture de session", "chaque jour"],
     pour_tous: true,
-    ailleurs: "planificateur",
+  }),
+];
+
+/** `?scenario=demarrage-tout` (spec 036) : une entrée de tous les comptes et une tâche de votre compte, désactivables. */
+const TOUT: EntreeDemarrage[] = [
+  entree({
+    id: "hklm-run:Lanceur",
+    source: "hklm-run",
+    nom: "Lanceur de jeux",
+    commande: String.raw`"C:\Program Files\Lanceur\lanceur.exe" --minimized`,
+    editeur: "Exemple Jeux",
+    niveau: "desactivable",
+    conseil: "Le lanceur s’ouvre quand vous lancez un jeu.",
+    pour_tous: true,
+  }),
+  entree({
+    id: "tache:\\Exemple\\Rappel",
+    source: "tache",
+    nom: String.raw`\Exemple\Rappel`,
+    nom_affiche: "Rappel Exemple",
+    commande: String.raw`"${P}\AppData\Local\Exemple\rappel.exe"`,
+    niveau: "desactivable",
+    conseil: "Ouvre une fenêtre de rappel à chaque session ; rien ne se perd sans elle.",
+    declencheurs: ["ouverture de session"],
   }),
 ];
 
 function listeDemarrage(scenario: string): EntreeDemarrage[] {
   const retirees = new Set(RETIREES.map((r) => r.e.id));
-  return [...DEMARRAGE, ...(scenario === "demarrage-orphelines" ? ORPHELINES : [])].filter((e) => !retirees.has(e.id));
+  return [...DEMARRAGE, ...(scenario === "demarrage-orphelines" ? ORPHELINES : []), ...(scenario === "demarrage-tout" || scenario === "tache-refusee" ? TOUT : [])].filter((e) => !retirees.has(e.id));
 }
 
 function vueDemarrage(scenario: string): DemarrageVue {
@@ -482,6 +535,7 @@ function vueDemarrage(scenario: string): DemarrageVue {
     actives: entrees.filter((e) => e.etat === "activee").length,
     desactivables: entrees.filter((e) => e.etat === "activee" && e.niveau === "desactivable").length,
     retirees: RETIREES.map((r) => ({ id: r.e.id, nom: r.e.nom_affiche, horodatage: r.horodatage, remettable: r.e.source === "hkcu-run" })),
+    a_reactiver: entrees.filter((e) => e.reglable && e.etat === "desactivee" && DESACTIVEES.has(e.id)).map((e) => e.id),
   };
 }
 
@@ -597,6 +651,8 @@ type Entretien = Pick<
   | "preparerRestes"
   | "demarrage"
   | "reglerDemarrage"
+  | "reglerDemarrageEleve"
+  | "lotDemarrage"
   | "retirerDemarrage"
   | "remettreDemarrage"
   | "chercherLogiciels"
@@ -808,20 +864,46 @@ export function entretienSimule(c: Contexte): Entretien & { restes: (programmeId
       await attendre(100);
       const e = listeDemarrage(scenario).find((x) => x.id === id);
       if (!e) throw "Cette entrée n’existe plus. Relisez la liste.";
-      if (!e.reglable) throw "Cette entrée se règle dans les outils de Windows.";
-      e.etat = activer ? "activee" : "desactivee";
-      e.reactive_seul = false;
-      journal.push({
-        horodatage: maintenant(),
-        regle: "demarrage",
-        nom: e.nom_affiche,
-        action: activer ? "demarrage-reactive" : "demarrage-desactive",
-        detail: activer ? "Se lance de nouveau à l’ouverture de session." : "Ne se lance plus à l’ouverture de session.",
-        deplace: 0,
-        saute: 0,
-        libere: 0,
-      });
+      if (!e.reglable) throw "Clean ne règle pas cette entrée.";
+      if (e.reglage === "administrateur") throw "Cette entrée demande l’autorisation de Windows.";
+      if (e.reglage === "tache" && scenario === "tache-refusee") throw "Windows a refusé\u00a0: Accès refusé.";
+      noterReglage(journal, e, activer);
       return e.etat;
+    },
+    async reglerDemarrageEleve(ids, activer): Promise<LotDemarrage> {
+      noter("regler_demarrage_eleve", { ids, activer });
+      await attendre(300);
+      const liste = listeDemarrage(scenario);
+      const lot: LotDemarrage = { faits: [], refus: [], invite_refusee: scenario === "uac-refusee" };
+      for (const id of ids) {
+        const e = liste.find((x) => x.id === id);
+        if (!e || !e.reglable || e.reglage === "clean") lot.refus.push({ id, nom: e?.nom_affiche ?? id, raison: "Clean ne règle pas cette entrée par l’invite de Windows." });
+        else if (lot.invite_refusee) lot.refus.push({ id, nom: e.nom_affiche, raison: "Invite de Windows refusée\u00a0: rien n’a changé." });
+        else {
+          noterReglage(journal, e, activer);
+          lot.faits.push(id);
+        }
+      }
+      return lot;
+    },
+    async lotDemarrage(activer): Promise<LotDemarrage> {
+      noter("lot_demarrage", { activer });
+      await attendre(300);
+      const choisies = listeDemarrage(scenario).filter(
+        (e) => e.reglable && (activer ? e.etat === "desactivee" && DESACTIVEES.has(e.id) : e.etat === "activee" && e.niveau === "desactivable"),
+      );
+      const lot: LotDemarrage = { faits: [], refus: [], invite_refusee: false };
+      for (const e of choisies) {
+        const invite = e.reglage === "administrateur" || (e.reglage === "tache" && scenario === "tache-refusee");
+        if (invite && scenario === "uac-refusee") {
+          lot.invite_refusee = true;
+          lot.refus.push({ id: e.id, nom: e.nom_affiche, raison: "Invite de Windows refusée\u00a0: rien n’a changé." });
+        } else {
+          noterReglage(journal, e, activer);
+          lot.faits.push(e.id);
+        }
+      }
+      return lot;
     },
     async retirerDemarrage(id) {
       noter("retirer_demarrage", { id });

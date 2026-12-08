@@ -9,6 +9,7 @@ use serde::Serialize;
 
 use clean_core::defender::{EtatDefender, Exclusion};
 use clean_core::git::Git;
+use clean_core::ports::{self, Avis};
 use clean_core::secrets::{self, Gravite, Regles, Sorte};
 
 use crate::service::{Service, affichable};
@@ -72,6 +73,16 @@ pub struct EcouteVue {
     pub programme: Option<String>,
     pub chemin: Option<String>,
     pub systeme: bool,
+    /// Les services de Windows hébergés par ce processus (spec 037).
+    pub services: Vec<String>,
+    /// L'avis : normal, attendu ou à vérifier, et ce qu'il faut faire (spec 037).
+    pub avis: Avis,
+    /// L'éditeur de l'exécutable (hors système).
+    pub editeur: Option<String>,
+    /// Le nom du programme installé qui contient l'exécutable : « Voir dans Programmes ».
+    pub programme_installe: Option<String>,
+    /// L'entrée de démarrage qui lance l'exécutable : « Voir dans Démarrage ».
+    pub demarrage: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -183,13 +194,32 @@ impl Service {
 
     /// Les ports en écoute, sans droits.
     pub fn ports(&self) -> Result<PortsVue, String> {
-        let liste = self.systeme.ports()?;
+        let mut liste = self.systeme.ports()?;
+        let catalogue = ports::Catalogue::charger()?;
+        // « À vérifier » d'abord, puis « Attendu », puis « Normal » ; l'ordre du cœur ensuite.
+        liste.sort_by_key(|e| ports::avis(e, &catalogue).verdict);
+        let installes = self.programmes_connus();
+        let demarrage = self.entretien.demarrage.lock().map(|d| d.clone()).unwrap_or_default();
         let mut chemins = Vec::new();
         let ecoutes: Vec<EcouteVue> = liste
             .into_iter()
             .enumerate()
             .map(|(i, e)| {
                 chemins.push(e.chemin.as_ref().map(PathBuf::from));
+                let avis = ports::avis(&e, &catalogue);
+                let exe = (!e.systeme).then_some(e.chemin.as_deref()).flatten().map(std::path::Path::new);
+                let programme_installe = exe.and_then(|x| {
+                    installes
+                        .iter()
+                        .find(|p| p.emplacement.as_deref().is_some_and(|d| clean_core::chemins::est_dans(x, d)))
+                        .map(|p| p.nom.clone())
+                });
+                let lance = exe.and_then(|x| {
+                    demarrage
+                        .iter()
+                        .find(|d| d.cible.as_deref().is_some_and(|c| c.as_os_str().eq_ignore_ascii_case(x.as_os_str())))
+                        .map(|d| d.id.clone())
+                });
                 EcouteVue {
                     cle: format!("p{i}"),
                     protocole: e.protocole,
@@ -197,8 +227,13 @@ impl Service {
                     adresses: e.adresses,
                     reseau: e.reseau,
                     programme: e.programme,
+                    editeur: exe.and_then(ports::editeur),
                     chemin: e.chemin,
                     systeme: e.systeme,
+                    services: e.services,
+                    avis,
+                    programme_installe,
+                    demarrage: lance,
                 }
             })
             .collect();
@@ -214,6 +249,12 @@ impl Service {
         }
         self.noter_bilan(|b| b.programmes_reseau = Some(programmes.len()));
         Ok(PortsVue { ecoutes, programmes_reseau: programmes.len(), date: maintenant() })
+    }
+
+    /// Les programmes installés : la dernière liste de l'écran Programmes, sinon une lecture.
+    fn programmes_connus(&self) -> Vec<clean_core::programmes::Programme> {
+        let connus = self.entretien.programmes.lock().map(|p| p.clone()).unwrap_or_default();
+        if connus.is_empty() { self.systeme.programmes().0 } else { connus }
     }
 
     /// Le fichier d'une trouvaille (`s…`) ou l'exécutable d'une écoute (`p…`), pour l'Explorateur.

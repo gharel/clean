@@ -36,6 +36,7 @@ pub mod ports;
 pub mod powershell;
 pub mod programmes;
 pub mod rappel;
+pub mod reglage_demarrage;
 pub mod reglages;
 pub mod sante;
 pub mod secrets;

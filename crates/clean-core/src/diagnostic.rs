@@ -205,11 +205,17 @@ pub(crate) fn servir_script(ordre: &str, script: &str, arguments: &[String]) -> 
         return 2;
     }
     let annule = std::sync::atomic::AtomicBool::new(false);
-    let envoi = match powershell::lire(script, Duration::from_secs(60), &annule) {
+    let resultat = powershell::lire(script, Duration::from_secs(60), &annule).map_err(|e| e.to_string());
+    if envoyer_json(&mut tube, resultat).is_ok() { 0 } else { 5 }
+}
+
+/// Envoie la réponse d'une aide par le tube : le JSON, ou l'erreur en clair.
+pub(crate) fn envoyer_json(tube: &mut impl Write, resultat: Result<Value, String>) -> io::Result<()> {
+    match resultat {
         Ok(json) => {
             let octets = json.to_string().into_bytes();
             if octets.len() > TAILLE_MAX {
-                eleve::ecrire_erreur(&mut tube, "réponse trop longue")
+                eleve::ecrire_erreur(tube, "réponse trop longue")
             } else {
                 tube.write_all(&[MSG_JSON])
                     .and_then(|()| tube.write_all(&(octets.len() as u32).to_le_bytes()))
@@ -217,9 +223,8 @@ pub(crate) fn servir_script(ordre: &str, script: &str, arguments: &[String]) -> 
                     .and_then(|()| tube.flush())
             }
         }
-        Err(e) => eleve::ecrire_erreur(&mut tube, &e.to_string()),
-    };
-    if envoi.is_ok() { 0 } else { 5 }
+        Err(e) => eleve::ecrire_erreur(tube, &e),
+    }
 }
 
 struct LecteurTube(win::eleve::Tube);

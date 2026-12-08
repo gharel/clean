@@ -481,6 +481,20 @@ async fn regler_demarrage(
 }
 
 #[tauri::command]
+async fn regler_demarrage_eleve(
+    ids: Vec<String>,
+    activer: bool,
+    etat: State<'_, Etat>,
+) -> Result<vue_demarrage::LotVue, String> {
+    a_part(&etat, move |s| s.regler_demarrage_eleve(&ids, activer)).await
+}
+
+#[tauri::command]
+async fn lot_demarrage(activer: bool, etat: State<'_, Etat>) -> Result<vue_demarrage::LotVue, String> {
+    a_part(&etat, move |s| s.lot_demarrage(activer)).await
+}
+
+#[tauri::command]
 async fn depots(etat: State<'_, Etat>) -> Result<vue_depots::DepotsVue, String> {
     a_part(&etat, |s| Ok(s.depots())).await
 }
@@ -702,6 +716,8 @@ pub fn lancer() {
             demarrage,
             icones,
             regler_demarrage,
+            regler_demarrage_eleve,
+            lot_demarrage,
             retirer_demarrage,
             depots,
             nettoyer_depots,

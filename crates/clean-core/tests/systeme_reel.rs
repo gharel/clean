@@ -253,3 +253,83 @@ fn retirer_puis_remettre_une_entree_orpheline() {
     assert!(demarrage::retirer_valeur_run(&changee).is_err());
     assert!(demarrage::lire_valeur_run(NOM_ORPHELINE).is_some());
 }
+
+const TACHE_ESSAI: &str = r"\CleanEssai\Demarrage";
+const RUN_MACHINE: &str = r"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Run";
+const APPROUVE_MACHINE: &str = r"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
+const NOM_MACHINE: &str = "CleanEssaiMachine";
+
+/// Retire la tâche factice, même si le test échoue en route.
+struct TacheFactice;
+
+impl Drop for TacheFactice {
+    fn drop(&mut self) {
+        let _ = Command::new(systeme32().join("schtasks.exe")).args(["/Delete", "/TN", TACHE_ESSAI, "/F"]).output();
+    }
+}
+
+/// Spec 036, ADR 0016 : une tâche factice de ce compte se désactive puis se réactive par
+/// `schtasks /Change`, sans être retirée ; une entrée factice de tous les comptes se règle par la
+/// fonction de l'aide élevée (l'intégration continue tourne en administrateur).
+#[test]
+#[ignore = "crée une tâche et une valeur HKLM : CLEAN_ESSAI_DEMARRAGE=1 et --include-ignored"]
+fn regler_une_tache_et_une_entree_de_tous_les_comptes() {
+    if !active("CLEAN_ESSAI_DEMARRAGE") {
+        return;
+    }
+    let _tache = TacheFactice;
+    let _nettoyage = Nettoyage(vec![
+        vec!["delete", RUN_MACHINE, "/v", NOM_MACHINE, "/f"],
+        vec!["delete", APPROUVE_MACHINE, "/v", NOM_MACHINE, "/f"],
+    ]);
+    let creation = Command::new(systeme32().join("schtasks.exe"))
+        .args(["/Create", "/TN", TACHE_ESSAI, "/TR", r"C:\CleanEssaiAbsent\tache.exe", "/SC", "ONLOGON", "/F"])
+        .output()
+        .unwrap();
+    assert!(creation.status.success(), "schtasks /Create : {}", String::from_utf8_lossy(&creation.stderr));
+    let ajout =
+        reg(&["add", RUN_MACHINE, "/v", NOM_MACHINE, "/t", "REG_SZ", "/d", r"C:\CleanEssaiAbsent\machine.exe", "/f"]);
+    assert!(ajout.status.success());
+
+    let lire = || demarrage::lire(&std::sync::atomic::AtomicBool::new(false)).unwrap().0;
+    let id_tache = format!("tache:{TACHE_ESSAI}");
+    let id_machine = format!("hklm-run:{NOM_MACHINE}");
+    let entrees = lire();
+    let t = entrees.iter().find(|e| e.id == id_tache).expect("tâche factice lue");
+    // Sous votre compte : `Tache` ; Windows peut aussi rendre le compte sous une autre forme (SID).
+    assert!(t.reglable() && t.reglage != demarrage::Reglage::Aucun, "{t:?}");
+    let m = entrees.iter().find(|e| e.id == id_machine).expect("entrée factice lue");
+    assert!(m.reglable() && m.reglage == demarrage::Reglage::Administrateur, "{m:?}");
+
+    demarrage::regler_tache(TACHE_ESSAI, false).unwrap();
+    assert_eq!(lire().iter().find(|e| e.id == id_tache).unwrap().etat, Etat::Desactivee);
+    demarrage::regler_tache(TACHE_ESSAI, true).unwrap();
+    assert_eq!(lire().iter().find(|e| e.id == id_tache).unwrap().etat, Etat::Activee);
+
+    let r = clean_core::reglage_demarrage::appliquer(
+        std::slice::from_ref(&id_machine),
+        false,
+        &lire(),
+        &clean_core::reglage_demarrage::agir,
+    );
+    assert!(r[0].fait, "{r:?}");
+    assert_eq!(demarrage::relire(Source::HklmRun, NOM_MACHINE).0, Etat::Desactivee);
+    let r = clean_core::reglage_demarrage::appliquer(
+        std::slice::from_ref(&id_machine),
+        true,
+        &lire(),
+        &clean_core::reglage_demarrage::agir,
+    );
+    assert!(r[0].fait);
+    assert_eq!(demarrage::relire(Source::HklmRun, NOM_MACHINE).0, Etat::Activee);
+    // La valeur elle-même n'a pas bougé, et la tâche existe toujours.
+    assert!(reg(&["query", RUN_MACHINE, "/v", NOM_MACHINE]).status.success());
+    assert!(
+        Command::new(systeme32().join("schtasks.exe"))
+            .args(["/Query", "/TN", TACHE_ESSAI])
+            .output()
+            .unwrap()
+            .status
+            .success()
+    );
+}

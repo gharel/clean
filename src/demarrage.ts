@@ -1,7 +1,8 @@
-// Écran « Démarrage » (spec 011). Clean règle seulement les entrées de votre compte (un
-// interrupteur) ; celles de la machine et les tâches planifiées se règlent dans les outils de
-// Windows, que l'écran ouvre. Une entrée dont le programme est introuvable se retire (les vôtres,
-// par Clean, de quoi la remettre gardé) ou par la commande affichée (spec 032, ADR 0013).
+// Écran « Démarrage » (spec 011). Chaque entrée réglable a un interrupteur (spec 036, ADR 0016) :
+// celles de votre compte sans droits, vos tâches planifiées par Windows, le reste après
+// confirmation par l'invite de Windows. En lot : « Désactiver les entrées conseillées » et « Tout
+// réactiver ». Une entrée dont le programme est introuvable se retire (les vôtres, par Clean, de
+// quoi la remettre gardé) ou par la commande affichée (spec 032, ADR 0013).
 import { suivre } from "./analyses";
 import { api } from "./api";
 import { $ } from "./etat";
@@ -10,7 +11,7 @@ import { segments } from "./graphiques";
 import { I } from "./icones";
 import { chargerIcones, iconeConnue } from "./icones-programmes";
 import { badge, vignette } from "./reperes";
-import type { DemarrageVue, EntreeDemarrage, NiveauDemarrage, Outil, RetireeDemarrage } from "./types";
+import type { DemarrageVue, EntreeDemarrage, LotDemarrage, NiveauDemarrage, Outil, RetireeDemarrage } from "./types";
 
 let vue: DemarrageVue | null = null;
 let enCours: Promise<void> | null = null;
@@ -79,9 +80,12 @@ function ligne(e: EntreeDemarrage): string {
       : "";
   const ailleurs = e.ailleurs ? AILLEURS[e.ailleurs] : null;
   // L'état est écrit à côté de l'interrupteur (le lecteur d'écran l'entend par l'interrupteur lui-même).
+  const lien = ailleurs ? `<button type="button" class="ui-btn ui-btn--link ui-btn--sm" data-outil="${ailleurs.outil}">${ailleurs.texte}</button>` : "";
   const action = e.reglable
-    ? `<label class="demarrage__interrupteur"><span class="demarrage__etat" aria-hidden="true">${etatTexte(e)}</span><span class="sr-only">Lancer ${echapper(e.nom_affiche)} à l’ouverture de session</span><input type="checkbox" role="switch" class="ui-switch" data-entree="${echapper(e.id)}"${e.etat === "activee" ? " checked" : ""}></label>`
-    : `<span class="ui-note">${etatTexte(e)}</span>${ailleurs ? `<button type="button" class="ui-btn ui-btn--link ui-btn--sm" data-outil="${ailleurs.outil}">${ailleurs.texte}</button>` : ""}`;
+    ? `<label class="demarrage__interrupteur"><span class="demarrage__etat" aria-hidden="true">${etatTexte(e)}</span><span class="sr-only">Lancer ${echapper(e.nom_affiche)} à l’ouverture de session${e.reglage === "administrateur" ? " (autorisation de Windows)" : ""}</span><input type="checkbox" role="switch" class="ui-switch" data-entree="${echapper(e.id)}"${e.etat === "activee" ? " checked" : ""}></label>${e.reglage === "administrateur" ? `<span class="ui-note demarrage__droits">Windows demandera l’autorisation</span>` : ""}`
+    : e.verrouille
+      ? `<span class="ui-note demarrage__verrou">${I.cadenas}<span>${etatTexte(e)} · Clean n’y touche pas</span></span>${lien}`
+      : `<span class="ui-note">${etatTexte(e)}</span>${lien}`;
   const commandes = e.introuvable && e.commandes_retrait.length ? blocCommandes(e) : "";
   const retourIci = retour?.id === e.id ? retour.html : "";
   return `<li class="entree${e.reglable ? " entree--reglable" : ""}" data-id="${echapper(e.id)}">
@@ -126,6 +130,12 @@ function rendre() {
   const v = vue;
   numeroBloc = 0;
   rendreRetirees(v.retirees ?? []);
+  const conseillees = aDesactiver(v).length;
+  const reactiver = v.a_reactiver?.length ?? 0;
+  $("#lot-demarrage").innerHTML = [
+    conseillees ? `<button type="button" class="ui-btn ui-btn--sm" data-lot="desactiver">${I.eteindre}Désactiver les entrées conseillées (${conseillees})</button>` : "",
+    reactiver ? `<button type="button" class="ui-btn ui-btn--outline ui-btn--sm" data-lot="reactiver">${I.redemarrage}Tout réactiver (${reactiver})</button>` : "",
+  ].join("");
   const coupees = v.entrees.filter((e) => e.etat === "desactivee").length;
   $("#resume-demarrage").textContent = `${v.actives} ${pluriel(v.actives, "programme se lance", "programmes se lancent")} à l’ouverture de session, dont ${v.desactivables} ${pluriel(v.desactivables, "désactivable", "désactivables")} sans rien casser.${coupees ? ` ${coupees} ${pluriel(coupees, "entrée est déjà désactivée", "entrées sont déjà désactivées")}.` : ""}`;
   // La barre compte ce qui se lance, comme la phrase au-dessus ; les entrées coupées à part.
@@ -209,11 +219,99 @@ async function regler(c: HTMLInputElement) {
     c.checked = !activer;
     retour = null;
     const zone = c.closest(".entree")?.querySelector(".entree__retour");
-    const alerte = `<div class="ui-alert ui-alert--attention">${I.alerte}<p class="ui-alert__title">Réglage non changé</p><p class="ui-alert__description">${echapper(String(err))}</p></div>`;
+    // Une tâche que Windows refuse sans droits : proposer l'invite (spec 036).
+    const tache = vue?.entrees.find((x) => x.id === id)?.reglage === "tache";
+    const invite = tache
+      ? ` <button type="button" class="ui-btn ui-btn--link ui-btn--sm" data-invite="${echapper(id)}" data-activer="${activer ? "oui" : "non"}">Réessayer avec l’invite de Windows</button>`
+      : "";
+    const alerte = `<div class="ui-alert ui-alert--attention">${I.alerte}<p class="ui-alert__title">Réglage non changé</p><p class="ui-alert__description">${echapper(String(err))}${invite}</p></div>`;
     if (zone) zone.innerHTML = alerte;
     else statut(alerte);
   } finally {
     c.disabled = false;
+  }
+}
+
+// ---------- Réglage par l'invite de Windows et lots (spec 036, ADR 0016) ----------
+
+/** Les entrées « Désactivables » actives que Clean peut régler. */
+function aDesactiver(v: DemarrageVue): EntreeDemarrage[] {
+  return v.entrees.filter((e) => e.reglable && e.etat === "activee" && e.niveau === "desactivable");
+}
+
+let aRegler: { entrees: EntreeDemarrage[]; activer: boolean; lot: boolean } | null = null;
+
+function ouvrirReglage(entrees: EntreeDemarrage[], activer: boolean, lot: boolean) {
+  if (!entrees.length) return;
+  aRegler = { entrees, activer, lot };
+  const invite = entrees.some((e) => e.reglage === "administrateur" || (!lot && e.reglage === "tache"));
+  const verbe = activer ? "Réactiver" : "Désactiver";
+  const n = entrees.length;
+  $("#reglage-titre").textContent = lot
+    ? activer
+      ? `Réactiver ${n} ${pluriel(n, "entrée", "entrées")}\u00a0?`
+      : `Désactiver ${n} ${pluriel(n, "entrée conseillée", "entrées conseillées")}\u00a0?`
+    : `${verbe} ${entrees[0].nom_affiche}\u00a0?`;
+  const liste = entrees
+    .map(
+      (e) =>
+        `<li><span>${echapper(e.nom_affiche)}</span><span class="ui-note">${echapper(SOURCES[e.source])}${e.reglage === "administrateur" ? " · autorisation de Windows" : ""}</span></li>`,
+    )
+    .join("");
+  $("#reglage-corps").innerHTML = `<ul class="reglage__liste">${liste}</ul>
+    ${invite ? `<p>Windows va demander l’autorisation${lot ? ", une seule fois pour toutes" : ""}.</p>` : ""}
+    <p class="ui-note">Clean ne change que leur état, comme le Gestionnaire des tâches et le Planificateur\u00a0: rien n’est retiré, et tout se réactive. Noté dans le journal.</p>`;
+  $("#reglage-pied").innerHTML = `<button type="button" class="ui-btn ui-btn--outline" data-fermer>Annuler</button><button type="button" class="ui-btn" id="reglage-valider">${verbe} ${lot || n > 1 ? "les entrées" : "l’entrée"}</button>`;
+  $<HTMLDialogElement>("#dlg-reglage").showModal();
+  $<HTMLButtonElement>("#dlg-reglage [data-fermer]").focus();
+}
+
+/** Ce qu'un lot a fait, en clair. */
+function bilanLot(l: LotDemarrage, activer: boolean): string {
+  const faits = l.faits.length;
+  const parts: string[] = [];
+  if (faits) {
+    parts.push(
+      `<p class="entree__fait">${I.coche}<span>${faits} ${pluriel(faits, "entrée", "entrées")} ${activer ? pluriel(faits, "réactivée", "réactivées") : pluriel(faits, "désactivée", "désactivées")}. Noté au journal.</span></p>`,
+    );
+  }
+  if (l.invite_refusee) {
+    parts.push(
+      `<div class="ui-alert ui-alert--info">${I.info}<p class="ui-alert__title">Invite de Windows refusée</p><p class="ui-alert__description">Les entrées qui la demandaient n’ont pas changé.</p></div>`,
+    );
+  }
+  const autres = l.refus.filter((r) => !l.invite_refusee || !r.raison.startsWith("Invite"));
+  if (autres.length) {
+    parts.push(
+      `<div class="ui-alert ui-alert--attention">${I.alerte}<p class="ui-alert__title">${autres.length} ${pluriel(autres.length, "entrée n’a pas changé", "entrées n’ont pas changé")}</p><ul class="ui-alert__description">${autres.map((r) => `<li>${echapper(r.nom)}\u00a0: ${echapper(r.raison)}</li>`).join("")}</ul></div>`,
+    );
+  }
+  return parts.join("") || `<p class="ui-note">Rien à régler.</p>`;
+}
+
+async function validerReglage() {
+  const r = aRegler;
+  if (!r) return;
+  const valider = $<HTMLButtonElement>("#reglage-valider");
+  valider.disabled = true;
+  valider.textContent = "En cours…";
+  try {
+    const lot = r.lot
+      ? await api.lotDemarrage(r.activer)
+      : await api.reglerDemarrageEleve(
+          r.entrees.map((e) => e.id),
+          r.activer,
+        );
+    $<HTMLDialogElement>("#dlg-reglage").close();
+    await recharger();
+    statut(bilanLot(lot, r.activer));
+    $<HTMLElement>("#titre-demarrage").focus();
+  } catch (err) {
+    $("#reglage-corps").innerHTML = `<div class="ui-alert ui-alert--attention">${I.alerte}<p class="ui-alert__title">Réglage non changé</p><p class="ui-alert__description">${echapper(String(err))}</p></div>`;
+    $("#reglage-pied").innerHTML = `<button type="button" class="ui-btn" data-fermer>Fermer</button>`;
+    $<HTMLButtonElement>("#dlg-reglage [data-fermer]").focus();
+  } finally {
+    aRegler = null;
   }
 }
 
@@ -302,7 +400,33 @@ export function brancherDemarrage(surChargement: (v: DemarrageVue) => void) {
   });
   $("#liste-demarrage").addEventListener("change", (e) => {
     const c = e.target as HTMLInputElement;
-    if (c.dataset.entree) void regler(c);
+    if (!c.dataset.entree) return;
+    const entree = vue?.entrees.find((x) => x.id === c.dataset.entree);
+    // Une entrée de tous les comptes : confirmation, puis l'invite de Windows (spec 036).
+    if (entree?.reglage === "administrateur") {
+      const activer = c.checked;
+      c.checked = !activer;
+      ouvrirReglage([entree], activer, false);
+      return;
+    }
+    void regler(c);
+  });
+  $("#liste-demarrage").addEventListener("click", (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLButtonElement>("[data-invite]");
+    const entree = b ? vue?.entrees.find((x) => x.id === b.dataset.invite) : undefined;
+    if (b && entree) ouvrirReglage([entree], b.dataset.activer === "oui", false);
+  });
+  $("#lot-demarrage").addEventListener("click", (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLButtonElement>("[data-lot]");
+    if (!b || !vue) return;
+    const v = vue;
+    if (b.dataset.lot === "desactiver") ouvrirReglage(aDesactiver(v), false, true);
+    else ouvrirReglage(v.entrees.filter((x) => v.a_reactiver.includes(x.id)), true, true);
+  });
+  $("#dlg-reglage").addEventListener("click", (e) => {
+    const t = e.target as HTMLElement;
+    if (t.closest("#reglage-valider")) void validerReglage();
+    else if (t.closest("[data-fermer]")) $<HTMLDialogElement>("#dlg-reglage").close();
   });
   // « Annuler » refait le réglage inverse, par le même chemin (noté au journal lui aussi).
   $("#liste-demarrage").addEventListener("click", (e) => {

@@ -48,6 +48,12 @@ struct Appels {
     /// Lectures des exclusions de Defender (aide élevée, spec 034).
     exclusions: AtomicUsize,
     remises_run: Mutex<Vec<String>>,
+    /// Appels à l'aide élevée du démarrage (spec 036) : identifiants et état voulu.
+    eleve_demarrage: Mutex<Vec<(Vec<String>, bool)>>,
+    /// L'invite de Windows est refusée.
+    refuser_invite: AtomicBool,
+    /// `schtasks` refuse sans droits.
+    tache_refusee: AtomicBool,
 }
 
 struct FauxWindows {
@@ -115,6 +121,35 @@ impl Systeme for FauxWindows {
             e.etat = if activer { Etat::Activee } else { Etat::Desactivee };
         }
         Ok(Some(vec![2, 0, 0, 0]))
+    }
+    fn regler_tache(&self, chemin: &str, activer: bool) -> io::Result<()> {
+        if self.appels.tache_refusee.load(Ordering::SeqCst) {
+            return Err(io::Error::other("Accès refusé."));
+        }
+        self.appels.reglages.lock().unwrap().push((format!("tache:{chemin}"), activer));
+        for e in self.entrees.lock().unwrap().iter_mut().filter(|e| e.source == Source::Tache && e.nom == chemin) {
+            e.etat = if activer { Etat::Activee } else { Etat::Desactivee };
+        }
+        Ok(())
+    }
+    fn regler_demarrage_eleve(
+        &self,
+        ids: &[String],
+        activer: bool,
+    ) -> Result<Option<Vec<clean_core::reglage_demarrage::Resultat>>, String> {
+        self.appels.eleve_demarrage.lock().unwrap().push((ids.to_vec(), activer));
+        if self.appels.refuser_invite.load(Ordering::SeqCst) {
+            return Ok(None);
+        }
+        // La même règle que la vraie aide, sur la liste du faux Windows.
+        let entrees = self.entrees.lock().unwrap().clone();
+        let r = clean_core::reglage_demarrage::appliquer(ids, activer, &entrees, &|e, a| {
+            for x in self.entrees.lock().unwrap().iter_mut().filter(|x| x.id == e.id) {
+                x.etat = if a { Etat::Activee } else { Etat::Desactivee };
+            }
+            Ok((e.source != Source::Tache).then(|| vec![2, 0, 0, 0]))
+        });
+        Ok(Some(r))
     }
     fn chercher_logiciels(&self, _accepter: bool, _annule: &AtomicBool) -> Result<Analyse, ErreurLogiciels> {
         self.appels.recherches_logiciels.fetch_add(1, Ordering::SeqCst);
@@ -351,6 +386,9 @@ fn entree(source: Source, nom: &str, niveau: Niveau) -> Entree {
         introuvable: false,
         retrait: source.retrait(),
         commandes_retrait: Vec::new(),
+        // Une tâche de votre compte ; les entrées de la machine demandent l'administrateur.
+        reglage: source.reglage(source != Source::Tache && !source.reglable_par_clean()),
+        verrouille: false,
     }
 }
 
@@ -571,11 +609,11 @@ fn demarrage_regle_seulement_les_entrees_de_l_utilisateur() {
     assert_eq!(vue.actives, 3);
     let moi = vue.entrees.iter().find(|e| e.entree.id == "hkcu-run:Moi").unwrap();
     assert!(moi.reglable && moi.ailleurs.is_none());
+    // Spec 036 : les entrées de la machine se règlent aussi, mais par l'invite de Windows.
     let machine = vue.entrees.iter().find(|e| e.entree.id == "hklm-run:Machine").unwrap();
-    assert!(!machine.reglable && machine.ailleurs.is_some());
+    assert!(machine.reglable && machine.entree.reglage == demarrage::Reglage::Administrateur);
 
-    assert!(m.service.regler_demarrage("hklm-run:Machine", false).is_err());
-    assert!(m.service.regler_demarrage("tache:Tache", false).is_err());
+    assert!(m.service.regler_demarrage("hklm-run:Machine", false).is_err(), "jamais sans l'invite");
     assert!(m.service.regler_demarrage("hkcu-run:Absent", false).is_err());
     assert!(m.service.regler_demarrage("n-importe-quoi", false).is_err());
     assert!(m.appels.reglages.lock().unwrap().is_empty());
@@ -587,6 +625,62 @@ fn demarrage_regle_seulement_les_entrees_de_l_utilisateur() {
     assert_eq!(journal[0].nom, "Moi");
     let lignes = Journal { chemin: m.racine.join(r"donnees\journal.jsonl") }.lire().unwrap();
     assert_eq!(lignes[0]["avant"], "02000000", "la valeur d'avant est gardée");
+}
+
+#[test]
+fn tache_de_votre_compte_reglee_sans_droits() {
+    let m = monde();
+    assert_eq!(m.service.regler_demarrage("tache:Tache", false).unwrap(), Etat::Desactivee);
+    assert_eq!(*m.appels.reglages.lock().unwrap(), [("tache:Tache".to_string(), false)]);
+    assert_eq!(m.service.journal()[0].action, "demarrage-desactive");
+    // Windows refuse : l'erreur le dit, rien n'est noté, et l'invite n'est pas lancée d'office.
+    m.appels.tache_refusee.store(true, Ordering::SeqCst);
+    let err = m.service.regler_demarrage("tache:Tache", true).unwrap_err();
+    assert!(err.contains("Windows a refusé"), "{err}");
+    assert!(m.appels.eleve_demarrage.lock().unwrap().is_empty());
+    assert_eq!(m.service.journal().len(), 1);
+}
+
+#[test]
+fn entree_de_la_machine_par_l_invite() {
+    let m = monde();
+    let lot = m.service.regler_demarrage_eleve(&["hklm-run:Machine".into(), "hkcu-run:Moi".into()], false).unwrap();
+    assert_eq!(lot.faits, ["hklm-run:Machine"]);
+    assert_eq!(lot.refus.len(), 1, "votre entrée ne passe pas par l'invite");
+    assert_eq!(*m.appels.eleve_demarrage.lock().unwrap(), [(vec!["hklm-run:Machine".to_string()], false)]);
+    let lignes = Journal { chemin: m.racine.join(r"donnees\journal.jsonl") }.lire().unwrap();
+    assert_eq!(lignes[0]["entree"], "hklm-run:Machine");
+    assert_eq!(lignes[0]["avant"], "02000000");
+
+    // Invite refusée : rien ne change, rien n'est noté.
+    m.appels.refuser_invite.store(true, Ordering::SeqCst);
+    let lot = m.service.regler_demarrage_eleve(&["hklm-run:Machine".into()], true).unwrap();
+    assert!(lot.invite_refusee && lot.faits.is_empty());
+    assert_eq!(m.service.journal().len(), 1);
+}
+
+#[test]
+fn lot_conseille_puis_tout_reactiver() {
+    let m = monde();
+    m.entrees
+        .lock()
+        .unwrap()
+        .push(Entree { verrouille: true, ..entree(Source::HklmRun, "Verrou", Niveau::Desactivable) });
+    let lot = m.service.lot_demarrage(false).unwrap();
+    // Les deux désactivables réglables ; la tâche « à vous de voir » et l'entrée verrouillée restent.
+    let mut faits = lot.faits.clone();
+    faits.sort();
+    assert_eq!(faits, ["hkcu-run:Moi", "hklm-run:Machine"]);
+    assert_eq!(m.appels.eleve_demarrage.lock().unwrap().len(), 1, "une seule invite pour le lot");
+    let vue = m.service.demarrage().unwrap();
+    let mut a_reactiver = vue.a_reactiver.clone();
+    a_reactiver.sort();
+    assert_eq!(a_reactiver, ["hkcu-run:Moi", "hklm-run:Machine"]);
+
+    let lot = m.service.lot_demarrage(true).unwrap();
+    assert_eq!(lot.faits.len(), 2);
+    assert!(m.service.demarrage().unwrap().a_reactiver.is_empty());
+    assert!(m.entrees.lock().unwrap().iter().all(|e| e.etat == Etat::Activee));
 }
 
 #[test]
@@ -1010,6 +1104,12 @@ fn securite_lectures_et_bilan() {
     let p = m.service.ports().unwrap();
     assert_eq!(p.programmes_reseau, 1);
     assert_eq!((p.ecoutes[0].port, p.ecoutes[0].reseau, p.ecoutes[0].systeme), (8080, true, false));
+    // Spec 037 : un avis par écoute, « À vérifier » en tête, conseils sans fermeture forcée.
+    use clean_core::ports::Verdict;
+    let verdicts: Vec<(u16, Verdict)> = p.ecoutes.iter().map(|e| (e.port, e.avis.verdict)).collect();
+    assert_eq!(verdicts, [(8080, Verdict::AVerifier), (5173, Verdict::Attendu), (445, Verdict::Normal)]);
+    assert!(p.ecoutes[0].avis.conseils.iter().any(|c| c.contains("Fin de tâche")));
+    assert_eq!(p.ecoutes[2].avis.titre, "Partage de fichiers (SMB)");
     let b = m.service.bilan().securite.unwrap();
     assert_eq!((b.secrets, b.exclusions_larges, b.programmes_reseau), (None, Some(1), Some(1)));
     assert!(m.service.fichier_securite("s0").is_err());

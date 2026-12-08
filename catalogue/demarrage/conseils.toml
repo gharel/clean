@@ -186,6 +186,7 @@ conseil = "iCloud envoie vos fichiers et photos dans le nuage."
 nom = "Antivirus"
 exe = ["avastui.exe", "avgui.exe", "bdagent.exe", "seccenter.exe", "avpui.exe", "avp.exe", "egui.exe", "mbamtray.exe", "nortonui.exe", "mcuicnt.exe", "sophosui.exe"]
 niveau = "a-garder"
+verrou = true
 conseil = "Votre protection contre les virus : à laisser active."
 
 [[regle]]
@@ -206,12 +207,14 @@ conseil = "Il installe les correctifs de sécurité de ses programmes : à laiss
 nom = "Son (Realtek)"
 exe = ["rtkaudueservice64.exe", "rtkauduservice64.exe", "ravcpl64.exe", "ravbg64.exe"]
 niveau = "a-garder"
+verrou = true
 conseil = "Gère les prises casque et micro de la carte son."
 
 [[regle]]
 nom = "Pavé tactile"
 exe = ["syntpenh.exe", "etdctrl.exe", "elanfpservice.exe"]
 niveau = "a-garder"
+verrou = true
 conseil = "Gère les gestes du pavé tactile."
 
 [[regle]]
@@ -230,6 +233,7 @@ conseil = "Applique les réglages de votre souris ou de votre clavier (touches, 
 nom = "Stockage Intel"
 exe = ["iastoricon.exe", "iastordatamgrsvc.exe"]
 niveau = "a-garder"
+verrou = true
 conseil = "Surveille les disques gérés par le contrôleur Intel."
 
 # --- À vous de voir, avec un conseil ------------------------------------------------------------

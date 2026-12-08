@@ -212,17 +212,64 @@ async function lireExclusions() {
 
 // ---------- Ports ----------
 
+const VERDICTS: Record<EcouteVue["avis"]["verdict"], { classe: string; texte: string }> = {
+  "a-verifier": { classe: "ui-badge--warning", texte: "À vérifier" },
+  attendu: { classe: "ui-badge--secondary", texte: "Attendu" },
+  normal: { classe: "ui-badge--outline", texte: "Normal" },
+};
+
 function ligneEcoute(e: EcouteVue): string {
   const ouvert = e.reseau
     ? `<span class="ui-badge ui-badge--secondary">${I.globe}Ouvert au réseau</span>`
     : `<span class="ui-badge ui-badge--outline">Local seulement</span>`;
+  const v = VERDICTS[e.avis.verdict];
+  const verdict = `<span class="ui-badge ${v.classe}">${v.texte}</span>`;
   const nom = e.systeme ? (e.programme ? `${e.programme} (système)` : "Programme du système") : (e.programme ?? "Programme inconnu");
-  const dossier = !e.systeme && e.chemin ? `<button type="button" class="ui-btn ui-btn--outline ui-btn--sm" data-ouvrir-securite="${echapper(e.cle)}">Ouvrir le dossier</button>` : "";
-  return `<li class="securite__ligne" data-ecoute="${echapper(e.cle)}"><div class="securite__corps">
-    <span class="securite__nom">${echapper(nom)} ${ouvert}</span>
-    <span class="securite__meta">${e.protocole} ${e.port} · ${e.adresses.map(echapper).join(", ")}</span>
+  const boutons = [
+    e.programme_installe
+      ? `<button type="button" class="ui-btn ui-btn--outline ui-btn--sm" data-voir-programme="${echapper(e.programme_installe)}">Voir dans Programmes</button>`
+      : "",
+    e.demarrage ? `<button type="button" class="ui-btn ui-btn--outline ui-btn--sm" data-voir-demarrage="${echapper(e.demarrage)}">Voir dans Démarrage</button>` : "",
+    !e.systeme && e.chemin ? `<button type="button" class="ui-btn ui-btn--outline ui-btn--sm" data-ouvrir-securite="${echapper(e.cle)}">Ouvrir le dossier</button>` : "",
+    e.services.length ? `<button type="button" class="ui-btn ui-btn--outline ui-btn--sm" data-outil="services">Ouvrir les Services</button>` : "",
+  ].join("");
+  const conseils = e.avis.conseils.length ? `<ul class="securite__conseils">${e.avis.conseils.map((c) => `<li>${echapper(c)}</li>`).join("")}</ul>` : "";
+  const meta = [
+    `${e.protocole} ${e.port} · ${e.adresses.map(echapper).join(", ")}`,
+    e.editeur ? `éditeur\u00a0: ${echapper(e.editeur)}` : "",
+    e.services.length ? `${pluriel(e.services.length, "service", "services")}\u00a0: ${e.services.map(echapper).join(", ")}` : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  return `<li class="securite__ligne" data-ecoute="${echapper(e.cle)}" data-verdict="${e.avis.verdict}"><div class="securite__corps">
+    <span class="securite__nom">${echapper(nom)} ${verdict} ${ouvert}</span>
+    <span class="securite__avis"><strong>${echapper(e.avis.titre)}.</strong> ${echapper(e.avis.explication)}</span>
+    ${conseils}
+    <span class="securite__meta">${meta}</span>
     ${e.chemin && !e.systeme ? `<span class="securite__meta mono">${echapper(e.chemin)}</span>` : ""}
-  </div><div class="securite__action">${dossier}</div></li>`;
+  </div><div class="securite__action">${boutons}</div></li>`;
+}
+
+/** « Voir dans Programmes » : l’écran Programmes, filtré sur ce programme. */
+function voirProgramme(nom: string) {
+  const champ = $<HTMLInputElement>("#cherche-programme");
+  champ.value = nom;
+  champ.dispatchEvent(new Event("input"));
+  location.hash = "#programmes";
+}
+
+/** « Voir dans Démarrage » : l’écran Démarrage, sur la ligne de l’entrée. */
+function voirDemarrage(id: string) {
+  location.hash = "#demarrage";
+  let essais = 0;
+  const chercher = () => {
+    const ligne = document.querySelector<HTMLElement>(`#liste-demarrage .entree[data-id="${CSS.escape(id)}"]`);
+    if (ligne) {
+      ligne.scrollIntoView({ block: "center" });
+      ligne.querySelector<HTMLElement>("input, button")?.focus();
+    } else if (essais++ < 40) setTimeout(chercher, 100);
+  };
+  chercher();
 }
 
 function rendrePorts() {
@@ -232,12 +279,18 @@ function rendrePorts() {
     $("#resume-ports").textContent = "";
     return;
   }
-  const tete = ports.ecoutes.filter((e) => e.reseau && !e.systeme);
-  const autres = ports.ecoutes.filter((e) => !(e.reseau && !e.systeme));
-  const n = ports.programmes_reseau;
-  $("#resume-ports").textContent = n
-    ? `${nombre(n)} ${pluriel(n, "programme ouvert", "programmes ouverts")} au réseau, hors programmes du système.`
-    : "Aucun programme hors du système n’écoute le réseau.";
+  // Spec 037 : « À vérifier » puis « Attendu » en tête ; ce qui est normal replié.
+  const tete = ports.ecoutes.filter((e) => e.avis.verdict !== "normal");
+  const autres = ports.ecoutes.filter((e) => e.avis.verdict === "normal");
+  const n = tete.filter((e) => e.avis.verdict === "a-verifier").length;
+  const attendus = tete.length - n;
+  $("#resume-ports").textContent = [
+    n ? `${nombre(n)} ${pluriel(n, "écoute à vérifier", "écoutes à vérifier")}` : "Aucune écoute à vérifier",
+    attendus ? `${nombre(attendus)} ${pluriel(attendus, "attendue", "attendues")}` : "",
+    autres.length ? `${nombre(autres.length)} de Windows, normales` : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
   zone.innerHTML = `${tete.length ? `<ul class="securite__liste">${tete.map(ligneEcoute).join("")}</ul>` : ""}
     ${autres.length ? `<details class="securite__groupe"><summary><h3>Autres écoutes (${nombre(autres.length)})</h3></summary><ul class="securite__liste">${autres.map(ligneEcoute).join("")}</ul></details>` : ""}`;
 }
@@ -294,5 +347,9 @@ export function brancherSecurite(surChangement: () => void) {
     else if (t.closest("[data-action='lister-ports']")) void listerPorts();
     const o = t.closest<HTMLButtonElement>("[data-ouvrir-securite]");
     if (o) void ouvrirDossier(o);
+    const p = t.closest<HTMLButtonElement>("[data-voir-programme]");
+    if (p?.dataset.voirProgramme) voirProgramme(p.dataset.voirProgramme);
+    const d = t.closest<HTMLButtonElement>("[data-voir-demarrage]");
+    if (d?.dataset.voirDemarrage) voirDemarrage(d.dataset.voirDemarrage);
   });
 }

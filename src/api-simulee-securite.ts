@@ -112,17 +112,83 @@ const EXCLUSIONS: ExclusionVue[] = [
   { genre: "chemin", valeur: String.raw`${P}\Projets\projet-a\target`, classe: "ciblee", explication: "Un dossier précis, exclu pour un programme ou un projet.", commandes: [] },
 ];
 
+const ARRETER = "Pour l’arrêter tout de suite\u00a0: Gestionnaire des tâches, onglet Détails, clic droit sur le programme, Fin de tâche. Clean ne ferme jamais un programme de force.";
+
 function ecoute(e: Partial<EcouteVue> & Pick<EcouteVue, "cle" | "port">): EcouteVue {
-  return { protocole: "TCP", adresses: ["0.0.0.0", "::"], reseau: true, programme: null, chemin: null, systeme: true, ...e };
+  return {
+    protocole: "TCP",
+    adresses: ["0.0.0.0", "::"],
+    reseau: true,
+    programme: null,
+    chemin: null,
+    systeme: true,
+    services: [],
+    avis: { verdict: "normal", titre: "Composant de Windows", explication: "Un composant de Windows écoute ce port.", conseils: [] },
+    editeur: null,
+    programme_installe: null,
+    demarrage: null,
+    ...e,
+  };
 }
 
 const ECOUTES: EcouteVue[] = [
-  ecoute({ cle: "p0", port: 8080, programme: "serveur-local", chemin: String.raw`${P}\Outils\serveur-local.exe`, systeme: false }),
-  ecoute({ cle: "p1", port: 27036, programme: "Lanceur de jeux", chemin: String.raw`C:\Program Files (x86)\Lanceur\lanceur.exe`, systeme: false }),
-  ecoute({ cle: "p2", port: 5173, adresses: ["127.0.0.1"], reseau: false, programme: "node", chemin: String.raw`C:\Program Files\nodejs\node.exe`, systeme: false }),
-  ecoute({ cle: "p3", port: 135, programme: "svchost" }),
-  ecoute({ cle: "p4", port: 445 }),
-  ecoute({ cle: "p5", protocole: "UDP", port: 5353, adresses: ["0.0.0.0"], programme: "svchost" }),
+  ecoute({
+    cle: "p0",
+    port: 8080,
+    programme: "serveur-local",
+    chemin: String.raw`${P}\Outils\serveur-local.exe`,
+    systeme: false,
+    editeur: "Exemple Logiciels",
+    programme_installe: "Serveur local",
+    demarrage: "hkcu-run:Messagerie",
+    avis: {
+      verdict: "a-verifier",
+      titre: "Programme ouvert au réseau",
+      explication: "Clean ne connaît pas ce programme\u00a0: les autres appareils du réseau peuvent s’y connecter.",
+      conseils: ["Vérifiez que vous reconnaissez ce programme et son éditeur\u00a0; si vous ne vous en servez pas, désinstallez-le depuis Programmes.", ARRETER],
+    },
+  }),
+  ecoute({
+    cle: "p6",
+    port: 3389,
+    programme: "svchost",
+    services: ["Services Bureau à distance"],
+    avis: {
+      verdict: "a-verifier",
+      titre: "Bureau à distance",
+      explication: "Permet de prendre la main sur ce PC depuis un autre. Il est ouvert au réseau.",
+      conseils: ["Si vous ne vous connectez pas à ce PC à distance, coupez-le dans Paramètres, Système, Bureau à distance."],
+    },
+  }),
+  ecoute({
+    cle: "p1",
+    port: 27036,
+    programme: "Lanceur de jeux",
+    chemin: String.raw`C:\Program Files (x86)\Lanceur\lanceur.exe`,
+    systeme: false,
+    avis: { verdict: "attendu", titre: "Lanceur de jeux", explication: "Le lanceur écoute pour le jeu à distance entre vos PC.", conseils: [] },
+  }),
+  ecoute({
+    cle: "p2",
+    port: 5173,
+    adresses: ["127.0.0.1"],
+    reseau: false,
+    programme: "node",
+    chemin: String.raw`C:\Program Files\nodejs\node.exe`,
+    systeme: false,
+    avis: { verdict: "attendu", titre: "Serveur de développement", explication: "Un serveur lancé par un environnement de développement. Seul ce PC peut s’y connecter.", conseils: [] },
+  }),
+  ecoute({ cle: "p3", port: 135, programme: "svchost", avis: { verdict: "normal", titre: "Appel de procédure distante (RPC)", explication: "Windows s’en sert pour faire parler ses services entre eux.", conseils: [] } }),
+  ecoute({ cle: "p4", port: 445, avis: { verdict: "normal", titre: "Partage de fichiers (SMB)", explication: "Le partage de fichiers et d’imprimantes de Windows.", conseils: [] } }),
+  ecoute({
+    cle: "p5",
+    protocole: "UDP",
+    port: 5353,
+    adresses: ["0.0.0.0"],
+    programme: "svchost",
+    services: ["Client DNS"],
+    avis: { verdict: "normal", titre: "Découverte des appareils (mDNS)", explication: "Trouve les imprimantes, écrans et enceintes du réseau local.", conseils: [] },
+  }),
 ];
 
 export function securiteSimulee(c: Contexte) {
@@ -173,7 +239,7 @@ export function securiteSimulee(c: Contexte) {
     async ports(): Promise<PortsVue> {
       noter("ports");
       await attendre(150);
-      const ecoutes = vide ? ECOUTES.filter((e) => e.systeme) : tout ? ECOUTES : ECOUTES.filter((e) => e.cle !== "p0");
+      const ecoutes = vide ? ECOUTES.filter((e) => e.avis.verdict === "normal") : tout ? ECOUTES : ECOUTES.filter((e) => e.cle !== "p0" && e.cle !== "p6");
       const reseau = new Set(ecoutes.filter((e) => e.reseau && !e.systeme).map((e) => e.chemin)).size;
       ports = { ecoutes, programmes_reseau: reseau, date: maintenant() };
       return ports;

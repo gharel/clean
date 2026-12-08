@@ -367,7 +367,7 @@ test.describe("Usage des logiciels (spec 029)", () => {
 });
 
 test.describe("Démarrage (spec 011)", () => {
-  test("groupes, interrupteurs seulement pour votre compte, outils de Windows pour le reste", async ({ page }) => {
+  test("groupes, interrupteurs, outils de Windows pour ce que Clean ne règle pas", async ({ page }) => {
     const erreurs = erreursConsole(page);
     await page.goto("/#demarrage");
     await expect(page.locator("#resume-demarrage")).toHaveText(
@@ -378,7 +378,8 @@ test.describe("Démarrage (spec 011)", () => {
     await expect(page.locator("#groupe-desactivable + .ui-card__description")).toContainText("En plus\u00a0: 1 déjà désactivée.");
     await expect(page.getByRole("heading", { name: "À vous de voir (1)" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "À laisser actifs (4)" })).toBeVisible();
-    await expect(page.getByRole("switch")).toHaveCount(6);
+    // La tâche de tous les comptes se règle aussi, par l'invite de Windows (spec 036).
+    await expect(page.getByRole("switch")).toHaveCount(7);
     const securite = page.locator('.entree[data-id="hklm-run:SecurityHealth"]');
     await expect(securite.getByRole("switch")).toHaveCount(0);
     await securite.getByRole("button", { name: "Régler dans le Gestionnaire des tâches" }).click();
@@ -421,6 +422,79 @@ test.describe("Démarrage (spec 011)", () => {
     ]);
     await page.goto("/#journal");
     await expect(page.locator("#historique")).toContainText("Ne se lance plus à l’ouverture de session.");
+  });
+});
+
+test.describe("Régler toutes les entrées (spec 036)", () => {
+  test("une entrée de tous les comptes : confirmation, puis l’invite de Windows ; verrou et outils de Windows", async ({ page }) => {
+    const erreurs = erreursConsole(page);
+    await page.goto("/?scenario=demarrage-tout#demarrage");
+    await expect(page.locator("#ecran-demarrage").getByRole("button", { name: "Ouvrir le Planificateur de tâches" })).toBeVisible();
+    const audio = page.locator('.entree[data-id="hklm-run:Audio"]');
+    await expect(audio.getByRole("switch")).toHaveCount(0);
+    await expect(audio).toContainText("Clean n’y touche pas");
+    const lanceur = page.locator('.entree[data-id="hklm-run:Lanceur"]');
+    await expect(lanceur).toContainText("Windows demandera l’autorisation");
+    const inter = lanceur.getByRole("switch");
+    await inter.click();
+    const dlg = page.locator("#dlg-reglage");
+    await expect(dlg).toBeVisible();
+    await expect(dlg.getByRole("heading")).toHaveText("Désactiver Lanceur de jeux\u00a0?");
+    await expect(dlg).toContainText("Windows va demander l’autorisation");
+    await expect(inter).toBeChecked();
+    expect(await axe(page, "#dlg-reglage")).toEqual([]);
+    await dlg.getByRole("button", { name: "Désactiver l’entrée" }).click();
+    await expect(dlg).toBeHidden();
+    await expect(page.locator("#statut-demarrage")).toContainText("1 entrée désactivée. Noté au journal.");
+    await expect(page.locator('.entree[data-id="hklm-run:Lanceur"]').getByRole("switch")).not.toBeChecked();
+    expect((await appels(page)).filter((a) => a.commande === "regler_demarrage_eleve").map((a) => a.args)).toEqual([
+      { ids: ["hklm-run:Lanceur"], activer: false },
+    ]);
+    // « Tout réactiver » remet ce que Clean a désactivé.
+    await page.getByRole("button", { name: "Tout réactiver (1)" }).click();
+    await page.locator("#dlg-reglage").getByRole("button", { name: "Réactiver les entrées" }).click();
+    await expect(page.locator("#statut-demarrage")).toContainText("1 entrée réactivée");
+    await expect(page.getByRole("button", { name: /Tout réactiver/ })).toHaveCount(0);
+    expect(erreurs).toEqual([]);
+  });
+
+  test("désactiver les entrées conseillées : aperçu, une seule invite, résultat", async ({ page }) => {
+    await page.goto("/?scenario=demarrage-tout#demarrage");
+    await page.getByRole("button", { name: "Désactiver les entrées conseillées (5)" }).click();
+    const dlg = page.locator("#dlg-reglage");
+    await expect(dlg.getByRole("heading")).toHaveText("Désactiver 5 entrées conseillées\u00a0?");
+    await expect(dlg.locator(".reglage__liste li")).toHaveCount(5);
+    await expect(dlg.locator(".reglage__liste")).toContainText("autorisation de Windows");
+    await expect(dlg).toContainText("une seule fois pour toutes");
+    await dlg.getByRole("button", { name: "Désactiver les entrées" }).click();
+    await expect(page.locator("#statut-demarrage")).toContainText("5 entrées désactivées");
+    expect((await appels(page)).filter((a) => a.commande === "lot_demarrage").map((a) => a.args)).toEqual([{ activer: false }]);
+    await expect(page.getByRole("button", { name: /Désactiver les entrées conseillées/ })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Tout réactiver (5)" })).toBeVisible();
+  });
+
+  test("invite de Windows refusée : rien ne change, sans alarme", async ({ page }) => {
+    await page.goto("/?scenario=uac-refusee#demarrage");
+    const tache = page.locator('.entree[data-id="tache:\\\\Exemple\\\\MiseAJour"]');
+    await tache.getByRole("switch").click();
+    await page.locator("#dlg-reglage").getByRole("button", { name: "Désactiver l’entrée" }).click();
+    await expect(page.locator("#statut-demarrage")).toContainText("Invite de Windows refusée");
+    await expect(page.locator("#statut-demarrage .ui-alert--attention")).toHaveCount(0);
+    await expect(tache.getByRole("switch")).toBeChecked();
+  });
+
+  test("une tâche que Windows refuse sans droits : réessayer avec l’invite", async ({ page }) => {
+    await page.goto("/?scenario=tache-refusee#demarrage");
+    const rappel = page.locator('.entree[data-id="tache:\\\\Exemple\\\\Rappel"]');
+    await rappel.getByRole("switch").click();
+    await expect(rappel).toContainText("Windows a refusé");
+    await expect(rappel.getByRole("switch")).toBeChecked();
+    await rappel.getByRole("button", { name: "Réessayer avec l’invite de Windows" }).click();
+    await page.locator("#dlg-reglage").getByRole("button", { name: "Désactiver l’entrée" }).click();
+    await expect(page.locator("#statut-demarrage")).toContainText("1 entrée désactivée");
+    expect((await appels(page)).filter((a) => a.commande === "regler_demarrage_eleve").map((a) => a.args)).toEqual([
+      { ids: ["tache:\\Exemple\\Rappel"], activer: false },
+    ]);
   });
 });
 
@@ -1383,21 +1457,51 @@ test.describe("Sécurité (spec 034)", () => {
 
     await page.goto("/?scenario=exclusions-refusees#securite");
     await page.getByRole("button", { name: "Lire les exclusions…" }).click();
-    await expect(page.locator("#liste-exclusions")).toHaveText("Invite refusée : rien n’a été lu.");
+    await expect(page.locator("#liste-exclusions")).toHaveText("Invite refusée\u00a0: rien n’a été lu.");
   });
 
-  test("ports : programmes ouverts au réseau en tête, outils de Windows, rien de fermé", async ({ page }) => {
+  test("ports : avis par écoute, « À vérifier » en tête, outils de Windows, rien de fermé (spec 037)", async ({ page }) => {
     await page.goto("/?scenario=securite#securite");
     await page.getByRole("button", { name: "Lister les ports" }).click();
-    await expect(page.locator("#resume-ports")).toContainText("2 programmes ouverts au réseau");
+    await expect(page.locator("#resume-ports")).toHaveText("2 écoutes à vérifier · 2 attendues · 3 de Windows, normales");
     const tete = page.locator("#liste-ports > .securite__liste .securite__ligne");
-    await expect(tete).toHaveCount(2);
-    await expect(tete.first()).toContainText("Ouvert au réseau");
-    await expect(page.locator("#liste-ports details")).toContainText("Autres écoutes (4)");
+    await expect(tete).toHaveCount(4);
+    expect(await tete.evaluateAll((l) => l.map((e) => (e as HTMLElement).dataset.verdict))).toEqual([
+      "a-verifier",
+      "a-verifier",
+      "attendu",
+      "attendu",
+    ]);
+    const inconnu = tete.first();
+    await expect(inconnu).toContainText("À vérifier");
+    await expect(inconnu).toContainText("Programme ouvert au réseau");
+    await expect(inconnu).toContainText("éditeur\u00a0: Exemple Logiciels");
+    await expect(inconnu.locator(".securite__conseils li")).toHaveCount(2);
+    await expect(inconnu).toContainText("Clean ne ferme jamais un programme de force");
+    const bureau = page.locator('[data-ecoute="p6"]');
+    await expect(bureau).toContainText("Bureau à distance");
+    await expect(bureau).toContainText("Services Bureau à distance");
+    await bureau.getByRole("button", { name: "Ouvrir les Services" }).click();
+    expect((await appels(page)).find((a) => a.commande === "ouvrir_outil")?.args).toEqual({ outil: "services" });
+    await expect(page.locator("#liste-ports details")).toContainText("Autres écoutes (3)");
+    await expect(page.locator('#liste-ports details [data-verdict="normal"]').first()).toContainText("Normal");
+    expect(await axe(page, "#liste-ports")).toEqual([]);
     await page.getByRole("button", { name: "Ouvrir Pare-feu Windows" }).click();
-    expect((await appels(page)).find((a) => a.commande === "ouvrir_outil")?.args).toEqual({ outil: "pare-feu" });
+    expect((await appels(page)).filter((a) => a.commande === "ouvrir_outil").map((a) => a.args)).toEqual([
+      { outil: "services" },
+      { outil: "pare-feu" },
+    ]);
     const cmds = await commandes(page);
     expect(cmds.some((c) => /fermer|arreter|stop/i.test(c))).toBe(false);
+    // Les liens vers les autres écrans.
+    await inconnu.getByRole("button", { name: "Voir dans Programmes" }).click();
+    await expect(page).toHaveURL(/#programmes$/);
+    await expect(page.locator("#cherche-programme")).toHaveValue("Serveur local");
+    await page.goto("/?scenario=securite#securite");
+    await page.getByRole("button", { name: "Lister les ports" }).click();
+    await page.locator('[data-ecoute="p0"]').getByRole("button", { name: "Voir dans Démarrage" }).click();
+    await expect(page).toHaveURL(/#demarrage$/);
+    await expect(page.locator('#liste-demarrage .entree[data-id="hkcu-run:Messagerie"]')).toBeVisible();
   });
 
   test("rien à signaler : états vides", async ({ page }) => {

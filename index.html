@@ -436,10 +436,12 @@
           </div>
           <div class="ecran__actions">
             <button type="button" class="ui-btn ui-btn--outline ui-btn--sm" data-outil="gestionnaire">Ouvrir le Gestionnaire des tâches</button>
+            <button type="button" class="ui-btn ui-btn--outline ui-btn--sm" data-outil="planificateur">Ouvrir le Planificateur de tâches</button>
           </div>
         </div>
         <div id="statut-demarrage" role="status" aria-live="polite"></div>
         <p id="resume-demarrage"></p>
+        <div class="demarrage__lot" id="lot-demarrage"></div>
         <div id="groupes-demarrage"></div>
         <div class="demarrage" id="liste-demarrage"></div>
         <section class="ui-card" id="carte-retirees" aria-labelledby="titre-retirees" hidden>
@@ -821,6 +823,14 @@
     <div id="retrait-corps" style="display:grid;gap:12px"></div>
   </div>
   <div class="dialogue__pied" id="retrait-pied"></div>
+</dialog>
+
+<dialog class="dialogue" id="dlg-reglage" aria-labelledby="reglage-titre">
+  <div class="dialogue__corps">
+    <h2 id="reglage-titre">Désactiver l’entrée&nbsp;?</h2>
+    <div id="reglage-corps" style="display:grid;gap:12px"></div>
+  </div>
+  <div class="dialogue__pied" id="reglage-pied"></div>
 </dialog>
 
 <dialog class="dialogue" id="dlg-vider" aria-labelledby="vider-titre">
