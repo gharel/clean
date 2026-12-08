@@ -155,7 +155,7 @@ fn chaque_regle_sur_un_faux_profil() {
         (r"Utilisateur\.cargo\registry\cache\x", b"cargo"),
         (r"Utilisateur\AppData\Local\Temp\vieux.tmp", b"tmp"),
         (r"Utilisateur\AppData\Local\Temp\claude\tache\sortie.txt", b"claude"),
-        (r"Utilisateur\AppData\Local\ms-playwright\chromium\x", b"pw"),
+        (r"Utilisateur\AppData\Local\ms-playwright\chromium-1255\x", b"pw"),
         (r"Utilisateur\www\projet-rust\Cargo.toml", b"[package]"),
         (r"Utilisateur\www\projet-rust\target\debug\app.exe", b"exe"),
         (r"Utilisateur\www\sans-cargo\target\x", b"pas un build"),
@@ -187,7 +187,7 @@ fn chaque_regle_sur_un_faux_profil() {
     un("cargo", r".cargo\registry");
     un("temp", "Temp");
     un("claude-code-temp", r"Temp\claude");
-    un("playwright", "ms-playwright");
+    un("playwright", r"ms-playwright\chromium-1255");
     un("rust-target", r"projet-rust\target");
     un("node-modules", r"site\node_modules");
 

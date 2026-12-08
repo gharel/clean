@@ -83,6 +83,13 @@ pub enum Source {
     Wsl,
     /// Disque virtuel de Docker Desktop (d'après ses réglages).
     Docker,
+    /// Navigateurs de Playwright : la révision la plus récente de chaque navigateur (spec 035) ;
+    /// les autres sont à la règle `playwright-anciennes` (`anciennes-versions`).
+    Playwright,
+    /// Distributions WSL, en information : nom, disque, dernière utilisation, commandes (spec 035).
+    DistributionsWsl,
+    /// Vidages mémoire du système (`MEMORY.DMP`, `Minidump`, `LiveKernelReports`), en information.
+    VidagesSysteme,
 }
 
 /// Recherche de dossiers nommés sous des racines (`target` à côté d'un `Cargo.toml`…).
@@ -120,6 +127,17 @@ pub struct Decouper {
     /// Motif du nom (`models--*`), casse ignorée.
     #[serde(default)]
     pub motif: Option<String>,
+    /// Plusieurs motifs : le nom doit en suivre un (`*.exe`, `*.msi`), casse ignorée.
+    #[serde(default)]
+    pub motifs: Vec<String>,
+    /// Les fichiers de tous les étages jusqu'à `profondeur`, pas seulement du dernier (fichiers
+    /// rangés par date, `sessions\2026\12\08`, à côté de fichiers archivés à plat).
+    #[serde(default)]
+    pub recursif: bool,
+    /// L'âge minimal vient du réglage « Garder les conversations des IA » (spec 035), jamais
+    /// moins d'un jour ; « Toujours » ne propose rien.
+    #[serde(default)]
+    pub conservation: bool,
     /// Seulement les entrées non modifiées depuis ce nombre de jours.
     #[serde(default)]
     pub age_min_jours: Option<u32>,
@@ -194,6 +212,11 @@ pub fn environnement_reel(nom: &str) -> Option<String> {
             .map(|s| s.replace('/', "\\")),
         "GOG_JEUX" => sources::jeux_du_registre(true),
         "UBISOFT_JEUX" => sources::jeux_du_registre(false),
+        // Le dossier Téléchargements, où qu'il soit (dossier connu de Windows, spec 035).
+        "TELECHARGEMENTS" => win::dossiers_connus(&[windows::Win32::UI::Shell::FOLDERID_Downloads])
+            .into_iter()
+            .next()
+            .map(|c| c.display().to_string()),
         "INVOKE_RACINE" => {
             let appdata = std::env::var("APPDATA").ok()?;
             let reglages = Path::new(&appdata).join(r"Invoke Community Edition\config.json");
@@ -339,6 +362,10 @@ fn valider(regle: &Regle, fichier: &str, interdits: &Interdits, env: Environneme
     {
         return Err("un jeu se désinstalle par son lanceur : information seulement".into());
     }
+    let montre = regle.source.is_some_and(|s| matches!(s, Source::DistributionsWsl | Source::VidagesSysteme));
+    if montre && regle.niveau != Niveau::Information {
+        return Err("distributions WSL et vidages du système : information seulement".into());
+    }
     if let Some(lien) = &regle.lien
         && !lien_permis(lien)
     {
@@ -376,10 +403,18 @@ fn valider(regle: &Regle, fichier: &str, interdits: &Interdits, env: Environneme
             return Err("profondeur de recherche entre 1 et 12".into());
         }
     }
-    if let Some(decouper) = &regle.decouper
-        && (decouper.profondeur == 0 || decouper.profondeur > 4)
-    {
-        return Err("profondeur de découpage entre 1 et 4".into());
+    if let Some(decouper) = &regle.decouper {
+        if decouper.profondeur == 0 || decouper.profondeur > 4 {
+            return Err("profondeur de découpage entre 1 et 4".into());
+        }
+        for motif in decouper.motif.iter().chain(&decouper.motifs) {
+            if motif.is_empty() || motif.contains(['\\', '/']) || motif.matches('*').count() > 1 {
+                return Err(format!("motif « {motif} » : un simple nom, au plus un joker"));
+            }
+        }
+        if decouper.conservation && decouper.age_min_jours.is_some() {
+            return Err("conservation et age_min_jours sont exclusifs".into());
+        }
     }
     // Un emplacement ne peut ni être protégé ni contenir quelque chose de protégé ; les
     // dossiers connus (profil, Temp…) sont acceptés comme emplacement « contenu », jamais déplacés.
@@ -457,6 +492,10 @@ pub struct Emplacement {
     pub lien: Option<String>,
     /// Disque virtuel (`wsl:{GUID}` ou `docker`), pour la méthode « compacter ».
     pub virtuel: Option<String>,
+    /// Dernière utilisation connue (distribution WSL), en secondes depuis 1970.
+    pub utilise_le: Option<u64>,
+    /// Commandes à lancer vous-même, montrées avec « Copier » : Clean ne les lance jamais.
+    pub commandes: Vec<String>,
 }
 
 impl Emplacement {
@@ -471,6 +510,8 @@ impl Emplacement {
             date: None,
             lien: None,
             virtuel: None,
+            utilise_le: None,
+            commandes: Vec::new(),
         }
     }
 
@@ -492,6 +533,9 @@ impl Emplacement {
     }
 }
 
+/// Durée de conservation des conversations des IA par défaut, en jours (spec 035).
+pub const CONSERVATION_PAR_DEFAUT: u32 = 30;
+
 /// Ce que les réglages changent au catalogue (spec 007).
 #[derive(Debug, Clone, Default)]
 pub struct Perimetre {
@@ -499,6 +543,9 @@ pub struct Perimetre {
     pub projets: Vec<PathBuf>,
     /// Dossiers jamais parcourus.
     pub exclus: Vec<PathBuf>,
+    /// Garder les conversations des IA tant de jours (spec 035) : `None` pour
+    /// [`CONSERVATION_PAR_DEFAUT`], `Some(0)` pour toujours (rien n'est proposé).
+    pub conversations_jours: Option<u32>,
 }
 
 impl Perimetre {
@@ -524,7 +571,15 @@ fn resoudre_dans(regle: &Regle, env: Environnement<'_>, perimetre: &Perimetre) -
         (None, None) => fixes(regle, env),
     };
     if let Some(decouper) = &regle.decouper {
-        liste = decouper_tout(liste, decouper);
+        let age = if decouper.conservation {
+            match perimetre.conversations_jours.unwrap_or(CONSERVATION_PAR_DEFAUT) {
+                0 => return Vec::new(),
+                jours => Some(jours.max(1)),
+            }
+        } else {
+            decouper.age_min_jours
+        };
+        liste = decouper_tout(liste, decouper, age);
     }
     let mut vus = HashSet::new();
     liste.retain(|e| vus.insert(e.cle()));
@@ -723,8 +778,22 @@ fn explorer<'a>(
     }
 }
 
-fn decouper_tout(liste: Vec<Emplacement>, decouper: &Decouper) -> Vec<Emplacement> {
-    let limite = decouper.age_min_jours.map(|j| {
+/// Vrai si le nom suit le motif ou l'un des motifs (aucun motif : tout nom).
+fn suit_les_motifs(nom: &str, decouper: &Decouper) -> bool {
+    let mut motifs = decouper.motif.iter().chain(&decouper.motifs).peekable();
+    motifs.peek().is_none() || motifs.any(|m| correspond(nom, m))
+}
+
+/// Date d'un fichier : la plus récente de sa création et de sa modification (un installateur
+/// téléchargé hier garde parfois la date de modification de son éditeur).
+fn date_fichier(meta: &fs::Metadata) -> Option<u64> {
+    let modifie = meta.modified().ok().and_then(secondes);
+    let cree = meta.created().ok().and_then(secondes);
+    modifie.max(cree)
+}
+
+fn decouper_tout(liste: Vec<Emplacement>, decouper: &Decouper, age_min_jours: Option<u32>) -> Vec<Emplacement> {
+    let limite = age_min_jours.map(|j| {
         let maintenant = secondes(SystemTime::now()).unwrap_or(0);
         maintenant.saturating_sub(u64::from(j) * 86_400)
     });
@@ -744,7 +813,10 @@ fn decouper_tout(liste: Vec<Emplacement>, decouper: &Decouper) -> Vec<Emplacemen
                         if meta.is_dir() {
                             suivant.push(entree.path());
                         }
-                        continue;
+                        // En récursif, un fichier d'un étage intermédiaire compte aussi.
+                        if !decouper.recursif || meta.is_dir() {
+                            continue;
+                        }
                     }
                     let nom = entree.file_name().to_string_lossy().into_owned();
                     // Les entrées cachées (`.locks`) restent avec leur dossier.
@@ -752,15 +824,11 @@ fn decouper_tout(liste: Vec<Emplacement>, decouper: &Decouper) -> Vec<Emplacemen
                         continue;
                     }
                     let garde = if meta.is_dir() { decouper.dossiers } else { decouper.fichiers };
-                    if !garde || decouper.motif.as_ref().is_some_and(|m| !correspond(&nom, m)) {
+                    if !garde || !suit_les_motifs(&nom, decouper) {
                         continue;
                     }
                     if let Some(limite) = limite {
-                        let date = if meta.is_dir() {
-                            date_projet(&entree.path(), &[])
-                        } else {
-                            meta.modified().ok().and_then(secondes)
-                        };
+                        let date = if meta.is_dir() { date_projet(&entree.path(), &[]) } else { date_fichier(&meta) };
                         if date.is_some_and(|d| d > limite) {
                             continue;
                         }

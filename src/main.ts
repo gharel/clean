@@ -33,6 +33,7 @@ import {
   rendreVider,
 } from "./vider";
 import { brancherMajClean, lancerMajClean } from "./maj-clean";
+import { brancherCopie } from "./copier";
 
 for (const v of $$("[data-version]")) v.textContent = __VERSION__;
 
@@ -161,6 +162,7 @@ async function apresVidage() {
 // ---------- Démarrage ----------
 async function demarrer() {
   brancherTheme();
+  brancherCopie();
   brancherAnalyses();
   chargerSelection();
   brancherVider(apresAction);

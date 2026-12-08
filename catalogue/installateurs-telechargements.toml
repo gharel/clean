@@ -1,0 +1,15 @@
+# Source : dossier Téléchargements (dossier connu de Windows), installateurs .exe, .msi et paquets MSIX
+id = "installateurs-telechargements"
+famille = "systeme"
+nom = "Installateurs téléchargés il y a plus de 90 jours"
+explication = "Programmes d'installation laissés dans Téléchargements après l'installation."
+niveau = "a-verifier"
+consequence = "Il faudra retélécharger l'installateur pour réinstaller ce programme."
+methode = "contenu"
+emplacements = ['%TELECHARGEMENTS%']
+
+[decouper]
+profondeur = 1
+motifs = ["*.exe", "*.msi", "*.msix", "*.msixbundle", "*.appx", "*.appxbundle"]
+dossiers = false
+age_min_jours = 90

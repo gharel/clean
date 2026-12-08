@@ -54,9 +54,9 @@ test("premier lancement : l’analyse remplit l’écran", async ({ page }) => {
   await page.goto("/?scenario=premier#vider");
   await expect(page.locator("#note-vider")).toContainText(/analyse en cours|analysés en/);
   await finDeMesure(page);
-  // 18 règles, dont une vide (pnpm), masquée par défaut (spec 026).
-  await expect(page.locator(".ligne")).toHaveCount(17);
-  await expect(page.locator(".familles__caches")).toHaveText("1 élément vide masqué (0\u00a0octet).");
+  // 24 règles, dont deux vides (pnpm, Windows.old), masquées par défaut (spec 026).
+  await expect(page.locator(".ligne")).toHaveCount(22);
+  await expect(page.locator(".familles__caches")).toHaveText("2 éléments vides masqués (0\u00a0octet).");
 });
 
 test("parcours complet : cocher, voir l’aperçu, corbeille, journal, vidage", async ({ page }) => {
@@ -1331,5 +1331,32 @@ test.describe("Nettoyage sans tout arrêter (spec 031)", () => {
     }
     await a.getByRole("button", { name: "Fermer" }).click();
     await expect(page.getByLabel("Cocher Fichiers temporaires")).toBeChecked();
+  });
+});
+
+test.describe("Catalogue : IA, téléchargements, système (spec 035)", () => {
+  test("distribution WSL : en information, dernière utilisation, commandes à copier, jamais lancées", async ({ page }) => {
+    await page.goto("/#vider");
+    await finDeMesure(page);
+    const wsl = page.locator('.ligne[data-id="wsl-distributions"]');
+    await expect(wsl.locator("input")).toHaveCount(0);
+    await wsl.locator("[data-deplier]").click();
+    await expect(wsl).toContainText("Dernière utilisation le");
+    await expect(wsl).toContainText("Inutilisée depuis plus de 90\u00a0jours");
+    await wsl.locator(".enfant__commandes summary").click();
+    await expect(wsl.locator(".enfant__commandes pre")).toContainText("wsl --unregister Debian");
+    expect((await appels(page)).some((a) => JSON.stringify(a).includes("unregister"))).toBe(false);
+  });
+
+  test("conversations des IA : proposées, la durée de conservation se règle", async ({ page }) => {
+    await page.goto("/#vider");
+    await finDeMesure(page);
+    await expect(page.locator('.ligne[data-id="claude-conversations"]')).toBeVisible();
+    await page.goto("/#reglages");
+    const choix = page.getByLabel("Garder les conversations de Claude Code et de Codex");
+    await expect(choix).toHaveValue("30");
+    await choix.selectOption("90");
+    const appel = (await appels(page)).find((a) => a.commande === "regler_conservation");
+    expect(appel?.args).toEqual({ jours: 90 });
   });
 });

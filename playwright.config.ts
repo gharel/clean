@@ -7,7 +7,8 @@ export default defineConfig({
   fullyParallel: true,
   reporter: [["list"]],
   use: { baseURL: "http://localhost:1421", locale: "fr-FR" },
-  projects: [{ name: "chromium", use: { browserName: "chromium" } }],
+  // Toujours muet : aucun son pendant les tests.
+  projects: [{ name: "chromium", use: { browserName: "chromium", launchOptions: { args: ["--mute-audio"] } } }],
   webServer: {
     command: "npm run essai",
     url: "http://localhost:1421",

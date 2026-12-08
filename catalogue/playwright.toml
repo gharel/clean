@@ -1,9 +1,10 @@
-# Source : playwright.dev/docs/browsers (PLAYWRIGHT_BROWSERS_PATH, ms-playwright)
+# Source : playwright.dev/docs/browsers (PLAYWRIGHT_BROWSERS_PATH, ms-playwright) ; version la plus récente de chaque navigateur (spec 035)
 id = "playwright"
 famille = "dev"
 nom = "Navigateurs de Playwright"
-explication = "Navigateurs (Chromium, Firefox, WebKit) téléchargés par Playwright pour ses tests automatiques."
+explication = "Navigateurs (Chromium, Firefox, WebKit) téléchargés par Playwright pour ses tests automatiques : la version la plus récente de chacun."
 niveau = "a-verifier"
 consequence = "Les tests Playwright ne se lancent plus avant « npx playwright install »."
-methode = "contenu"
+methode = "dossier"
+source = "playwright"
 emplacements = ['%PLAYWRIGHT_BROWSERS_PATH%', '%LOCALAPPDATA%\ms-playwright']

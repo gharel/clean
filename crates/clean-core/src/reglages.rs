@@ -16,6 +16,8 @@ pub const FORMAT: u32 = 1;
 /// Délais proposés avant qu'un projet soit « dormant », en jours (30 jours, 90 jours, 6 mois, 1 an).
 pub const DELAIS: [u32; 4] = [30, 90, 182, 365];
 pub const DELAI_PAR_DEFAUT: u32 = 90;
+/// Durées proposées pour garder les conversations des IA, en jours ; 0 : toujours (spec 035).
+pub const CONSERVATIONS: [u32; 5] = [7, 30, 90, 180, 0];
 /// Au plus tant de dossiers par liste.
 pub const DOSSIERS_MAX: usize = 50;
 
@@ -37,6 +39,8 @@ pub struct Reglages {
     /// Vérifier les mises à jour de Clean à l'ouverture (spec 024, ADR 0012) : `None` tant que
     /// vous n'avez pas répondu à la question du premier lancement. Rien ne part sans `Some(true)`.
     pub verifier_maj_clean: Option<bool>,
+    /// Garder les conversations de Claude Code et de Codex tant de jours ; 0 : toujours (spec 035).
+    pub conversations_jours: u32,
 }
 
 impl Default for Reglages {
@@ -50,6 +54,7 @@ impl Default for Reglages {
             rappel: false,
             ne_plus_proposer: Vec::new(),
             verifier_maj_clean: None,
+            conversations_jours: crate::catalogue::CONSERVATION_PAR_DEFAUT,
         }
     }
 }
@@ -65,6 +70,9 @@ impl Reglages {
         }
         if !DELAIS.contains(&r.dormant_jours) {
             r.dormant_jours = DELAI_PAR_DEFAUT;
+        }
+        if !CONSERVATIONS.contains(&r.conversations_jours) {
+            r.conversations_jours = crate::catalogue::CONSERVATION_PAR_DEFAUT;
         }
         for liste in [&mut r.projets, &mut r.exclus] {
             liste.retain(|c| Path::new(c).is_absolute());

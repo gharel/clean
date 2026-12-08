@@ -48,6 +48,8 @@ const reglages: ReglagesVue = {
   exclus: [],
   dormant_jours: 90,
   delais: [30, 90, 182, 365],
+  conversations_jours: 30,
+  conservations: [7, 30, 90, 180, 0],
   scan_rapide_ouverture: scenario === "rapide-ouverture",
   rappel: false,
   corbeille: null,
@@ -106,6 +108,12 @@ const EXPLICATIONS: Record<string, string> = {
   "uv": "Copies des paquets Python que uv a téléchargés, gardées pour les installations suivantes.",
   "wsl": "Les disques virtuels des distributions Linux de WSL ; ils grossissent sans rendre la place libérée.",
   "docker": "Le disque virtuel où Docker Desktop range ses images, conteneurs et volumes ; il grossit sans rendre la place libérée.",
+  "claude-conversations": "Historique de vos conversations avec Claude Code : il prend de la place et peut contenir des secrets collés (clés, mots de passe).",
+  "codex-conversations": "Historique de vos conversations avec Codex : il prend de la place et peut contenir des secrets collés (clés, mots de passe).",
+  "installateurs-telechargements": "Programmes d’installation laissés dans Téléchargements après l’installation.",
+  "playwright-anciennes": "Révisions plus anciennes des navigateurs de Playwright, gardées à côté de la plus récente.",
+  "wsl-distributions": "Chaque distribution Linux de WSL, avec la place de son disque et la date de sa dernière utilisation.",
+  "windows-old": "Copie de l’ancienne version de Windows, gardée après une mise à niveau pour pouvoir revenir en arrière ; Windows la retire seul au bout de quelques jours.",
 };
 
 const REGLES: RegleVue[] = [
@@ -126,6 +134,12 @@ const REGLES: RegleVue[] = [
   r("temp", "Fichiers temporaires", "systeme", "se-recree", "Les fichiers en cours d’utilisation sont laissés en place ; le reste n’est plus utile."),
   r("uv", "Cache uv", "dev", "se-recree", "Le prochain uv sync retéléchargera les paquets."),
   r("wsl", "WSL : disques virtuels", "dev", "a-verifier", "Ils grossissent sans jamais rétrécir seuls : supprimer des fichiers dans Linux ne rend rien à Windows. Compacter rend l’espace libre sans retirer aucune donnée, mais arrête WSL le temps de l’opération.", null, true),
+  r("claude-conversations", "Claude Code : conversations anciennes", "ia", "a-verifier", "Une conversation retirée ne peut plus être reprise (/resume). Le réglage cleanupPeriodDays de ~/.claude/settings.json fait ce ménage de lui-même."),
+  r("codex-conversations", "Codex : conversations anciennes", "ia", "a-verifier", "Une conversation retirée ne peut plus être reprise (codex resume)."),
+  r("installateurs-telechargements", "Installateurs téléchargés il y a plus de 90 jours", "systeme", "a-verifier", "Il faudra retélécharger l’installateur pour réinstaller ce programme."),
+  r("playwright-anciennes", "Playwright : anciennes versions des navigateurs", "dev", "a-verifier", "Un projet resté sur une ancienne version de Playwright retéléchargera son navigateur au prochain « npx playwright install »."),
+  r("wsl-distributions", "WSL : distributions installées", "dev", "information", "Retirer une distribution est définitif : tout ce qui est dedans est perdu, sauf l’export. Clean ne le fait jamais ; les commandes sont à lancer vous-même dans PowerShell."),
+  r("windows-old", "Ancienne version de Windows (Windows.old)", "systeme", "information", "Sans elle, plus de retour à la version précédente. Windows la retire lui-même : Paramètres, Stockage, Fichiers temporaires.", "Ouvrir Stockage"),
   r("docker", "Docker Desktop : disque virtuel", "dev", "a-verifier", "Il grossit sans jamais rétrécir seul. Compacter rend l’espace libre sans rien retirer (Docker Desktop doit être quitté) ; retirer les données inutilisées (images sans nom, conteneurs arrêtés, cache de construction) est définitif, et les volumes n’en font jamais partie.", null, true),
 ];
 
@@ -144,6 +158,9 @@ interface Faux {
   partie?: number;
   lien?: boolean;
   virtuel?: { id: string; utilise: number | null; en_cours: boolean };
+  /** Dernière utilisation, en jours (distribution WSL, spec 035). */
+  utilise?: number;
+  commandes?: string[];
 }
 
 const U = String.raw`C:\Users\Utilisateur`;
@@ -167,7 +184,26 @@ let donnees: Record<string, Faux[]> = {
     { chemin: String.raw`${U}\.ollama\models\manifests\registry.ollama.ai\library\modele-b\latest`, libelle: "Modèle B", taille: 2 * GO, fichiers: 3, jours: 90 },
     { chemin: String.raw`${U}\.ollama\models\blobs`, libelle: "Couches partagées", taille: 1.1 * GO, fichiers: 2, jours: 90, information: true },
   ],
-  playwright: un(String.raw`${L}\ms-playwright`, 3.1 * GO, 3_136, 120),
+  playwright: [{ chemin: String.raw`${L}\ms-playwright\chromium-1255`, libelle: "chromium-1255", taille: 3.1 * GO, fichiers: 3_136, jours: 20 }],
+  "playwright-anciennes": [{ chemin: String.raw`${L}\ms-playwright\chromium-1200`, libelle: "chromium-1200", taille: 2.9 * GO, fichiers: 3_101, jours: 120 }],
+  "claude-conversations": [
+    { chemin: String.raw`${U}\.claude\projects\C--www-site\conversation-a.jsonl`, libelle: "conversation-a.jsonl", taille: 41 * MO, fichiers: 1, jours: 64 },
+    { chemin: String.raw`${U}\.claude\projects\C--www-projet-b\conversation-b.jsonl`, libelle: "conversation-b.jsonl", taille: 12 * MO, fichiers: 1, jours: 38 },
+  ],
+  "codex-conversations": [{ chemin: String.raw`${U}\.codex\sessions\2026\09\14\rollout-a.jsonl`, libelle: "rollout-a.jsonl", taille: 8 * MO, fichiers: 1, jours: 85 }],
+  "installateurs-telechargements": [{ chemin: String.raw`${U}\Downloads\Outil-setup.exe`, libelle: "Outil-setup.exe", taille: 182 * MO, fichiers: 1, jours: 210 }],
+  "wsl-distributions": [
+    {
+      chemin: String.raw`${L}\wsl\Debian\ext4.vhdx`,
+      libelle: "Debian (WSL\u00a02)",
+      taille: 2.4 * GO,
+      fichiers: 1,
+      jours: 160,
+      utilise: 160,
+      commandes: [String.raw`wsl --export Debian "$env:USERPROFILE\Desktop\Debian.tar"`, "wsl --unregister Debian"],
+    },
+  ],
+  "windows-old": [],
   "node-modules": [
     { chemin: String.raw`${U}\www\site\node_modules`, libelle: "site", taille: 1.8 * GO, fichiers: 98_320, jours: 40, projet: 12 },
     { chemin: String.raw`${U}\www\projet-c\node_modules`, libelle: "projet-c", taille: 1.2 * GO, fichiers: 59_523, jours: 200, projet: 210 },
@@ -233,6 +269,8 @@ function emplacement(f: Faux): EmplacementMesure {
     date: f.partie !== undefined ? il_y_a(f.partie) : null,
     lien: !!f.lien,
     virtuel: f.virtuel ? { ...f.virtuel, utilise: f.virtuel.utilise === null ? null : Math.floor(f.virtuel.utilise) } : null,
+    utilise_le: f.utilise !== undefined ? il_y_a(f.utilise) : null,
+    commandes: f.commandes ?? [],
   };
 }
 
@@ -702,6 +740,11 @@ export const api: Api = {
     noter("regler_delai", { jours });
     if (!reglages.delais.includes(jours)) throw `${jours} jours n’est pas un délai proposé.`;
     reglages.dormant_jours = jours;
+  },
+  async reglerConservation(jours) {
+    noter("regler_conservation", { jours });
+    if (!reglages.conservations.includes(jours)) throw `${jours} jours n’est pas une durée proposée.`;
+    reglages.conversations_jours = jours;
   },
   async reglerScanOuverture(actif) {
     noter("regler_scan_ouverture", { actif });

@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use clean_core::chemins;
 use clean_core::corbeille::{self, TAILLES_PROPOSEES};
-use clean_core::reglages::{DELAIS, DOSSIERS_MAX, Reglages};
+use clean_core::reglages::{CONSERVATIONS, DELAIS, DOSSIERS_MAX, Reglages};
 
 use crate::service::Service;
 
@@ -48,6 +48,9 @@ pub struct ReglagesVue {
     pub exclus: Vec<String>,
     pub dormant_jours: u32,
     pub delais: Vec<u32>,
+    /// Garder les conversations des IA (spec 035) : jours, 0 pour toujours, et les choix proposés.
+    pub conversations_jours: u32,
+    pub conservations: Vec<u32>,
     pub scan_rapide_ouverture: bool,
     /// Rappel quand le disque dépasse 90 % (spec 009).
     pub rappel: bool,
@@ -117,6 +120,8 @@ impl Service {
             exclus: r.exclus,
             dormant_jours: r.dormant_jours,
             delais: DELAIS.to_vec(),
+            conversations_jours: r.conversations_jours,
+            conservations: CONSERVATIONS.to_vec(),
             scan_rapide_ouverture: r.scan_rapide_ouverture,
             rappel: r.rappel,
             ne_plus_proposer: r.ne_plus_proposer,
@@ -196,6 +201,17 @@ impl Service {
         }
         self.changer_reglages(|r| {
             r.dormant_jours = jours;
+            Ok(())
+        })
+    }
+
+    /// Combien de jours garder les conversations de Claude Code et de Codex (spec 035).
+    pub fn regler_conservation(&self, jours: u32) -> Result<(), String> {
+        if !CONSERVATIONS.contains(&jours) {
+            return Err(format!("{jours} jours n’est pas une durée proposée."));
+        }
+        self.changer_reglages(|r| {
+            r.conversations_jours = jours;
             Ok(())
         })
     }

@@ -70,6 +70,10 @@ pub struct DisqueVirtuel {
 pub trait Registre {
     fn sous_cles(&self, cle: &str) -> Vec<String>;
     fn texte(&self, cle: &str, valeur: &str) -> Option<String>;
+    /// Valeur DWORD (version de WSL d'une distribution) ; aucune par défaut.
+    fn nombre(&self, _cle: &str, _valeur: &str) -> Option<u32> {
+        None
+    }
 }
 
 /// Le registre de l'utilisateur courant, en lecture seule.
@@ -82,6 +86,10 @@ impl Registre for RegistreReel {
 
     fn texte(&self, cle: &str, valeur: &str) -> Option<String> {
         win::texte_registre(win::Ruche::Utilisateur, cle, valeur)
+    }
+
+    fn nombre(&self, cle: &str, valeur: &str) -> Option<u32> {
+        win::dword_utilisateur(cle, valeur)
     }
 }
 
@@ -259,16 +267,51 @@ pub fn docker(env: Environnement<'_>, registre: &dyn Registre) -> Option<DisqueV
 /// Tous les disques virtuels de ce profil. Le registre n'est lu que pour le vrai profil ; un
 /// monde d'essai donne ses distributions par [`VARIABLE_ESSAI_LXSS`].
 pub fn disques(env: Environnement<'_>) -> Vec<DisqueVirtuel> {
-    let essai;
-    let registre: &dyn Registre = if profil_reel(env) {
-        &RegistreReel
+    avec_registre(env, |registre| {
+        let mut liste = distributions(registre);
+        liste.extend(docker(env, registre));
+        liste
+    })
+}
+
+fn avec_registre<T>(env: Environnement<'_>, faire: impl FnOnce(&dyn Registre) -> T) -> T {
+    if profil_reel(env) {
+        faire(&RegistreReel)
     } else {
-        essai = RegistreEssai::lire(&env(VARIABLE_ESSAI_LXSS).unwrap_or_default());
-        &essai
-    };
-    let mut liste = distributions(registre);
-    liste.extend(docker(env, registre));
-    liste
+        faire(&RegistreEssai::lire(&env(VARIABLE_ESSAI_LXSS).unwrap_or_default()))
+    }
+}
+
+/// Les distributions WSL, en information (règle `wsl-distributions`, spec 035) : leur disque,
+/// leur version de WSL, la distribution par défaut, la date de dernière écriture du disque, et
+/// les commandes pour la retirer vous-même. Clean ne lance jamais ces commandes.
+pub(crate) fn distributions_montrees(env: Environnement<'_>) -> Vec<Emplacement> {
+    avec_registre(env, |registre| {
+        let defaut = registre.texte(LXSS, "DefaultDistribution").map(|g| g.to_ascii_lowercase());
+        distributions(registre)
+            .into_iter()
+            .filter_map(|d| {
+                let guid = d.id.strip_prefix(PREFIXE_WSL)?.to_string();
+                let mut details = Vec::new();
+                if let Some(v) = registre.nombre(&format!(r"{LXSS}\{guid}"), "Version") {
+                    details.push(format!("WSL\u{a0}{v}"));
+                }
+                if defaut.as_deref() == Some(guid.to_ascii_lowercase().as_str()) {
+                    details.push("par défaut".to_string());
+                }
+                let libelle =
+                    if details.is_empty() { d.nom.clone() } else { format!("{} ({})", d.nom, details.join(", ")) };
+                let dossier = d.fichier.parent()?.to_path_buf();
+                Some(Emplacement {
+                    utilise_le: modifie(&d.fichier),
+                    commandes: crate::montrees::retirer_distribution(&d.nom),
+                    fichiers: vec![d.fichier],
+                    libelle: Some(libelle),
+                    ..Emplacement::simple(dossier, Methode::Fichiers)
+                })
+            })
+            .collect()
+    })
 }
 
 /// Les emplacements des règles `wsl` et `docker` du catalogue : un par disque.

@@ -1,0 +1,16 @@
+# Source : Claude Code, une conversation par fichier .jsonl dans %USERPROFILE%\.claude\projects\<projet> (code.claude.com/docs/settings : cleanupPeriodDays)
+id = "claude-conversations"
+famille = "ia"
+nom = "Claude Code : conversations anciennes"
+explication = "Historique de vos conversations avec Claude Code : il prend de la place et peut contenir des secrets collés (clés, mots de passe)."
+niveau = "a-verifier"
+consequence = "Une conversation retirée ne peut plus être reprise (/resume). Le réglage cleanupPeriodDays de ~/.claude/settings.json fait ce ménage de lui-même."
+methode = "contenu"
+emplacements = ['%USERPROFILE%\.claude\projects']
+programmes = ["claude.exe"]
+
+[decouper]
+profondeur = 2
+motif = "*.jsonl"
+dossiers = false
+conservation = true

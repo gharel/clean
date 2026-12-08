@@ -903,3 +903,7 @@ button.point:focus-visible, .constat:focus-visible { outline: 2px solid var(--ri
 /* Le temps écoulé est déjà dit sous la barre (chrono) : pas deux fois. */
 .doublons__etape .progres[data-mode="indetermine"] .progres__texte { display: none; }
 .chrono:empty { display: none; }
+/* Commandes à copier et à lancer vous-même (spec 035 et suivantes). */
+.enfant__commandes { margin-top: 6px; font-size: var(--text-xs); }
+.enfant__commandes summary { cursor: pointer; color: var(--muted-foreground); }
+.enfant__commandes pre, .bloc-commande pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--text-xs, 0.75rem); background: var(--muted); padding: 8px; border-radius: var(--radius); margin: 8px 0; }

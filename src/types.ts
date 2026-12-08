@@ -46,6 +46,10 @@ export interface EmplacementMesure {
   lien: boolean;
   /** Disque virtuel (spec 008). */
   virtuel?: VirtuelMesure | null;
+  /** Dernière utilisation (distribution WSL, spec 035). */
+  utilise_le?: number | null;
+  /** Commandes à copier et à lancer vous-même : Clean ne les lance jamais (spec 035). */
+  commandes?: string[];
 }
 
 export interface LigneMesure {
@@ -353,6 +357,9 @@ export interface ReglagesVue {
   exclus: string[];
   dormant_jours: number;
   delais: number[];
+  /** Garder les conversations des IA tant de jours ; 0 : toujours (spec 035). */
+  conversations_jours: number;
+  conservations: number[];
   scan_rapide_ouverture: boolean;
   /** Rappel quand le disque dépasse 90 % (spec 009) : une tâche planifiée de l’utilisateur. */
   rappel: boolean;
@@ -809,6 +816,7 @@ export interface Api {
   ajouterDossier(liste: ListeDossiers): Promise<boolean>;
   retirerDossier(liste: ListeDossiers, index: number): Promise<void>;
   reglerDelai(jours: number): Promise<void>;
+  reglerConservation(jours: number): Promise<void>;
   reglerScanOuverture(actif: boolean): Promise<void>;
   /** Spec 024 : à l’ouverture, le cœur ne contacte GitHub qu’avec votre accord. */
   verifierMiseAJourClean(ouverture: boolean): Promise<NouvelleVersion | null>;

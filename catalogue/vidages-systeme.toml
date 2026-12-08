@@ -1,0 +1,11 @@
+# Source : learn.microsoft.com, « Overview of memory dump file options for Windows »
+id = "vidages-systeme"
+famille = "systeme"
+nom = "Vidages mémoire du système"
+explication = "Copies de la mémoire écrites par Windows après un écran bleu ou un blocage du noyau, pour l'analyse d'un technicien."
+niveau = "information"
+consequence = "Ils ne servent qu'à analyser une panne passée. Windows les retire lui-même : Paramètres, Stockage, Fichiers temporaires."
+methode = "contenu"
+source = "vidages-systeme"
+lien = "ms-settings:storagesense"
+lien_texte = "Ouvrir Stockage"

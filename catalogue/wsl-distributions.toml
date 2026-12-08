@@ -1,0 +1,9 @@
+# Source : learn.microsoft.com/windows/wsl/basic-commands (wsl --export, wsl --unregister) ; registre HKCU\…\Lxss
+id = "wsl-distributions"
+famille = "dev"
+nom = "WSL : distributions installées"
+explication = "Chaque distribution Linux de WSL, avec la place de son disque et la date de sa dernière utilisation."
+niveau = "information"
+consequence = "Retirer une distribution est définitif : tout ce qui est dedans est perdu, sauf l'export. Clean ne le fait jamais ; les commandes sont à lancer vous-même dans PowerShell."
+methode = "contenu"
+source = "distributions-wsl"

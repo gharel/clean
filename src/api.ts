@@ -67,6 +67,7 @@ export const api: Api = {
   ajouterDossier: (liste) => invoke("ajouter_dossier", { liste }),
   retirerDossier: (liste, index) => invoke("retirer_dossier", { liste, index }),
   reglerDelai: (jours) => invoke("regler_delai", { jours }),
+  reglerConservation: (jours) => invoke("regler_conservation", { jours }),
   reglerScanOuverture: (actif) => invoke("regler_scan_ouverture", { actif }),
   verifierMiseAJourClean: (ouverture) => invoke("verifier_mise_a_jour_clean", { ouverture }),
   installerMiseAJourClean: (surAvancee) =>

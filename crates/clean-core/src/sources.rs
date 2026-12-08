@@ -32,7 +32,44 @@ pub(crate) fn resoudre(source: Source, regle: &Regle, env: Environnement<'_>) ->
         Source::LmStudio => racines.first().map(|r| lm_studio(r)).unwrap_or_default(),
         Source::Nvm => racines.first().map(|r| nvm(r, env)).unwrap_or_default(),
         Source::Wsl | Source::Docker => crate::virtuels::emplacements(source, env),
+        Source::Playwright => racines.iter().flat_map(|r| recentes(r)).collect(),
+        Source::DistributionsWsl => crate::virtuels::distributions_montrees(env),
+        Source::VidagesSysteme => env("SystemRoot").map(|r| vidages_systeme(Path::new(&r))).unwrap_or_default(),
     }
+}
+
+/// Pour chaque produit, la version la plus récente seulement (navigateurs de Playwright : les
+/// autres sont proposées par `anciennes-versions`, sans que rien soit compté deux fois).
+fn recentes(racine: &Path) -> Vec<Emplacement> {
+    let mut liste: Vec<Emplacement> = versions_par_produit(racine)
+        .into_values()
+        .filter_map(|mut versions| versions.pop())
+        .map(|(_, chemin, nom)| dossier_propose(chemin, nom))
+        .collect();
+    liste.sort_by(|a, b| a.libelle.cmp(&b.libelle));
+    liste
+}
+
+/// Vidages mémoire du système (information) : `MEMORY.DMP` dans le dossier de Windows, et les
+/// dossiers `Minidump` et `LiveKernelReports` entiers.
+pub(crate) fn vidages_systeme(windows: &Path) -> Vec<Emplacement> {
+    let mut liste = Vec::new();
+    let complet = windows.join("MEMORY.DMP");
+    if fichier_reel(&complet) {
+        let mut e =
+            Emplacement { fichiers: vec![complet], ..Emplacement::simple(windows.to_path_buf(), Methode::Fichiers) };
+        e.libelle = Some("Vidage complet (MEMORY.DMP)".into());
+        liste.push(e);
+    }
+    for (dossier, libelle) in [("Minidump", "Petits vidages (Minidump)"), ("LiveKernelReports", "Rapports du noyau")] {
+        let chemin = windows.join(dossier);
+        if dossier_reel(&chemin) {
+            let mut e = Emplacement::simple(chemin, Methode::Contenu);
+            e.libelle = Some(libelle.into());
+            liste.push(e);
+        }
+    }
+    liste
 }
 
 /// Les dossiers réels (ni liens ni jonctions) désignés par les emplacements de la règle, sans doublon.

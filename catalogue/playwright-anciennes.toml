@@ -1,0 +1,10 @@
+# Source : playwright.dev/docs/browsers ; chaque version de Playwright télécharge sa révision (chromium-1255…) et garde les anciennes
+id = "playwright-anciennes"
+famille = "dev"
+nom = "Playwright : anciennes versions des navigateurs"
+explication = "Révisions plus anciennes des navigateurs de Playwright, gardées à côté de la plus récente."
+niveau = "a-verifier"
+consequence = "Un projet resté sur une ancienne version de Playwright retéléchargera son navigateur au prochain « npx playwright install »."
+methode = "dossier"
+source = "anciennes-versions"
+emplacements = ['%PLAYWRIGHT_BROWSERS_PATH%', '%LOCALAPPDATA%\ms-playwright']

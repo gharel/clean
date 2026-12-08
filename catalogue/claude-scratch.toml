@@ -1,0 +1,16 @@
+# Source : Claude (application de bureau), espaces de travail temporaires dans %APPDATA%\Claude\scratch-workspaces\<compte>\<organisation>\scratch-AAAA-MM-JJ-*
+id = "claude-scratch"
+famille = "ia"
+nom = "Claude : espaces de travail temporaires de plus de 30 jours"
+explication = "Dossiers de travail que l'application Claude crée pour une tâche sans projet, plus touchés depuis 30 jours."
+niveau = "a-verifier"
+consequence = "Les fichiers produits dans ces tâches anciennes partent aussi : récupérables dans la corbeille."
+methode = "contenu"
+emplacements = ['%APPDATA%\Claude\scratch-workspaces']
+programmes = ["claude.exe"]
+
+[decouper]
+profondeur = 3
+motif = "scratch-*"
+fichiers = false
+age_min_jours = 30

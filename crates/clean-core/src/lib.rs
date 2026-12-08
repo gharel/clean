@@ -27,6 +27,7 @@ pub mod journal;
 pub mod logiciels;
 pub mod mesure;
 pub mod mft;
+pub mod montrees;
 pub mod outils;
 pub mod pilotes;
 pub mod powershell;

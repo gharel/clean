@@ -455,15 +455,6 @@ export function brancherProgrammes(surChargement: (n: number, anciennes: number,
   $("#cherche-programme").addEventListener("input", rendre);
   $("#tri-programmes").addEventListener("change", rendre);
   $("#filtre-usage").addEventListener("change", rendre);
-  $("#liste-securite").addEventListener("click", (e) => {
-    const b = (e.target as HTMLElement).closest<HTMLButtonElement>("[data-copier]");
-    if (!b?.dataset.copier) return;
-    const texte = document.getElementById(b.dataset.copier)?.textContent ?? "";
-    void navigator.clipboard
-      .writeText(texte)
-      .then(() => (b.textContent = "Commande copiée"))
-      .catch(() => (b.textContent = "Copie impossible : sélectionnez le texte"));
-  });
   const desinstaller = (e: Event) => {
     const d = (e.target as HTMLElement).closest<HTMLElement>("[data-dossier]");
     if (d?.dataset.dossier) {

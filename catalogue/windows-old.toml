@@ -1,0 +1,11 @@
+# Source : support.microsoft.com, « Supprimer votre version précédente de Windows »
+id = "windows-old"
+famille = "systeme"
+nom = "Ancienne version de Windows (Windows.old)"
+explication = "Copie de l'ancienne version de Windows, gardée après une mise à niveau pour pouvoir revenir en arrière ; Windows la retire seul au bout de quelques jours."
+niveau = "information"
+consequence = "Sans elle, plus de retour à la version précédente. Windows la retire lui-même : Paramètres, Stockage, Fichiers temporaires."
+methode = "contenu"
+emplacements = ['%SystemDrive%\Windows.old']
+lien = "ms-settings:storagesense"
+lien_texte = "Ouvrir Stockage"

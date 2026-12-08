@@ -77,6 +77,10 @@ function rendre() {
   delai.innerHTML = r.delais
     .map((j) => `<option value="${j}" ${j === r?.dormant_jours ? "selected" : ""}>${NOMS_DELAIS[j] ?? `${j} jours`}</option>`)
     .join("");
+  const conservation = $<HTMLSelectElement>("#conservation-conversations");
+  conservation.innerHTML = r.conservations
+    .map((j) => `<option value="${j}" ${j === r?.conversations_jours ? "selected" : ""}>${j === 0 ? "Toujours" : `${j}\u00a0jours`}</option>`)
+    .join("");
   $<HTMLInputElement>("#scan-ouverture").checked = r.scan_rapide_ouverture;
   $<HTMLInputElement>("#rappel").checked = r.rappel;
   rendreCorbeille(r.corbeille);
@@ -146,6 +150,10 @@ export function brancherReglages(surChangement: () => void) {
   $<HTMLSelectElement>("#delai-dormant").addEventListener("change", (ev) => {
     const jours = Number((ev.target as HTMLSelectElement).value);
     void modifier(() => api.reglerDelai(jours), "Le délai n’a pas changé");
+  });
+  $<HTMLSelectElement>("#conservation-conversations").addEventListener("change", (ev) => {
+    const jours = Number((ev.target as HTMLSelectElement).value);
+    void modifier(() => api.reglerConservation(jours), "La durée n’a pas changé");
   });
   $<HTMLInputElement>("#scan-ouverture").addEventListener("change", (ev) => {
     const actif = (ev.target as HTMLInputElement).checked;

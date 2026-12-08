@@ -78,9 +78,12 @@ fn noms(liste: &[Emplacement]) -> Vec<String> {
     l
 }
 
+/// Recule la modification et la création d'un fichier (un installateur téléchargé il y a longtemps).
 fn vieillir(chemin: &Path, jours: u64) {
+    use std::os::windows::fs::FileTimesExt;
     let date = SystemTime::now() - Duration::from_secs(jours * 86_400);
-    fs::File::options().write(true).open(chemin).unwrap().set_modified(date).unwrap();
+    let dates = fs::FileTimes::new().set_modified(date).set_created(date);
+    fs::File::options().write(true).open(chemin).unwrap().set_times(dates).unwrap();
 }
 
 #[test]
@@ -189,6 +192,7 @@ fn projets_ajoutes_et_dossiers_exclus() {
     let perimetre = Perimetre {
         projets: vec![projets.clone(), p.bac.dossier(r"Utilisateur\www")],
         exclus: vec![p.bac.chemin(r"Utilisateur\Archives"), p.bac.chemin(r"Utilisateur\AppData\Local\npm-cache")],
+        ..Perimetre::default()
     };
     let cibles = c.emplacements_dans(regle("rust-target"), &env, &perimetre);
     assert_eq!(libelles(&cibles), ["actif", "outil"], "projets ajoutés, sans l'exclu ni doublon");
@@ -198,6 +202,7 @@ fn projets_ajoutes_et_dossiers_exclus() {
     let dedans = Perimetre {
         projets: Vec::new(),
         exclus: vec![p.bac.chemin(r"Utilisateur\AppData\Local\npm-cache\_cacache\index-v5")],
+        ..Perimetre::default()
     };
     assert!(c.emplacements_dans(regle("npm"), &env, &dedans).is_empty());
 }
@@ -495,4 +500,144 @@ fn aucune_regle_dediee_n_en_chevauche_une_autre() {
             assert!(!dedans || exclu, "{id_b} ({b}) est dans {id_a} ({a})");
         }
     }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Spec 035 : conversations des IA, installateurs, Playwright, WSL et système
+// ---------------------------------------------------------------------------------------------
+
+fn avec_conservation(jours: Option<u32>) -> Perimetre {
+    Perimetre { conversations_jours: jours, ..Perimetre::default() }
+}
+
+#[test]
+fn conversations_de_claude_code_selon_la_conservation() {
+    let p = Profil::nouveau();
+    let projet = r"Utilisateur\.claude\projects\C--www-projet";
+    vieillir(&p.f(&format!(r"{projet}\vieille.jsonl"), 100), 45);
+    vieillir(&p.f(&format!(r"{projet}\semaine.jsonl"), 100), 8);
+    p.f(&format!(r"{projet}\aujourd-hui.jsonl"), 100);
+    // La mémoire du projet et les autres fichiers ne partent jamais.
+    vieillir(&p.f(&format!(r"{projet}\memory\MEMORY.md"), 10), 90);
+    vieillir(&p.f(&format!(r"{projet}\notes.txt"), 10), 90);
+    let c = p.catalogue();
+    let env = p.env.clone();
+    let env = move |n: &str| env.get(n).cloned();
+    let regle = c.regle("claude-conversations").unwrap();
+    assert_eq!(regle.niveau, Niveau::AVerifier, "jamais coché d'office");
+    let par_defaut = c.emplacements(regle, &env);
+    assert_eq!(libelles(&par_defaut), ["vieille.jsonl"], "30 jours par défaut");
+    assert!(par_defaut.iter().all(|e| e.methode == Methode::Fichiers));
+    let semaine = c.emplacements_dans(regle, &env, &avec_conservation(Some(7)));
+    assert_eq!(libelles(&semaine), ["semaine.jsonl", "vieille.jsonl"]);
+    // Jamais une conversation du jour, même au plus court.
+    let jour = c.emplacements_dans(regle, &env, &avec_conservation(Some(1)));
+    assert!(!libelles(&jour).contains(&"aujourd-hui.jsonl".to_string()));
+    // « Toujours » : rien n'est proposé.
+    assert!(c.emplacements_dans(regle, &env, &avec_conservation(Some(0))).is_empty());
+}
+
+#[test]
+fn conversations_de_codex_rangees_par_date_et_archivees() {
+    let p = Profil::nouveau();
+    vieillir(&p.f(r"Utilisateur\.codex\sessions\2026\09\01\rollout-a.jsonl", 100), 90);
+    p.f(r"Utilisateur\.codex\sessions\2026\12\08\rollout-b.jsonl", 100);
+    vieillir(&p.f(r"Utilisateur\.codex\archived_sessions\rollout-c.jsonl.zst", 100), 60);
+    vieillir(&p.f(r"Utilisateur\.codex\auth.json", 10), 90);
+    let c = p.catalogue();
+    assert_eq!(libelles(&p.emplacements(&c, "codex-conversations")), ["rollout-a.jsonl", "rollout-c.jsonl.zst"]);
+    // Même dossier par CODEX_HOME : rien n'est compté deux fois.
+    let codex = chemins_sans_prefixe(&p.bac.chemin(r"Utilisateur\.codex")).display().to_string();
+    let p = p.avec("CODEX_HOME", codex);
+    let c = p.catalogue();
+    assert_eq!(p.emplacements(&c, "codex-conversations").len(), 2);
+}
+
+#[test]
+fn espaces_de_travail_temporaires_de_claude() {
+    let p = Profil::nouveau();
+    let racine = r"Utilisateur\AppData\Roaming\Claude\scratch-workspaces\compte\organisation";
+    vieillir(&p.f(&format!(r"{racine}\scratch-2026-09-01-abc\rapport.md"), 100), 60);
+    p.f(&format!(r"{racine}\scratch-2026-12-08-def\rapport.md"), 100);
+    vieillir(&p.f(&format!(r"{racine}\autre\x.md"), 100), 60);
+    let c = p.catalogue();
+    assert_eq!(libelles(&p.emplacements(&c, "claude-scratch")), ["scratch-2026-09-01-abc"]);
+}
+
+#[test]
+fn installateurs_anciens_de_telechargements_seulement() {
+    let p = Profil::nouveau();
+    let dl = p.bac.dossier(r"Utilisateur\Downloads");
+    let p = p.avec("TELECHARGEMENTS", chemins_sans_prefixe(&dl).display().to_string());
+    vieillir(&p.f(r"Utilisateur\Downloads\vieux-setup.exe", 100), 120);
+    vieillir(&p.f(r"Utilisateur\Downloads\Outil.MSI", 100), 120);
+    p.f(r"Utilisateur\Downloads\recent-setup.exe", 100);
+    vieillir(&p.f(r"Utilisateur\Downloads\photos.zip", 100), 120);
+    vieillir(&p.f(r"Utilisateur\Downloads\rangement\ancien.exe", 100), 120);
+    let mut p = p;
+    // Comme sur un vrai PC : le dossier Téléchargements lui-même est protégé.
+    p.interdits.ajouter_exact(&dl);
+    let c = p.catalogue();
+    let trouves = p.emplacements(&c, "installateurs-telechargements");
+    assert_eq!(libelles(&trouves), ["Outil.MSI", "vieux-setup.exe"]);
+    for e in &trouves {
+        let ap = apercu::preparer(e, &[], &p.interdits).unwrap();
+        assert_eq!(ap.elements.len(), 1);
+        assert!(!ap.elements[0].dossier, "un fichier, jamais le dossier Téléchargements");
+    }
+}
+
+#[test]
+fn playwright_garde_la_revision_la_plus_recente() {
+    let p = Profil::nouveau();
+    let pw = r"Utilisateur\AppData\Local\ms-playwright";
+    for nom in ["chromium-1200", "chromium-1255", "chromium_headless_shell-1255", "firefox-1490", "winldd-1007"] {
+        p.f(&format!(r"{pw}\{nom}\x"), 100);
+    }
+    p.f(&format!(r"{pw}\.links\y"), 10);
+    let c = p.catalogue();
+    assert_eq!(
+        libelles(&p.emplacements(&c, "playwright")),
+        ["chromium-1255", "chromium_headless_shell-1255", "firefox-1490", "winldd-1007"]
+    );
+    assert_eq!(libelles(&p.emplacements(&c, "playwright-anciennes")), ["chromium-1200"]);
+}
+
+#[test]
+fn distributions_wsl_montrees_avec_les_commandes() {
+    let p = Profil::nouveau();
+    let base = p.bac.dossier(r"Utilisateur\WSL\Ubuntu");
+    p.f(r"Utilisateur\WSL\Ubuntu\ext4.vhdx", 1000);
+    let guid = "{12345678-1234-1234-1234-123456789abc}";
+    let lxss = format!("{guid}|Ubuntu|{}|", chemins_sans_prefixe(&base).display());
+    let p = p.avec("CLEAN_ESSAI_LXSS", lxss);
+    let c = p.catalogue();
+    assert_eq!(c.regle("wsl-distributions").unwrap().niveau, Niveau::Information);
+    let trouves = p.emplacements(&c, "wsl-distributions");
+    assert_eq!(libelles(&trouves), ["Ubuntu"]);
+    assert!(trouves[0].utilise_le.is_some());
+    assert_eq!(trouves[0].commandes.len(), 2);
+    assert!(trouves[0].commandes[0].starts_with("wsl --export Ubuntu "));
+    assert_eq!(trouves[0].commandes[1], "wsl --unregister Ubuntu");
+}
+
+#[test]
+fn windows_old_et_vidages_du_systeme_en_information() {
+    let p = Profil::nouveau();
+    let racine = chemins_sans_prefixe(&p.bac.dossier("Systeme")).display().to_string();
+    let windows = chemins_sans_prefixe(&p.bac.dossier(r"Systeme\Windows")).display().to_string();
+    let p = p.avec("SystemDrive", racine).avec("SystemRoot", windows);
+    p.f(r"Systeme\Windows.old\Windows\x", 100);
+    p.f(r"Systeme\Windows\MEMORY.DMP", 100);
+    p.f(r"Systeme\Windows\Minidump\120826-01.dmp", 100);
+    p.f(r"Systeme\Windows\notepad.exe", 100);
+    let c = p.catalogue();
+    for id in ["windows-old", "vidages-systeme"] {
+        let r = c.regle(id).unwrap();
+        assert_eq!(r.niveau, Niveau::Information, "{id}");
+        assert_eq!(r.lien.as_deref(), Some("ms-settings:storagesense"));
+    }
+    assert_eq!(noms(&p.emplacements(&c, "windows-old")), ["Windows.old"]);
+    let vidages = p.emplacements(&c, "vidages-systeme");
+    assert_eq!(libelles(&vidages), ["Petits vidages (Minidump)", "Vidage complet (MEMORY.DMP)"]);
 }

@@ -1,0 +1,22 @@
+# Source : Codex (OpenAI), conversations rollout-*.jsonl dans %CODEX_HOME%\sessions\AAAA\MM\JJ et archived_sessions
+id = "codex-conversations"
+famille = "ia"
+nom = "Codex : conversations anciennes"
+explication = "Historique de vos conversations avec Codex : il prend de la place et peut contenir des secrets collés (clés, mots de passe)."
+niveau = "a-verifier"
+consequence = "Une conversation retirée ne peut plus être reprise (codex resume)."
+methode = "contenu"
+emplacements = [
+  '%CODEX_HOME%\sessions',
+  '%CODEX_HOME%\archived_sessions',
+  '%USERPROFILE%\.codex\sessions',
+  '%USERPROFILE%\.codex\archived_sessions',
+]
+programmes = ["codex.exe"]
+
+[decouper]
+profondeur = 4
+motif = "rollout-*"
+dossiers = false
+recursif = true
+conservation = true

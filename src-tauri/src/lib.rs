@@ -283,6 +283,11 @@ async fn regler_delai(jours: u32, etat: State<'_, Etat>) -> Result<(), String> {
 }
 
 #[tauri::command]
+async fn regler_conservation(jours: u32, etat: State<'_, Etat>) -> Result<(), String> {
+    a_part(&etat, move |s| s.regler_conservation(jours)).await
+}
+
+#[tauri::command]
 async fn regler_scan_ouverture(actif: bool, etat: State<'_, Etat>) -> Result<(), String> {
     a_part(&etat, move |s| s.regler_scan_ouverture(actif)).await
 }
@@ -605,6 +610,7 @@ pub fn lancer() {
             ajouter_dossier,
             retirer_dossier,
             regler_delai,
+            regler_conservation,
             regler_scan_ouverture,
             regler_rappel,
             agrandir_corbeille,

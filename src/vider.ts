@@ -240,6 +240,10 @@ function emplacementHTML(r: RegleVue, groupe: EmplacementMesure[]): string {
     e.projet_modifie ? `<span>Projet modifié le ${date(e.projet_modifie)}</span>` : "",
     e.dormant ? `<span class="ui-badge ui-badge--warning">Projet dormant, coché d’office</span>` : "",
     e.date ? `<span>Dernière partie le ${date(e.date)}</span>` : "",
+    e.utilise_le ? `<span>Dernière utilisation le ${date(e.utilise_le)}</span>` : "",
+    e.utilise_le && Date.now() / 1000 - e.utilise_le > 90 * 86400
+      ? `<span class="ui-badge ui-badge--warning">Inutilisée depuis plus de 90\u00a0jours</span>`
+      : "",
     e.information && r.niveau !== "information" ? "<span>Gardé\u00a0: partagé ou en usage</span>" : "",
     v
       ? `<span>Utilisé à l’intérieur\u00a0: ${
@@ -266,9 +270,12 @@ function emplacementHTML(r: RegleVue, groupe: EmplacementMesure[]): string {
       ? `<button type="button" class="ui-btn ui-btn--outline ui-btn--sm" data-lien="${r.id}" data-lien-cle="${echapper(e.cle)}" aria-label="${echapper(r.lien_texte)} : ${echapper(nom)}">${echapper(r.lien_texte)}</button>`
       : "";
   const dossier = `<button type="button" class="ui-btn ui-btn--ghost ui-btn--icon" data-emplacement="${r.id}" data-emplacement-cle="${echapper(e.cle)}" aria-label="Ouvrir le dossier de ${echapper(nom)}" title="Ouvrir le dossier\u00a0: ${echapper(e.chemin)}">${I.dossier}</button>`;
+  const commandes = e.commandes?.length
+    ? `<details class="enfant__commandes"><summary>Commandes pour la retirer vous-même</summary><p class="ui-note">À lancer dans PowerShell. Définitif\u00a0: tout ce qui n’est pas exporté est perdu. Clean ne les lance jamais.</p><pre id="cmd-${echapper(e.cle)}">${echapper(e.commandes.join("\n"))}</pre><button type="button" class="ui-btn ui-btn--outline ui-btn--sm" data-copier="cmd-${echapper(e.cle)}">Copier les commandes</button></details>`
+    : "";
   return `<li class="enfant">
     ${caseHTML}
-    <div class="enfant__corps"><span class="enfant__nom">${echapper(nom)}</span>${meta ? `<span class="enfant__meta">${meta}</span>` : ""}</div>
+    <div class="enfant__corps"><span class="enfant__nom">${echapper(nom)}</span>${meta ? `<span class="enfant__meta">${meta}</span>` : ""}${commandes}</div>
     <div class="enfant__droite"><span class="enfant__chiffre"><span class="chiffre">${taille(somme(groupe))}</span>${dossier}</span>${lien}${virtuel}</div>
   </li>`;
 }

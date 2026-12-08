@@ -94,6 +94,12 @@ pub struct EmplacementMesure {
     /// Disque virtuel (spec 008).
     #[serde(default)]
     pub virtuel: Option<VirtuelMesure>,
+    /// Dernière utilisation (distribution WSL, spec 035).
+    #[serde(default)]
+    pub utilise_le: Option<u64>,
+    /// Commandes à copier et à lancer vous-même (spec 035) : Clean ne les lance jamais.
+    #[serde(default)]
+    pub commandes: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -456,7 +462,11 @@ impl Service {
     /// Ce que les réglages changent au catalogue : dossiers de projets et dossiers exclus.
     pub fn perimetre(&self) -> Perimetre {
         let r = self.reglages.lock().map(|r| r.clone()).unwrap_or_default();
-        Perimetre { projets: r.projets.iter().map(PathBuf::from).collect(), exclus: r.exclus() }
+        Perimetre {
+            projets: r.projets.iter().map(PathBuf::from).collect(),
+            exclus: r.exclus(),
+            conversations_jours: Some(r.conversations_jours),
+        }
     }
 
     pub fn catalogue(&self) -> Vec<RegleVue> {
@@ -515,6 +525,8 @@ impl Service {
                             date: e.date,
                             lien: e.lien.is_some() || regle.lien.is_some(),
                             virtuel: e.virtuel.as_ref().and_then(|id| virtuels.iter().find(|v| &v.id == id).cloned()),
+                            utilise_le: e.utilise_le,
+                            commandes: e.commandes.clone(),
                         }
                     })
                     .collect();

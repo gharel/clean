@@ -1,6 +1,6 @@
 # 035 : catalogue, conversations des IA, installateurs, Playwright, WSL et système
 
-- Statut : proposée le 8 décembre 2026
+- Statut : codée le 8 décembre 2026 (proposée le même jour). Écarts : voir les notes de livraison.
 - Étape : 4 (docs/PLAN.md § 6)
 - Contexte : spec 003 (catalogue), spec 021 (anciennes versions), spec 028 (`explication`), ADR 0004 (catalogue en données), spec 034 (secrets dans les conversations)
 
@@ -81,4 +81,10 @@ Huit nouvelles règles, demandées le 8 décembre 2026. Les conversations des ou
 
 ## Notes de livraison
 
-(à remplir)
+- Moteur : `Decouper` gagne `motifs` (noms simples, une `*` au plus), `recursif` et `conservation` (âge pris dans le réglage, jamais moins d'un jour : les conversations des 24 dernières heures ne sont jamais proposées) ; `Emplacement` gagne `utilise_le` et `commandes`. Âge d'un fichier : la plus récente des dates de création et de modification.
+- Le réglage s'appelle `conversations_jours` dans `reglages.json` (choix fermés `CONSERVATIONS` : 7, 30, 90, 180, 0 pour « Toujours ») ; « Toujours » laisse les deux règles vides, donc masquées.
+- `playwright` garde désormais la plus récente révision de chaque navigateur, `playwright-anciennes` les autres : rien n'est compté deux fois.
+- Les commandes des distributions WSL sont écrites pour PowerShell (`$env:USERPROFILE`, pas `%USERPROFILE%`). Elles sont construites dans `montrees.rs`, module qui ne lance rien (test qui lit la source), et copiées par le bouton commun « Copier » (`src/copier.ts`).
+- Le lien de `windows-old` et `vidages-systeme` est `ms-settings:storagesense` (« Ouvrir Stockage »), déjà permis par `lien_permis` : `outils.rs` n'a pas changé.
+- Le badge « Contient un secret » des conversations vient avec la spec 034.
+- Restent avec l'utilisateur : l'aperçu des conversations relu avant tout vidage, la liste des distributions comparée à `wsl -l -v`, et `chrono_catalogue` sur ce PC.
