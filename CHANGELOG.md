@@ -2,6 +2,10 @@
 
 Ce qui change pour vous, version par version. Les versions sont publiées sur la page [Releases](https://github.com/gharel/clean/releases) du dépôt.
 
+## 0.12.1 (9 décembre 2026)
+
+- **Libellés sur une ligne** : les filtres en pastilles et les badges ne se coupent plus au milieu d'un mot quand il y a de la place ; faute de place, c'est la pastille entière qui passe à la ligne.
+
 ## 0.12.0 (9 décembre 2026)
 
 - **Plus de fenêtre qui bloque** : dans Dépôts git et Démarrage, l'aperçu s'affiche dans l'écran lui-même, avec ses étapes ; vous pouvez changer d'écran et revenir, il est toujours là. Le geste validé se suit dans « Activités ». Retirer une entrée de démarrage se confirme dans sa ligne.
