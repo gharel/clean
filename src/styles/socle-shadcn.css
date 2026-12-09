@@ -425,13 +425,16 @@ body {
   align-items: center;
   gap: 4px;
   width: fit-content;
-  white-space: nowrap;
   padding: 2px 8px;
   border: 1px solid transparent;
   border-radius: var(--radius-pastille);
   background: var(--primary);
   color: var(--primary-foreground);
   font: 500 var(--text-xs) / 1.33 var(--font-sans);
+}
+/* Badge sur une ligne dès qu'il y a de la place ; en très petit écran, il peut passer sur deux. */
+@media (min-width: 600px) {
+  .ui-badge { white-space: nowrap; }
 }
 .ui-badge svg {
   width: 12px;
