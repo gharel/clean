@@ -425,6 +425,7 @@ body {
   align-items: center;
   gap: 4px;
   width: fit-content;
+  white-space: nowrap;
   padding: 2px 8px;
   border: 1px solid transparent;
   border-radius: var(--radius-pastille);
@@ -461,6 +462,9 @@ body {
 /* ---------- Onglets / choix exclusif (TabsList shadcn) ---------- */
 .ui-tabs {
   display: inline-flex;
+  /* Faute de place, un choix entier passe à la ligne, jamais un mot. */
+  flex-wrap: wrap;
+  max-width: 100%;
   align-items: stretch;
   gap: 0;
   padding: 3px;
@@ -474,8 +478,9 @@ body {
 }
 .ui-tabs__trigger {
   display: inline-flex;
-  flex: 1 1 0;
+  flex: 1 1 auto;
   align-items: center;
+  white-space: nowrap;
   justify-content: center;
   gap: 6px;
   min-height: calc(var(--control-h) - 6px);
