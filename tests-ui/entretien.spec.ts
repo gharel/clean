@@ -249,7 +249,7 @@ test.describe("Programmes (spec 010)", () => {
     for (const c of await cases.all()) await expect(c).not.toBeChecked();
     await expect(d).toContainText("Contient vos données");
     await expect(d).toContainText(String.raw`C:\ProgramData\VideoLAN`);
-    const apercu = d.getByRole("button", { name: "Voir l’aperçu" });
+    const apercu = d.getByRole("button", { name: "Retirer les fichiers laissés" });
     await expect(apercu).toBeDisabled();
     await d.getByRole("checkbox", { name: /AppData\\Local\\VideoLAN/ }).check();
     await expect(apercu).toBeEnabled();
@@ -437,14 +437,16 @@ test.describe("Régler toutes les entrées (spec 036)", () => {
     await expect(lanceur).toContainText("Windows demandera l’autorisation");
     const inter = lanceur.getByRole("switch");
     await inter.click();
-    const dlg = page.locator("#dlg-reglage");
+    const dlg = page.locator("#apercu-demarrage");
     await expect(dlg).toBeVisible();
-    await expect(dlg.getByRole("heading")).toHaveText("Désactiver Lanceur de jeux\u00a0?");
+    await expect(dlg.getByRole("heading")).toHaveText("Désactiver Lanceur de jeux");
     await expect(dlg).toContainText("Windows va demander l’autorisation");
     await expect(inter).toBeChecked();
-    expect(await axe(page, "#dlg-reglage")).toEqual([]);
+    await expect(page.locator("dialog[open]")).toHaveCount(0);
+    expect(await axe(page, "#ecran-demarrage")).toEqual([]);
     await dlg.getByRole("button", { name: "Désactiver l’entrée" }).click();
     await expect(dlg).toBeHidden();
+    await expect(page.locator('#activites [data-activite="demarrage"]')).toContainText("Fait");
     await expect(page.locator("#statut-demarrage")).toContainText("1 entrée désactivée. Noté au journal.");
     await expect(page.locator('.entree[data-id="hklm-run:Lanceur"]').getByRole("switch")).not.toBeChecked();
     expect((await appels(page)).filter((a) => a.commande === "regler_demarrage_eleve").map((a) => a.args)).toEqual([
@@ -452,7 +454,7 @@ test.describe("Régler toutes les entrées (spec 036)", () => {
     ]);
     // « Tout réactiver » remet ce que Clean a désactivé.
     await page.getByRole("button", { name: "Tout réactiver (1)" }).click();
-    await page.locator("#dlg-reglage").getByRole("button", { name: "Réactiver les entrées" }).click();
+    await page.locator("#apercu-demarrage").getByRole("button", { name: "Réactiver les entrées" }).click();
     await expect(page.locator("#statut-demarrage")).toContainText("1 entrée réactivée");
     await expect(page.getByRole("button", { name: /Tout réactiver/ })).toHaveCount(0);
     expect(erreurs).toEqual([]);
@@ -461,8 +463,8 @@ test.describe("Régler toutes les entrées (spec 036)", () => {
   test("désactiver les entrées conseillées : aperçu, une seule invite, résultat", async ({ page }) => {
     await page.goto("/?scenario=demarrage-tout#demarrage");
     await page.getByRole("button", { name: "Désactiver les entrées conseillées (5)" }).click();
-    const dlg = page.locator("#dlg-reglage");
-    await expect(dlg.getByRole("heading")).toHaveText("Désactiver 5 entrées conseillées\u00a0?");
+    const dlg = page.locator("#apercu-demarrage");
+    await expect(dlg.getByRole("heading")).toHaveText("Désactiver 5 entrées conseillées");
     await expect(dlg.locator(".reglage__liste li")).toHaveCount(5);
     await expect(dlg.locator(".reglage__liste")).toContainText("autorisation de Windows");
     await expect(dlg).toContainText("une seule fois pour toutes");
@@ -477,7 +479,7 @@ test.describe("Régler toutes les entrées (spec 036)", () => {
     await page.goto("/?scenario=uac-refusee#demarrage");
     const tache = page.locator('.entree[data-id="tache:\\\\Exemple\\\\MiseAJour"]');
     await tache.getByRole("switch").click();
-    await page.locator("#dlg-reglage").getByRole("button", { name: "Désactiver l’entrée" }).click();
+    await page.locator("#apercu-demarrage").getByRole("button", { name: "Désactiver l’entrée" }).click();
     await expect(page.locator("#statut-demarrage")).toContainText("Invite de Windows refusée");
     await expect(page.locator("#statut-demarrage .ui-alert--attention")).toHaveCount(0);
     await expect(tache.getByRole("switch")).toBeChecked();
@@ -490,7 +492,7 @@ test.describe("Régler toutes les entrées (spec 036)", () => {
     await expect(rappel).toContainText("Windows a refusé");
     await expect(rappel.getByRole("switch")).toBeChecked();
     await rappel.getByRole("button", { name: "Réessayer avec l’invite de Windows" }).click();
-    await page.locator("#dlg-reglage").getByRole("button", { name: "Désactiver l’entrée" }).click();
+    await page.locator("#apercu-demarrage").getByRole("button", { name: "Désactiver l’entrée" }).click();
     await expect(page.locator("#statut-demarrage")).toContainText("1 entrée désactivée");
     expect((await appels(page)).filter((a) => a.commande === "regler_demarrage_eleve").map((a) => a.args)).toEqual([
       { ids: ["tache:\\Exemple\\Rappel"], activer: false },
@@ -969,7 +971,7 @@ test.describe("Visuels (spec 017)", () => {
     // Un lot qui tient dans la corbeille : le cache npm seul (spec 028 : « Se recrée seul » est coché d’office).
     await page.getByRole("button", { name: "Tout décocher" }).click();
     await page.getByLabel("Cocher Cache npm").check();
-    await page.locator("#barre-action").getByRole("button", { name: "Voir l’aperçu" }).click();
+    await page.locator("#barre-action").getByRole("button", { name: "Lancer le nettoyage" }).click();
     await expect(page.locator("#apercu-valider")).toBeEnabled();
     await expect(page.locator('#apercu-frise [aria-current="step"]')).toContainText("Aperçu");
     expect(await nom(page, ".apercu-corbeille .g-jauge")).toContain("de ce lot");
@@ -998,7 +1000,7 @@ test.describe("Visuels (spec 017)", () => {
       // Un lot qui tient dans la corbeille : le cache npm seul (spec 028 : « Se recrée seul » est coché d’office).
       await page.getByRole("button", { name: "Tout décocher" }).click();
       await page.getByLabel("Cocher Cache npm").check();
-      await page.locator("#barre-action").getByRole("button", { name: "Voir l’aperçu" }).click();
+      await page.locator("#barre-action").getByRole("button", { name: "Lancer le nettoyage" }).click();
       await expect(page.locator("#apercu-valider")).toBeEnabled();
       expect(await deborde(page)).toBe(false);
       expect(await axe(page, "#dlg-apercu")).toEqual([]);
@@ -1286,13 +1288,15 @@ test.describe("Entrées de démarrage orphelines (spec 032)", () => {
     const ligne = page.locator('.entree[data-id="hkcu-run:Ancien lecteur"]');
     await expect(ligne).toContainText("Programme introuvable");
     await ligne.getByRole("button", { name: "Retirer l’entrée…" }).click();
-    const dlg = page.locator("#dlg-retrait");
+    // Confirmé dans la ligne, sans fenêtre (spec 038).
+    const dlg = ligne.locator("[data-confirmer]");
     await expect(dlg).toBeVisible();
+    await expect(page.locator("dialog[open]")).toHaveCount(0);
     await expect(dlg).toContainText("Clean garde de quoi la remettre");
     await expect(dlg).toContainText("lecteur.exe");
-    expect(await axe(page, "#dlg-retrait")).toEqual([]);
-    await dlg.getByRole("button", { name: "Retirer l’entrée" }).click();
-    await expect(dlg).toBeHidden();
+    await expect(dlg.getByRole("button", { name: "Retirer l’entrée", exact: true })).toBeFocused();
+    expect(await axe(page, "#liste-demarrage")).toEqual([]);
+    await dlg.getByRole("button", { name: "Retirer l’entrée", exact: true }).click();
     await expect(page.locator("#statut-demarrage")).toContainText("Clean garde de quoi la remettre");
     await expect(page.locator('.entree[data-id="hkcu-run:Ancien lecteur"]')).toHaveCount(0);
     expect((await appels(page)).find((a) => a.commande === "retirer_demarrage")?.args).toEqual({ id: "hkcu-run:Ancien lecteur" });
@@ -1307,11 +1311,11 @@ test.describe("Entrées de démarrage orphelines (spec 032)", () => {
 
   test("programme revenu : rien n’est retiré, l’écran dit pourquoi", async ({ page }) => {
     await page.goto("/?scenario=demarrage-orphelines#demarrage");
-    await page.locator('.entree[data-id="hkcu-run:Outil revenu"]').getByRole("button", { name: "Retirer l’entrée…" }).click();
-    await page.locator("#dlg-retrait").getByRole("button", { name: "Retirer l’entrée" }).click();
-    await expect(page.locator("#dlg-retrait")).toContainText("Le programme est de nouveau là");
-    await page.locator("#dlg-retrait").getByRole("button", { name: "Fermer" }).click();
-    await expect(page.locator('.entree[data-id="hkcu-run:Outil revenu"]')).toBeVisible();
+    const ligne = page.locator('.entree[data-id="hkcu-run:Outil revenu"]');
+    await ligne.getByRole("button", { name: "Retirer l’entrée…" }).click();
+    await ligne.getByRole("button", { name: "Retirer l’entrée", exact: true }).click();
+    await expect(ligne).toContainText("Le programme est de nouveau là");
+    await expect(ligne).toBeVisible();
   });
 
   test("tout le PC et tâches : la commande seulement, à copier ; un disque débranché n’est jamais introuvable", async ({ page, context }) => {
@@ -1347,8 +1351,8 @@ test.describe("Entrées de démarrage orphelines (spec 032)", () => {
   }
 });
 
-test.describe("Dépôts git (spec 033)", () => {
-  test("toutes les sortes d’état : seules les copies fusionnées sont cochées, les raisons dites", async ({ page }) => {
+test.describe("Dépôts git (specs 033 et 038)", () => {
+  test("toutes les sortes d’état : tout ce qui est fusionné coché d’office, le reste replié avec sa raison", async ({ page }) => {
     const erreurs = erreursConsole(page);
     await page.goto("/?scenario=depots#depots");
     const liste = page.locator("#liste-depots");
@@ -1357,38 +1361,83 @@ test.describe("Dépôts git (spec 033)", () => {
     await expect(page.getByLabel("Cocher tache-rapide")).toBeChecked();
     await expect(page.getByLabel("Cocher export-pdf")).toBeChecked();
     await expect(page.getByLabel("Cocher ancienne-tache")).toBeChecked();
-    await expect(page.getByLabel("Cocher la branche claude/menu-mobile")).not.toBeChecked();
+    await expect(page.getByLabel("Cocher la branche claude/menu-mobile")).toBeChecked();
     await expect(page.getByLabel("Cocher brouillon")).toHaveCount(0);
     await expect(page.getByLabel("Cocher refonte")).toHaveCount(0);
     await expect(page.getByLabel("Cocher la branche codex/tri-liste")).toHaveCount(0);
-    await expect(liste).toContainText("3 fichiers modifiés");
+    const nonProposes = page.locator('[data-depot] .depot__non-proposes').filter({ hasText: "Non proposés (4)" });
+    await expect(nonProposes).toHaveCount(1);
+    await nonProposes.locator("summary").click();
+    await expect(nonProposes).toContainText("3 fichiers modifiés");
+    await expect(nonProposes).toContainText("Verrouillée par git worktree lock");
     await expect(liste).toContainText("En cours\u00a0: touchée");
-    await expect(liste).toContainText("Verrouillée par git worktree lock");
+    await expect(page.locator(".depots__en-ordre > summary")).toContainText("Dépôts en ordre (1)");
     await expect(liste).toContainText("Pas de branche par défaut trouvée");
-    await expect(page.locator("#depots-action-texte")).toContainText("3 éléments cochés");
+    // Les dépôts à retirer d'abord, par place à rendre.
+    await expect(liste.locator(":scope > .depot h2")).toHaveText(["projet-b", "projet-a"]);
+    await expect(page.locator("#depots-barre")).toContainText("5 éléments cochés");
     expect(await axe(page)).toEqual([]);
     expect(erreurs).toEqual([]);
   });
 
-  test("aperçu, clés envoyées, journal et « Remettre la branche » ; le Bilan reprend la place", async ({ page }) => {
+  test("barre de sélection, filtres, par dépôt, recherche, réinitialiser ; choix retenus", async ({ page }) => {
+    await page.goto("/?scenario=depots#depots");
+    const barre = page.locator("#depots-barre");
+    await barre.getByRole("button", { name: "Tout décocher" }).click();
+    await expect(barre).toContainText("0 élément coché");
+    await expect(barre.getByRole("button", { name: "Retirer les copies et branches" })).toBeDisabled();
+    await page.locator('[data-depot]').filter({ hasText: "projet-a" }).first().getByRole("button", { name: "Cocher ce dépôt", exact: true }).click();
+    await expect(barre).toContainText("3 éléments cochés");
+    await page.getByRole("button", { name: /^Branches/ }).click();
+    await expect(page.getByRole("button", { name: /^Branches/ })).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByLabel("Cocher tache-rapide")).toHaveCount(0);
+    await barre.getByRole("button", { name: "Tout cocher" }).click();
+    await expect(barre).toContainText("4 éléments cochés");
+    await page.getByRole("button", { name: /^Tout/ }).first().click();
+    await page.getByLabel("Chercher un dépôt").fill("projet-b");
+    await expect(page.locator("#liste-depots > .depot")).toHaveCount(1);
+    await page.getByLabel("Chercher un dépôt").fill("");
+    // Retenus d'une lecture à l'autre.
+    await page.getByRole("button", { name: "Relire les dépôts" }).click();
+    await expect(page.getByLabel("Cocher export-pdf")).not.toBeChecked();
+    await expect(barre).toContainText("4 éléments cochés");
+    await barre.getByRole("button", { name: "Réinitialiser" }).click();
+    await expect(barre).toContainText("5 éléments cochés");
+    await expect(barre.getByRole("button", { name: "Réinitialiser" })).toBeDisabled();
+  });
+
+  test("aperçu dans l’écran, sans fenêtre ; navigation libre ; retrait suivi dans Activités ; « Remettre la branche »", async ({ page }) => {
     await page.goto("/?scenario=depots#depots");
     await page.getByLabel("Cocher ancienne-tache").uncheck();
     await page.getByLabel("Cocher export-pdf").uncheck();
+    await page.getByLabel("Cocher la branche claude/export-pdf").uncheck();
+    await page.locator("#depots-barre").getByRole("button", { name: "Retirer les copies et branches" }).click();
+    const apercu = page.locator("#apercu-depots");
+    await expect(apercu).toBeVisible();
+    await expect(page.locator("dialog[open]")).toHaveCount(0);
+    await expect(apercu.getByRole("heading")).toHaveText("Retirer 2 éléments, 412\u00a0Mo");
+    await expect(apercu.getByRole("heading")).toBeFocused();
+    await expect(apercu).toContainText("tache-rapide");
+    await expect(apercu).toContainText("Branche claude/menu-mobile de projet-a, dernier commit 3f9a1c2e");
+    await expect(page.locator("#depots-barre")).toBeHidden();
+    expect(await axe(page, "#ecran-depots")).toEqual([]);
+    // Une case changée met l'aperçu à jour.
+    await page.getByLabel("Cocher la branche claude/menu-mobile").uncheck();
+    await expect(apercu.getByRole("heading")).toHaveText("Retirer 1 élément, 412\u00a0Mo");
     await page.getByLabel("Cocher la branche claude/menu-mobile").check();
-    await page.locator("#depots-ouvrir-apercu").click();
-    const dlg = page.locator("#dlg-depots");
-    await expect(dlg).toBeVisible();
-    await expect(dlg).toContainText("tache-rapide");
-    await expect(dlg).toContainText("Branche claude/menu-mobile de projet-a, dernier commit 3f9a1c2e");
-    await expect(dlg).toContainText("412\u00a0Mo");
-    expect(await axe(page, "#dlg-depots")).toEqual([]);
-    await dlg.getByRole("button", { name: "Retirer les éléments cochés" }).click();
-    await expect(dlg).toContainText("Dossier mis à la corbeille");
-    await expect(dlg).toContainText("git branch -d");
+    // Changer d'écran puis revenir : l'aperçu est là.
+    await page.locator('nav.nav a[data-ecran="bilan"]').first().click();
+    await page.locator('nav.nav a[data-ecran="depots"]').first().click();
+    await expect(apercu).toBeVisible();
+    await apercu.getByRole("button", { name: "Retirer les éléments cochés" }).click();
+    await expect(page.locator('#activites [data-activite="depots"]')).toContainText("Fait");
+    await expect(apercu).toContainText("Dossier mis à la corbeille");
+    await expect(apercu).toContainText("git branch -d");
     const envoi = (await appels(page)).find((a) => a.commande === "nettoyer_depots")?.args as { cles: string[] };
     expect(envoi.cles).toHaveLength(2);
     expect(envoi.cles.every((c) => /^(copie|branche)\|/.test(c))).toBe(true);
-    await dlg.getByRole("button", { name: "Fermer" }).click();
+    await apercu.getByRole("button", { name: "Fermer" }).click();
+    await expect(apercu).toBeHidden();
     await expect(page.getByLabel("Cocher tache-rapide")).toHaveCount(0);
     const carte = page.locator("#carte-branches-retirees");
     await expect(carte).toBeVisible();
@@ -1411,17 +1460,39 @@ test.describe("Dépôts git (spec 033)", () => {
   });
 
   for (const largeur of [320, 1440]) {
-    test(`dépôts, ${largeur} px : sans débordement`, async ({ page }) => {
+    test(`dépôts, ${largeur} px : sans débordement, accessible`, async ({ page }) => {
       await page.setViewportSize({ width: largeur, height: 900 });
       await page.goto("/?scenario=depots#depots");
       await expect(page.locator("#liste-depots .depot")).toHaveCount(3);
       expect(await deborde(page)).toBe(false);
+      await page.locator("#depots-barre").getByRole("button", { name: "Retirer les copies et branches" }).click();
+      expect(await deborde(page)).toBe(false);
+      expect(await axe(page)).toEqual([]);
     });
   }
 });
 
-test.describe("Sécurité (spec 034)", () => {
-  test("secrets : gravités, raisons, commandes à copier, jamais de valeur ; le Bilan compte", async ({ page }) => {
+test.describe("Sécurité (specs 034, 037 et 039)", () => {
+  test("résumé en tête, « Tout vérifier » suivi dans Activités, tuiles vers les cartes", async ({ page }) => {
+    const erreurs = erreursConsole(page);
+    await page.goto("/?scenario=securite#securite");
+    const tuiles = page.locator("#tuiles-securite");
+    await expect(tuiles.locator(".securite-tuile")).toHaveCount(3);
+    await expect(tuiles).toContainText("Pas encore lu");
+    await page.getByRole("button", { name: "Tout vérifier" }).click();
+    await expect(page.locator('#activites [data-activite="securite"]')).toContainText("À regarder");
+    await expect(page.locator('#activites [data-activite="securite"]')).toContainText("3 secrets à protéger, 2 programmes à vérifier parmi les ports.");
+    await expect(tuiles).toContainText("3 à protéger");
+    await expect(tuiles).toContainText("2 à vérifier");
+    await expect(page.locator("dialog[open]")).toHaveCount(0);
+    await tuiles.getByRole("button", { name: /Ports en écoute/ }).click();
+    await expect(page.locator("#titre-ports")).toBeFocused();
+    expect(await axe(page)).toEqual([]);
+    expect(erreurs).toEqual([]);
+  });
+
+  test("secrets : lignes courtes, « Que faire », filtres, cases et script copié, jamais de valeur ; le Bilan compte", async ({ page, context }) => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
     const erreurs = erreursConsole(page);
     await page.goto("/?scenario=securite#securite");
     await expect(page.locator("#etat-defender")).toContainText("Active");
@@ -1429,30 +1500,79 @@ test.describe("Sécurité (spec 034)", () => {
     const liste = page.locator("#liste-secrets");
     await expect(liste).toContainText("À protéger (3)");
     await expect(liste).toContainText("À surveiller (2)");
-    await expect(liste.locator("details.securite__groupe")).not.toHaveAttribute("open", "");
+    // « Attendu » masqué par « Masquer ce qui est normal ».
+    await expect(liste).not.toContainText("Attendu (1)");
+    await expect(page.getByRole("button", { name: "Attendu (1)" })).toBeVisible();
     const jeton = liste.locator('[data-trouvaille="s0"]');
+    await expect(jeton.locator(".securite__quefaire")).not.toHaveAttribute("open", "");
+    await jeton.getByText("Que faire").click();
     await expect(jeton).toContainText("Fichier suivi par git");
     await expect(jeton).toContainText("Changez-le chez son fournisseur (GitHub)");
-    await jeton.getByText("Voir la commande").click();
     await expect(jeton.locator("pre")).toContainText("rm --cached");
+    await page.locator("#outils-secrets").getByRole("button", { name: "Tout déplier" }).click();
+    await expect(liste.locator(".securite__quefaire[open]")).toHaveCount(5);
     await jeton.getByRole("button", { name: "Ouvrir le dossier" }).click();
     expect((await appels(page)).find((a) => a.commande === "ouvrir_dossier_securite")?.args).toEqual({ cle: "s0" });
     await expect(liste.locator('[data-trouvaille="s4"]').getByRole("button", { name: "Voir dans le Nettoyage" })).toBeVisible();
+    // Filtre « À surveiller ».
+    await page.getByRole("button", { name: "À surveiller (2)" }).click();
+    await expect(liste.locator(".securite__ligne")).toHaveCount(2);
+    await page.locator("#outils-secrets").getByRole("button", { name: "Tout", exact: true }).click();
+    // Les secrets « À protéger » cochés d'office ; un seul script.
+    const barre = page.locator("#barre-secrets");
+    await expect(barre).toContainText("3 secrets cochés");
+    await page.getByLabel(/Cocher Clé privée sans phrase de passe/).uncheck();
+    await expect(barre).toContainText("2 secrets cochés");
+    await barre.getByRole("button", { name: "Copier les commandes cochées" }).click();
+    await expect(barre.getByRole("button", { name: "Copié (2)" })).toBeVisible();
+    const script = await page.evaluate(() => navigator.clipboard.readText());
+    expect(script).toContain("# Clean ne lance jamais ces commandes");
+    expect(script).toContain("rm --cached");
+    expect(script).not.toContain("ssh-keygen");
     expect(await axe(page)).toEqual([]);
     await page.locator('nav.nav a[data-ecran="bilan"]').first().click();
     await expect(page.locator("#bilan-securite")).toHaveText("3 secrets à protéger.");
     expect(erreurs).toEqual([]);
   });
 
-  test("Defender : exclusions classées avec la commande ; invite refusée : rien n’est lu", async ({ page }) => {
+  test("« Ne plus signaler » puis « Signaler de nouveau » ; un secret à protéger ne se masque pas", async ({ page }) => {
+    await page.goto("/?scenario=securite#securite");
+    await page.getByRole("button", { name: "Tout vérifier" }).click();
+    await expect(page.locator("#liste-ports .securite__ligne").first()).toBeVisible();
+    await expect(page.locator('#liste-secrets [data-trouvaille="s0"]').getByRole("button", { name: "Ne plus signaler" })).toHaveCount(0);
+    await page.locator('#liste-secrets [data-trouvaille="s3"]').getByRole("button", { name: "Ne plus signaler" }).click();
+    await expect(page.locator('#liste-secrets [data-trouvaille="s3"]')).toHaveCount(0);
+    await page.locator('#liste-ports [data-ecoute="p0"]').getByRole("button", { name: "Ne plus signaler" }).click();
+    await expect(page.locator("#tuiles-securite")).toContainText("1 à vérifier");
+    const carte = page.locator("#carte-masques");
+    await expect(carte.getByRole("heading")).toHaveText("Signalements masqués (2)");
+    // Retenu d'un lancement à l'autre.
+    await page.reload();
+    await page.getByRole("button", { name: "Tout vérifier" }).click();
+    await expect(page.locator('#liste-ports [data-ecoute="p0"]')).toHaveCount(0);
+    await carte.getByRole("button", { name: "Signaler de nouveau" }).first().click();
+    await carte.getByRole("button", { name: "Signaler de nouveau" }).first().click();
+    await expect(carte).toBeHidden();
+    await expect(page.locator('#liste-secrets [data-trouvaille="s3"]')).toBeVisible();
+    await expect(page.locator('#liste-ports [data-ecoute="p0"]')).toBeVisible();
+  });
+
+  test("Defender : exclusions classées, cochées d’office, commandes copiées ; invite refusée : rien n’est lu", async ({ page, context }) => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
     await page.goto("/?scenario=securite#securite");
     await page.getByRole("button", { name: "Lire les exclusions…" }).click();
     const l = page.locator("#liste-exclusions");
     await expect(l.locator(".securite__ligne")).toHaveCount(4);
     await expect(l.locator(".securite__ligne").first()).toContainText("Large");
-    await l.locator(".securite__ligne").first().getByText("Voir la commande").click();
+    await l.locator(".securite__ligne").first().getByText("Que faire").click();
     await expect(l.locator("pre").first()).toContainText("Remove-MpPreference -ExclusionPath");
     await expect(l).toContainText("Chemin absent");
+    const barre = page.locator("#barre-exclusions");
+    await expect(barre).toContainText("3 exclusions cochées");
+    await barre.getByRole("button", { name: "Copier les commandes cochées" }).click();
+    const script = await page.evaluate(() => navigator.clipboard.readText());
+    expect(script.match(/Remove-MpPreference/g)).toHaveLength(3);
+    await expect(page.locator("#tuiles-securite")).toContainText("2 exclusions larges");
     expect(await axe(page)).toEqual([]);
 
     await page.goto("/?scenario=exclusions-refusees#securite");
@@ -1460,39 +1580,34 @@ test.describe("Sécurité (spec 034)", () => {
     await expect(page.locator("#liste-exclusions")).toHaveText("Invite refusée\u00a0: rien n’a été lu.");
   });
 
-  test("ports : avis par écoute, « À vérifier » en tête, outils de Windows, rien de fermé (spec 037)", async ({ page }) => {
+  test("ports : une ligne par programme, avis, filtres, ce qui est normal masqué, outils de Windows, rien de fermé (specs 037 et 039)", async ({ page }) => {
     await page.goto("/?scenario=securite#securite");
     await page.getByRole("button", { name: "Lister les ports" }).click();
-    await expect(page.locator("#resume-ports")).toHaveText("2 écoutes à vérifier · 2 attendues · 3 de Windows, normales");
-    const tete = page.locator("#liste-ports > .securite__liste .securite__ligne");
-    await expect(tete).toHaveCount(4);
-    expect(await tete.evaluateAll((l) => l.map((e) => (e as HTMLElement).dataset.verdict))).toEqual([
-      "a-verifier",
-      "a-verifier",
-      "attendu",
-      "attendu",
-    ]);
-    const inconnu = tete.first();
+    await expect(page.locator("#resume-ports")).toHaveText("2 programmes à vérifier · 2 attendus · 3 de Windows, normaux");
+    const lignes = page.locator("#liste-ports .securite__ligne");
+    await expect(lignes).toHaveCount(4);
+    expect(await lignes.evaluateAll((l) => l.map((e) => (e as HTMLElement).dataset.verdict))).toEqual(["a-verifier", "a-verifier", "attendu", "attendu"]);
+    await expect(page.locator("#liste-ports")).toContainText("3 écoutes normales de Windows masquées");
+    const inconnu = page.locator('[data-ecoute="p0"]');
     await expect(inconnu).toContainText("À vérifier");
-    await expect(inconnu).toContainText("Programme ouvert au réseau");
+    await expect(inconnu).toContainText("ports TCP 8080, TCP 8443");
     await expect(inconnu).toContainText("éditeur\u00a0: Exemple Logiciels");
+    await inconnu.getByText("Que faire").click();
     await expect(inconnu.locator(".securite__conseils li")).toHaveCount(2);
     await expect(inconnu).toContainText("Clean ne ferme jamais un programme de force");
     const bureau = page.locator('[data-ecoute="p6"]');
-    await expect(bureau).toContainText("Bureau à distance");
     await expect(bureau).toContainText("Services Bureau à distance");
     await bureau.getByRole("button", { name: "Ouvrir les Services" }).click();
-    expect((await appels(page)).find((a) => a.commande === "ouvrir_outil")?.args).toEqual({ outil: "services" });
-    await expect(page.locator("#liste-ports details")).toContainText("Autres écoutes (3)");
-    await expect(page.locator('#liste-ports details [data-verdict="normal"]').first()).toContainText("Normal");
-    expect(await axe(page, "#liste-ports")).toEqual([]);
     await page.getByRole("button", { name: "Ouvrir Pare-feu Windows" }).click();
-    expect((await appels(page)).filter((a) => a.commande === "ouvrir_outil").map((a) => a.args)).toEqual([
-      { outil: "services" },
-      { outil: "pare-feu" },
-    ]);
-    const cmds = await commandes(page);
-    expect(cmds.some((c) => /fermer|arreter|stop/i.test(c))).toBe(false);
+    expect((await appels(page)).filter((a) => a.commande === "ouvrir_outil").map((a) => a.args)).toEqual([{ outil: "services" }, { outil: "pare-feu" }]);
+    expect((await commandes(page)).some((c) => /fermer|arreter|stop/i.test(c))).toBe(false);
+    // Filtre « Normal », puis l'interrupteur.
+    await page.getByRole("button", { name: "Normal (3)" }).click();
+    await expect(lignes).toHaveCount(3);
+    await page.locator("#outils-ports").getByRole("button", { name: "Tout", exact: true }).click();
+    await page.getByRole("switch", { name: "Masquer ce qui est normal" }).uncheck();
+    await expect(lignes).toHaveCount(7);
+    expect(await axe(page, "#liste-ports")).toEqual([]);
     // Les liens vers les autres écrans.
     await inconnu.getByRole("button", { name: "Voir dans Programmes" }).click();
     await expect(page).toHaveURL(/#programmes$/);
@@ -1511,17 +1626,18 @@ test.describe("Sécurité (spec 034)", () => {
     await expect(page.locator("#resume-secrets")).toContainText("Ajoutez vos dossiers de projets");
     await page.getByRole("button", { name: "Lire les exclusions…" }).click();
     await expect(page.locator("#liste-exclusions")).toContainText("Aucune exclusion");
+    await expect(page.locator("#tuiles-securite")).toContainText("Rien à protéger");
   });
 
   for (const largeur of [320, 1440]) {
     test(`sécurité, ${largeur} px : sans débordement, accessible`, async ({ page }) => {
       await page.setViewportSize({ width: largeur, height: 900 });
       await page.goto("/?scenario=securite#securite");
-      await page.getByRole("button", { name: "Chercher les secrets" }).click();
-      await page.getByRole("button", { name: "Lister les ports" }).click();
+      await page.getByRole("button", { name: "Tout vérifier" }).click();
       await page.getByRole("button", { name: "Lire les exclusions…" }).click();
       await expect(page.locator("#liste-exclusions .securite__ligne")).toHaveCount(4);
       await expect(page.locator("#liste-secrets .securite__ligne").first()).toBeVisible();
+      await page.locator("#outils-secrets").getByRole("button", { name: "Tout déplier" }).click();
       expect(await deborde(page)).toBe(false);
       expect(await axe(page)).toEqual([]);
     });

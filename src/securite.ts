@@ -1,12 +1,16 @@
-// Écran « Sécurité » (spec 034, ADR 0015), en lecture seule : secrets laissés en clair (jamais leur
-// valeur), Microsoft Defender et ses exclusions, ports en écoute. Clean montre, explique et donne la
-// commande à lancer vous-même ; il ne change rien.
-import { Chrono } from "./activite";
+// Écran « Sécurité » (spec 034, ADR 0015 ; refonte spec 039), en lecture seule : secrets laissés en
+// clair (jamais leur valeur), Microsoft Defender et ses exclusions, ports en écoute. Clean montre,
+// explique et donne la commande à lancer vous-même ; il ne change rien. Résumé en tête, « Tout
+// vérifier », filtres, lignes courtes avec « Que faire », commandes cochées copiées en un script,
+// « Ne plus signaler » (mémoire de la fenêtre).
+import { Activite, Chrono, type Etape } from "./activite";
 import { commencer, finir } from "./analyses";
 import { api } from "./api";
 import { $ } from "./etat";
 import { date, echapper, nombre, pluriel } from "./format";
 import { I } from "./icones";
+import { ecrire, lire } from "./memoire";
+import { brancherBarre, pastilles, rendreBarre } from "./selection";
 import type { DefenderVue, EcouteVue, ExclusionVue, ExclusionsVue, InscriptionVue, PortsVue, SecretsVue, TrouvailleVue } from "./types";
 
 let secrets: SecretsVue | null = null;
@@ -16,7 +20,28 @@ let exclusions: ExclusionsVue | null = null;
 let exclusionsRefusees = false;
 let ports: PortsVue | null = null;
 let rechercheSecrets: Promise<void> | null = null;
+let lecturePorts: Promise<void> | null = null;
 let auChangement: () => void = () => {};
+
+// ---------- Mémoire de la fenêtre ----------
+
+interface Masque {
+  id: string;
+  genre: "secret" | "port";
+  nom: string;
+  detail: string;
+}
+const CLE_MASQUES = "clean:securite-masques";
+const CLE_NORMAL = "clean:securite-masquer-normal";
+let masques: Masque[] = lire<Masque[]>(CLE_MASQUES, []);
+let masquerNormal = lire<boolean>(CLE_NORMAL, true);
+const masque = (id: string) => masques.some((m) => m.id === id);
+
+/** Vos choix de cases, par identité ; sinon, l'office. */
+const choixSecrets = new Map<string, boolean>();
+const choixExclusions = new Map<string, boolean>();
+let filtreSecrets = "tout";
+let filtrePorts = "tout";
 
 const alerte = (titre: string, texte: string) =>
   `<div class="ui-alert ui-alert--attention">${I.alerte}<p class="ui-alert__title">${echapper(titre)}</p><p class="ui-alert__description">${echapper(texte)}</p></div>`;
@@ -33,7 +58,51 @@ export function resumeSecurite() {
 /** Un bloc de commandes à copier : `id` unique dans la page. */
 function blocCommandes(id: string, commandes: string[], note: string): string {
   if (!commandes.length) return "";
-  return `<details class="securite__commande"><summary>Voir la commande</summary><p class="ui-note">${echapper(note)}</p><pre class="mono" id="${id}">${echapper(commandes.join("\n"))}</pre><button type="button" class="ui-btn ui-btn--outline ui-btn--sm" data-copier="${id}">Copier la commande</button></details>`;
+  return `<div class="securite__commande"><p class="ui-note">${echapper(note)}</p><pre class="mono" id="${id}">${echapper(commandes.join("\n"))}</pre><button type="button" class="ui-btn ui-btn--outline ui-btn--sm" data-copier="${id}">Copier la commande</button></div>`;
+}
+
+/** « Que faire » : le détail replié d'une ligne. */
+function queFaire(contenu: string): string {
+  return contenu.trim() ? `<details class="securite__quefaire"><summary>Que faire</summary><div class="securite__quefaire-corps">${contenu}</div></details>` : "";
+}
+
+/** « Tout déplier » et « Tout replier » d'une carte. */
+function outilsDeplier(carte: string): string {
+  return `<div class="securite__deplier"><button type="button" class="ui-btn ui-btn--ghost ui-btn--sm" data-deplier="${carte}" data-oui>Tout déplier</button><button type="button" class="ui-btn ui-btn--ghost ui-btn--sm" data-deplier="${carte}">Tout replier</button></div>`;
+}
+
+// ---------- Résumé en tête ----------
+
+function tuile(vers: string, titre: string, valeur: string, ton: "alerte" | "bien" | "neutre"): string {
+  return `<button type="button" class="securite-tuile securite-tuile--${ton}" data-vers="${vers}"><span class="securite-tuile__titre">${echapper(titre)}</span><span class="securite-tuile__valeur chiffre">${echapper(valeur)}</span></button>`;
+}
+
+function rendreTuiles() {
+  const s = secrets ? secrets.trouvailles.filter((t) => t.gravite === "a-proteger").length : null;
+  const x = exclusions ? exclusions.larges : null;
+  const p = ports ? groupes(ports).filter((g) => g.verdict === "a-verifier" && !masque(g.id)).length : null;
+  const valeur = (n: number | null, un: string, des: string, rien: string) => (n === null ? "Pas encore lu" : n ? `${nombre(n)} ${pluriel(n, un, des)}` : rien);
+  const ton = (n: number | null) => (n === null ? "neutre" : n ? "alerte" : "bien");
+  $("#tuiles-securite").innerHTML = [
+    tuile("titre-secrets", "Secrets en clair", valeur(s, "à protéger", "à protéger", "Rien à protéger"), ton(s)),
+    tuile("titre-defender", "Microsoft Defender", exclusionsRefusees ? "Invite refusée" : valeur(x, "exclusion large", "exclusions larges", "Aucune exclusion large"), ton(x)),
+    tuile("titre-ports", "Ports en écoute", valeur(p, "à vérifier", "à vérifier", "Rien à vérifier"), ton(p)),
+  ].join("");
+}
+
+// ---------- Copier les commandes cochées ----------
+
+function copierScript(bouton: HTMLButtonElement, blocs: { titre: string; commandes: string[] }[], entete: string) {
+  const texte = [`# ${entete}`, "# Clean ne lance jamais ces commandes : relisez-les avant de les lancer vous-même.", ""]
+    .concat(blocs.flatMap((b) => [`# ${b.titre}`, ...b.commandes, ""]))
+    .join("\n");
+  const avant = bouton.dataset.texteAvant ?? bouton.innerHTML;
+  bouton.dataset.texteAvant = avant;
+  void navigator.clipboard
+    .writeText(texte)
+    .then(() => (bouton.textContent = `Copié (${nombre(blocs.length)})`))
+    .catch(() => (bouton.textContent = "Copie impossible"))
+    .finally(() => setTimeout(() => (bouton.innerHTML = avant), 2500));
 }
 
 // ---------- Secrets ----------
@@ -44,28 +113,53 @@ const GRAVITES: { id: TrouvailleVue["gravite"]; titre: string; badge: string }[]
   { id: "attendu", titre: "Attendu", badge: "ui-badge--outline" },
 ];
 
+const idSecret = (t: TrouvailleVue) => `s:${t.nom}|${t.fichier}`;
+const secretCoche = (t: TrouvailleVue) => choixSecrets.get(idSecret(t)) ?? t.gravite === "a-proteger";
+
+function secretsVisibles(): TrouvailleVue[] {
+  if (!secrets) return [];
+  return secrets.trouvailles.filter(
+    (t) =>
+      !masque(idSecret(t)) &&
+      (filtreSecrets === "tout" ? !(masquerNormal && t.gravite === "attendu") : t.gravite === filtreSecrets),
+  );
+}
+
 function ligneTrouvaille(t: TrouvailleVue): string {
   const g = GRAVITES.find((x) => x.id === t.gravite);
   const fois = t.occurrences > 1 ? `, ${nombre(t.occurrences)} fois` : "";
   const nettoyage = t.regle ? `<button type="button" class="ui-btn ui-btn--link ui-btn--sm" data-aller="vider">Voir dans le Nettoyage</button>` : "";
-  return `<li class="securite__ligne" data-trouvaille="${echapper(t.cle)}">
+  const taire =
+    t.gravite !== "a-proteger" ? `<button type="button" class="ui-btn ui-btn--ghost ui-btn--sm" data-masquer="${echapper(idSecret(t))}">Ne plus signaler</button>` : "";
+  const caseHtml = t.commandes.length
+    ? `<input type="checkbox" class="ui-checkbox" data-secret="${echapper(idSecret(t))}" aria-label="Cocher ${echapper(t.nom)}, ${echapper(t.fichier)}"${secretCoche(t) ? " checked" : ""}>`
+    : `<span class="depot__sans-case" aria-hidden="true"></span>`;
+  const detail = [
+    `<ul class="securite__raisons">${t.raisons.map((r) => `<li>${echapper(r)}</li>`).join("")}</ul>`,
+    t.conseil ? `<p class="securite__conseil">${I.alerte}<span>${echapper(t.conseil)}</span></p>` : "",
+    blocCommandes(`commande-secret-${t.cle}`, t.commandes, "À lancer dans PowerShell. Clean ne la lance jamais et ne modifie aucun fichier."),
+  ].join("");
+  return `<li class="securite__ligne securite__ligne--case" data-trouvaille="${echapper(t.cle)}">
+    ${caseHtml}
     <div class="securite__corps">
       <span class="securite__nom">${echapper(t.nom)} <span class="ui-badge ${g?.badge ?? ""}">${echapper(g?.titre ?? "")}</span></span>
       <span class="securite__meta mono">${echapper(t.fichier)}</span>
       <span class="securite__meta">Ligne ${nombre(t.ligne)}${fois}${t.depot ? ` · dépôt ${echapper(t.depot)}` : ""}</span>
-      <ul class="securite__raisons">${t.raisons.map((r) => `<li>${echapper(r)}</li>`).join("")}</ul>
-      ${t.conseil ? `<p class="securite__conseil">${I.alerte}<span>${echapper(t.conseil)}</span></p>` : ""}
-      ${blocCommandes(`commande-secret-${t.cle}`, t.commandes, "À lancer dans PowerShell. Clean ne la lance jamais et ne modifie aucun fichier.")}
+      ${queFaire(detail)}
     </div>
-    <div class="securite__action"><button type="button" class="ui-btn ui-btn--outline ui-btn--sm" data-ouvrir-securite="${echapper(t.cle)}">Ouvrir le dossier</button>${nettoyage}</div>
+    <div class="securite__action"><button type="button" class="ui-btn ui-btn--outline ui-btn--sm" data-ouvrir-securite="${echapper(t.cle)}">Ouvrir le dossier</button>${nettoyage}${taire}</div>
   </li>`;
 }
 
 function rendreSecrets() {
   const zone = $("#liste-secrets");
+  const barre = $("#barre-secrets");
   if (!secrets) {
     zone.innerHTML = "";
+    $("#outils-secrets").innerHTML = "";
     $("#resume-secrets").textContent = "";
+    barre.hidden = true;
+    rendreTuiles();
     return;
   }
   const s = secrets;
@@ -75,20 +169,47 @@ function rendreSecrets() {
     s.en_ligne ? `${nombre(s.en_ligne)} en ligne seulement` : "",
   ].filter(Boolean);
   $("#resume-secrets").textContent = `${nombre(s.fichiers_lus)} ${pluriel(s.fichiers_lus, "fichier lu", "fichiers lus")}${sautes.length ? `, pas lus\u00a0: ${sautes.join(", ")}` : ""}.${s.interrompue ? " Recherche arrêtée avant la fin." : ""}${s.projets.length ? "" : " Ajoutez vos dossiers de projets dans Réglages pour y chercher aussi."}`;
-  if (!s.trouvailles.length) {
+  const actives = s.trouvailles.filter((t) => !masque(idSecret(t)));
+  if (!actives.length) {
     zone.innerHTML = `<div class="vide vide--bien">${I.bouclierCoche}<span>Aucun secret en clair dans les emplacements lus.</span></div>`;
+    $("#outils-secrets").innerHTML = "";
+    barre.hidden = true;
+    rendreTuiles();
     return;
   }
-  zone.innerHTML = GRAVITES.map((g) => {
-    const liste = s.trouvailles.filter((t) => t.gravite === g.id);
-    if (!liste.length) return "";
-    const contenu = `<ul class="securite__liste">${liste.map(ligneTrouvaille).join("")}</ul>`;
-    const titre = `${g.titre} (${nombre(liste.length)})`;
-    // « Attendu » : replié par défaut.
-    return g.id === "attendu"
-      ? `<details class="securite__groupe"><summary><h3>${titre}</h3></summary>${contenu}</details>`
-      : `<section class="securite__groupe"><h3>${titre}</h3>${contenu}</section>`;
-  }).join("");
+  const compte = (g: string) => actives.filter((t) => t.gravite === g).length;
+  $("#outils-secrets").innerHTML =
+    pastilles(
+      "Montrer les secrets",
+      [{ id: "tout", texte: "Tout" }, ...GRAVITES.map((g) => ({ id: g.id, texte: g.titre, compte: compte(g.id) }))],
+      filtreSecrets,
+      "data-filtre-secrets",
+    ) + outilsDeplier("secrets");
+  const visibles = secretsVisibles();
+  zone.innerHTML = visibles.length
+    ? GRAVITES.map((g) => {
+        const liste = visibles.filter((t) => t.gravite === g.id);
+        if (!liste.length) return "";
+        return `<section class="securite__groupe"><h3>${g.titre} (${nombre(liste.length)})</h3><ul class="securite__liste">${liste.map(ligneTrouvaille).join("")}</ul></section>`;
+      }).join("")
+    : `<p class="ui-note">Rien à montrer avec ce filtre${masquerNormal ? "\u00a0: les secrets attendus sont masqués" : ""}.</p>`;
+  rendreBarreSecrets();
+  rendreTuiles();
+}
+
+function rendreBarreSecrets() {
+  const barre = $("#barre-secrets");
+  const avecCommandes = secretsVisibles().filter((t) => t.commandes.length);
+  barre.hidden = avecCommandes.length === 0;
+  const n = secrets ? secrets.trouvailles.filter((t) => t.commandes.length && !masque(idSecret(t)) && secretCoche(t)).length : 0;
+  rendreBarre(barre, {
+    compte: `${nombre(n)} ${pluriel(n, "secret coché", "secrets cochés")}`,
+    principal: "Copier les commandes cochées",
+    icone: I.commande,
+    principalInactif: n === 0,
+    reinitialisable: choixSecrets.size > 0,
+    portee: "Agit sur les secrets affichés",
+  });
 }
 
 export function chercherSecrets(): Promise<void> {
@@ -149,7 +270,7 @@ function rendreDefender() {
   $("#orphelines-defender").innerHTML = orphelines
     .map(
       (i, n) => `<div class="securite-orpheline"><p><strong>${echapper(i.nom)}</strong> (${echapper(i.genre)}) est encore inscrit dans Sécurité Windows, mais ses fichiers ont disparu.</p>
-      ${blocCommandes(`commande-orpheline-${n}`, i.commande ? [i.commande] : [], "Dans PowerShell ouvert en administrateur, puis redémarrez. Clean ne la lance jamais.")}</div>`,
+      ${queFaire(blocCommandes(`commande-orpheline-${n}`, i.commande ? [i.commande] : [], "Dans PowerShell ouvert en administrateur, puis redémarrez. Clean ne la lance jamais."))}</div>`,
     )
     .join("");
 }
@@ -161,8 +282,14 @@ const CLASSES: Record<ExclusionVue["classe"], { titre: string; badge: string }> 
 };
 const GENRES: Record<ExclusionVue["genre"], string> = { chemin: "Dossier", extension: "Extension", processus: "Programme", adresse: "Adresse" };
 
+const idExclusion = (x: ExclusionVue) => `${x.genre}|${x.valeur}`;
+const exclusionCochee = (x: ExclusionVue) => choixExclusions.get(idExclusion(x)) ?? x.classe !== "ciblee";
+
 function rendreExclusions() {
   const zone = $("#liste-exclusions");
+  const barre = $("#barre-exclusions");
+  barre.hidden = true;
+  rendreTuiles();
   if (exclusionsRefusees) {
     zone.innerHTML = `<p class="ui-note">Invite refusée\u00a0: rien n’a été lu.</p>`;
     return;
@@ -177,13 +304,34 @@ function rendreExclusions() {
   }
   zone.innerHTML = `<ul class="securite__liste">${exclusions.exclusions
     .map(
-      (x, n) => `<li class="securite__ligne"><div class="securite__corps">
+      (x, n) => `<li class="securite__ligne securite__ligne--case">
+        ${
+          x.commandes.length
+            ? `<input type="checkbox" class="ui-checkbox" data-exclusion="${echapper(idExclusion(x))}" aria-label="Cocher l’exclusion ${echapper(x.valeur)}"${exclusionCochee(x) ? " checked" : ""}>`
+            : `<span class="depot__sans-case" aria-hidden="true"></span>`
+        }
+        <div class="securite__corps">
         <span class="securite__nom">${GENRES[x.genre]} <span class="mono">${echapper(x.valeur)}</span> <span class="ui-badge ${CLASSES[x.classe].badge}">${CLASSES[x.classe].titre}</span></span>
         <span class="securite__meta">${echapper(x.explication)}</span>
-        ${blocCommandes(`commande-exclusion-${n}`, x.commandes, "Dans un terminal administrateur. Clean ne change aucun réglage de Defender.")}
+        ${queFaire(blocCommandes(`commande-exclusion-${n}`, x.commandes, "Dans un terminal administrateur. Clean ne change aucun réglage de Defender."))}
       </div></li>`,
     )
     .join("")}</ul>`;
+  rendreBarreExclusions();
+}
+
+function rendreBarreExclusions() {
+  const barre = $("#barre-exclusions");
+  const liste = exclusions?.exclusions.filter((x) => x.commandes.length) ?? [];
+  barre.hidden = liste.length === 0;
+  const n = liste.filter(exclusionCochee).length;
+  rendreBarre(barre, {
+    compte: `${nombre(n)} ${pluriel(n, "exclusion cochée", "exclusions cochées")}`,
+    principal: "Copier les commandes cochées",
+    icone: I.commande,
+    principalInactif: n === 0,
+    reinitialisable: choixExclusions.size > 0,
+  });
 }
 
 async function lireExclusions() {
@@ -212,41 +360,82 @@ async function lireExclusions() {
 
 // ---------- Ports ----------
 
-const VERDICTS: Record<EcouteVue["avis"]["verdict"], { classe: string; texte: string }> = {
-  "a-verifier": { classe: "ui-badge--warning", texte: "À vérifier" },
-  attendu: { classe: "ui-badge--secondary", texte: "Attendu" },
-  normal: { classe: "ui-badge--outline", texte: "Normal" },
+type Verdict = EcouteVue["avis"]["verdict"];
+const VERDICTS: Record<Verdict, { classe: string; texte: string; rang: number }> = {
+  "a-verifier": { classe: "ui-badge--warning", texte: "À vérifier", rang: 0 },
+  attendu: { classe: "ui-badge--secondary", texte: "Attendu", rang: 1 },
+  normal: { classe: "ui-badge--outline", texte: "Normal", rang: 2 },
 };
 
-function ligneEcoute(e: EcouteVue): string {
-  const ouvert = e.reseau
+/** Les écoutes d'un même programme, réunies sur une ligne (spec 039). */
+interface Groupe {
+  id: string;
+  ecoutes: EcouteVue[];
+  /** L'écoute au verdict le plus fort : son avis vaut pour la ligne. */
+  tete: EcouteVue;
+  verdict: Verdict;
+  services: string[];
+  conseils: string[];
+  reseau: boolean;
+}
+
+function groupes(p: PortsVue): Groupe[] {
+  const parCle = new Map<string, EcouteVue[]>();
+  for (const e of p.ecoutes) {
+    // Le système : un groupe par programme et par sorte de port ; ailleurs, un par exécutable.
+    const cle = e.systeme ? `sys:${e.programme ?? ""}|${e.avis.titre}` : `p:${e.chemin ?? e.programme ?? e.cle}`;
+    parCle.set(cle, [...(parCle.get(cle) ?? []), e]);
+  }
+  return [...parCle.entries()]
+    .map(([id, ecoutes]) => {
+      const tete = [...ecoutes].sort((a, b) => VERDICTS[a.avis.verdict].rang - VERDICTS[b.avis.verdict].rang)[0];
+      return {
+        id,
+        ecoutes,
+        tete,
+        verdict: tete.avis.verdict,
+        services: [...new Set(ecoutes.flatMap((e) => e.services))],
+        conseils: [...new Set(ecoutes.flatMap((e) => e.avis.conseils))],
+        reseau: ecoutes.some((e) => e.reseau),
+      };
+    })
+    .sort((a, b) => VERDICTS[a.verdict].rang - VERDICTS[b.verdict].rang);
+}
+
+function ligneGroupe(g: Groupe): string {
+  const e = g.tete;
+  const ouvert = g.reseau
     ? `<span class="ui-badge ui-badge--secondary">${I.globe}Ouvert au réseau</span>`
     : `<span class="ui-badge ui-badge--outline">Local seulement</span>`;
-  const v = VERDICTS[e.avis.verdict];
-  const verdict = `<span class="ui-badge ${v.classe}">${v.texte}</span>`;
+  const v = VERDICTS[g.verdict];
   const nom = e.systeme ? (e.programme ? `${e.programme} (système)` : "Programme du système") : (e.programme ?? "Programme inconnu");
+  const lesPorts = g.ecoutes.map((x) => `${x.protocole} ${x.port}`).join(", ");
+  const adresses = [...new Set(g.ecoutes.flatMap((x) => x.adresses))];
   const boutons = [
     e.programme_installe
       ? `<button type="button" class="ui-btn ui-btn--outline ui-btn--sm" data-voir-programme="${echapper(e.programme_installe)}">Voir dans Programmes</button>`
       : "",
     e.demarrage ? `<button type="button" class="ui-btn ui-btn--outline ui-btn--sm" data-voir-demarrage="${echapper(e.demarrage)}">Voir dans Démarrage</button>` : "",
     !e.systeme && e.chemin ? `<button type="button" class="ui-btn ui-btn--outline ui-btn--sm" data-ouvrir-securite="${echapper(e.cle)}">Ouvrir le dossier</button>` : "",
-    e.services.length ? `<button type="button" class="ui-btn ui-btn--outline ui-btn--sm" data-outil="services">Ouvrir les Services</button>` : "",
+    g.services.length ? `<button type="button" class="ui-btn ui-btn--outline ui-btn--sm" data-outil="services">Ouvrir les Services</button>` : "",
+    !e.systeme ? `<button type="button" class="ui-btn ui-btn--ghost ui-btn--sm" data-masquer="${echapper(g.id)}">Ne plus signaler</button>` : "",
   ].join("");
-  const conseils = e.avis.conseils.length ? `<ul class="securite__conseils">${e.avis.conseils.map((c) => `<li>${echapper(c)}</li>`).join("")}</ul>` : "";
   const meta = [
-    `${e.protocole} ${e.port} · ${e.adresses.map(echapper).join(", ")}`,
+    `${pluriel(g.ecoutes.length, "port", "ports")} ${lesPorts} · ${adresses.map(echapper).join(", ")}`,
     e.editeur ? `éditeur\u00a0: ${echapper(e.editeur)}` : "",
-    e.services.length ? `${pluriel(e.services.length, "service", "services")}\u00a0: ${e.services.map(echapper).join(", ")}` : "",
+    g.services.length ? `${pluriel(g.services.length, "service", "services")}\u00a0: ${g.services.map(echapper).join(", ")}` : "",
   ]
     .filter(Boolean)
     .join(" · ");
-  return `<li class="securite__ligne" data-ecoute="${echapper(e.cle)}" data-verdict="${e.avis.verdict}"><div class="securite__corps">
-    <span class="securite__nom">${echapper(nom)} ${verdict} ${ouvert}</span>
+  const detail = [
+    g.conseils.length ? `<ul class="securite__conseils">${g.conseils.map((c) => `<li>${echapper(c)}</li>`).join("")}</ul>` : "",
+    e.chemin && !e.systeme ? `<span class="securite__meta mono">${echapper(e.chemin)}</span>` : "",
+  ].join("");
+  return `<li class="securite__ligne" data-ecoute="${echapper(e.cle)}" data-verdict="${g.verdict}"><div class="securite__corps">
+    <span class="securite__nom">${echapper(nom)} <span class="ui-badge ${v.classe}">${v.texte}</span> ${ouvert}</span>
     <span class="securite__avis"><strong>${echapper(e.avis.titre)}.</strong> ${echapper(e.avis.explication)}</span>
-    ${conseils}
     <span class="securite__meta">${meta}</span>
-    ${e.chemin && !e.systeme ? `<span class="securite__meta mono">${echapper(e.chemin)}</span>` : ""}
+    ${queFaire(detail)}
   </div><div class="securite__action">${boutons}</div></li>`;
 }
 
@@ -274,44 +463,129 @@ function voirDemarrage(id: string) {
 
 function rendrePorts() {
   const zone = $("#liste-ports");
+  rendreTuiles();
   if (!ports) {
     zone.innerHTML = "";
+    $("#outils-ports").innerHTML = "";
     $("#resume-ports").textContent = "";
     return;
   }
-  // Spec 037 : « À vérifier » puis « Attendu » en tête ; ce qui est normal replié.
-  const tete = ports.ecoutes.filter((e) => e.avis.verdict !== "normal");
-  const autres = ports.ecoutes.filter((e) => e.avis.verdict === "normal");
-  const n = tete.filter((e) => e.avis.verdict === "a-verifier").length;
-  const attendus = tete.length - n;
+  const tous = groupes(ports).filter((g) => !masque(g.id));
+  const compte = (v: Verdict) => tous.filter((g) => g.verdict === v).length;
+  const n = compte("a-verifier");
+  const attendus = compte("attendu");
+  const normaux = compte("normal");
   $("#resume-ports").textContent = [
-    n ? `${nombre(n)} ${pluriel(n, "écoute à vérifier", "écoutes à vérifier")}` : "Aucune écoute à vérifier",
-    attendus ? `${nombre(attendus)} ${pluriel(attendus, "attendue", "attendues")}` : "",
-    autres.length ? `${nombre(autres.length)} de Windows, normales` : "",
+    n ? `${nombre(n)} ${pluriel(n, "programme à vérifier", "programmes à vérifier")}` : "Aucun programme à vérifier",
+    attendus ? `${nombre(attendus)} ${pluriel(attendus, "attendu", "attendus")}` : "",
+    normaux ? `${nombre(normaux)} de Windows, ${pluriel(normaux, "normal", "normaux")}` : "",
   ]
     .filter(Boolean)
     .join(" · ");
-  zone.innerHTML = `${tete.length ? `<ul class="securite__liste">${tete.map(ligneEcoute).join("")}</ul>` : ""}
-    ${autres.length ? `<details class="securite__groupe"><summary><h3>Autres écoutes (${nombre(autres.length)})</h3></summary><ul class="securite__liste">${autres.map(ligneEcoute).join("")}</ul></details>` : ""}`;
+  $("#outils-ports").innerHTML =
+    pastilles(
+      "Montrer les ports",
+      [
+        { id: "tout", texte: "Tout" },
+        ...(["a-verifier", "attendu", "normal"] as Verdict[]).map((v) => ({ id: v, texte: VERDICTS[v].texte, compte: compte(v) })),
+      ],
+      filtrePorts,
+      "data-filtre-ports",
+    ) + outilsDeplier("ports");
+  const visibles = tous.filter((g) => (filtrePorts === "tout" ? !(masquerNormal && g.verdict === "normal") : g.verdict === filtrePorts));
+  const caches = filtrePorts === "tout" && masquerNormal ? normaux : 0;
+  zone.innerHTML =
+    (visibles.length ? `<ul class="securite__liste">${visibles.map(ligneGroupe).join("")}</ul>` : `<p class="ui-note">Rien à montrer avec ce filtre.</p>`) +
+    (caches ? `<p class="ui-note">${nombre(caches)} ${pluriel(caches, "écoute normale de Windows masquée", "écoutes normales de Windows masquées")}.</p>` : "");
 }
 
-async function listerPorts() {
+export function listerPorts(): Promise<void> {
+  if (lecturePorts) return lecturePorts;
   const bouton = $<HTMLButtonElement>("[data-action='lister-ports']");
+  lecturePorts = (async () => {
+    bouton.disabled = true;
+    commencer("ports");
+    let fin: number | null = null;
+    try {
+      ports = await api.ports();
+      fin = ports.date;
+      $("#statut-ports").innerHTML = "";
+    } catch (e) {
+      $("#statut-ports").innerHTML = alerte("Lecture impossible", String(e));
+    } finally {
+      finir("ports", fin !== null, fin ?? undefined);
+      bouton.disabled = false;
+      lecturePorts = null;
+      rendrePorts();
+      auChangement();
+    }
+  })();
+  return lecturePorts;
+}
+
+// ---------- « Tout vérifier » ----------
+
+async function toutVerifier() {
+  const bouton = $<HTMLButtonElement>("[data-action='tout-verifier']");
   bouton.disabled = true;
-  commencer("ports");
-  let fin: number | null = null;
-  try {
-    ports = await api.ports();
-    fin = ports.date;
-    $("#statut-ports").innerHTML = "";
-  } catch (e) {
-    $("#statut-ports").innerHTML = alerte("Lecture impossible", String(e));
-  } finally {
-    finir("ports", fin !== null, fin ?? undefined);
-    bouton.disabled = false;
-    rendrePorts();
-    auChangement();
-  }
+  const activite = new Activite("securite", "Sécurité\u00a0: tout vérifier");
+  const etapes: Etape[] = [
+    { nom: "Secrets en clair", etat: "en-cours" },
+    { nom: "Ports en écoute", etat: "en-cours" },
+  ];
+  activite.avancer({ action: "Secrets et ports…", total: 2, fait: 0, etapes });
+  let faits = 0;
+  const suivre = (i: number, p: Promise<void>) =>
+    p.then(() => {
+      etapes[i] = { ...etapes[i], etat: "fait" };
+      activite.avancer({ fait: ++faits, etapes: [...etapes] });
+    });
+  await Promise.all([suivre(0, chercherSecrets()), suivre(1, listerPorts())]);
+  const s = secrets ? secrets.trouvailles.filter((t) => t.gravite === "a-proteger").length : 0;
+  const p = ports ? groupes(ports).filter((g) => g.verdict === "a-verifier" && !masque(g.id)).length : 0;
+  activite.terminer({
+    titre: s || p ? "À regarder" : "Rien à signaler",
+    ton: s || p ? "info" : "succes",
+    resume: `${nombre(s)} ${pluriel(s, "secret à protéger", "secrets à protéger")}, ${nombre(p)} ${pluriel(p, "programme à vérifier", "programmes à vérifier")} parmi les ports.`,
+  });
+  bouton.disabled = false;
+}
+
+// ---------- Signalements masqués ----------
+
+function rendreMasques() {
+  $("#carte-masques").hidden = masques.length === 0;
+  $("#titre-masques").textContent = `Signalements masqués (${nombre(masques.length)})`;
+  $("#liste-masques").innerHTML = masques
+    .map(
+      (m) => `<li class="securite__ligne"><div class="securite__corps"><span class="securite__nom">${echapper(m.nom)} <span class="ui-badge ui-badge--outline">${m.genre === "secret" ? "Secret" : "Port"}</span></span><span class="securite__meta mono">${echapper(m.detail)}</span></div>
+        <div class="securite__action"><button type="button" class="ui-btn ui-btn--outline ui-btn--sm" data-demasquer="${echapper(m.id)}">Signaler de nouveau</button></div></li>`,
+    )
+    .join("");
+}
+
+function masquer(id: string) {
+  if (masque(id)) return;
+  const t = secrets?.trouvailles.find((x) => idSecret(x) === id);
+  const g = ports ? groupes(ports).find((x) => x.id === id) : undefined;
+  if (t) masques.push({ id, genre: "secret", nom: t.nom, detail: t.fichier });
+  else if (g) masques.push({ id, genre: "port", nom: g.tete.programme ?? "Programme inconnu", detail: g.tete.chemin ?? g.ecoutes.map((e) => `${e.protocole} ${e.port}`).join(", ") });
+  else return;
+  ecrire(CLE_MASQUES, masques);
+  toutRendre();
+}
+
+function demasquer(id: string) {
+  masques = masques.filter((m) => m.id !== id);
+  ecrire(CLE_MASQUES, masques);
+  toutRendre();
+}
+
+function toutRendre() {
+  rendreSecrets();
+  rendrePorts();
+  rendreMasques();
+  auChangement();
 }
 
 // ---------- Écran ----------
@@ -320,6 +594,8 @@ let lu = false;
 
 /** À l’ouverture de l’écran : l’état de Defender et les inscriptions (sans droits, quelques secondes). */
 export async function chargerSecurite() {
+  rendreTuiles();
+  rendreMasques();
   if (lu) return;
   lu = true;
   rendreDefender();
@@ -337,19 +613,104 @@ async function ouvrirDossier(b: HTMLButtonElement) {
   }
 }
 
+function regler(carte: "secrets" | "exclusions", oui: boolean | null) {
+  if (carte === "secrets") {
+    if (oui === null) choixSecrets.clear();
+    else for (const t of secretsVisibles().filter((x) => x.commandes.length)) choixSecrets.set(idSecret(t), oui);
+    rendreSecrets();
+  } else {
+    if (oui === null) choixExclusions.clear();
+    else for (const x of exclusions?.exclusions.filter((y) => y.commandes.length) ?? []) choixExclusions.set(idExclusion(x), oui);
+    rendreExclusions();
+  }
+}
+
 export function brancherSecurite(surChangement: () => void) {
   auChangement = surChangement;
-  $("#ecran-securite").addEventListener("click", (e) => {
+  const masquerNormalCase = $<HTMLInputElement>("#masquer-normal");
+  masquerNormalCase.checked = masquerNormal;
+  masquerNormalCase.addEventListener("change", () => {
+    masquerNormal = masquerNormalCase.checked;
+    ecrire(CLE_NORMAL, masquerNormal);
+    rendreSecrets();
+    rendrePorts();
+  });
+  const ecran = $("#ecran-securite");
+  ecran.addEventListener("change", (e) => {
+    const c = e.target as HTMLInputElement;
+    if (c.dataset.secret) {
+      choixSecrets.set(c.dataset.secret, c.checked);
+      rendreBarreSecrets();
+    } else if (c.dataset.exclusion) {
+      choixExclusions.set(c.dataset.exclusion, c.checked);
+      rendreBarreExclusions();
+    }
+  });
+  ecran.addEventListener("click", (e) => {
     const t = e.target as HTMLElement;
     if (t.closest("[data-action='chercher-secrets']")) void chercherSecrets();
     else if (t.closest("[data-action='arreter-secrets']")) void api.annulerSecrets().catch(() => {});
     else if (t.closest("[data-action='lire-exclusions']")) void lireExclusions();
     else if (t.closest("[data-action='lister-ports']")) void listerPorts();
+    else if (t.closest("[data-action='tout-verifier']")) void toutVerifier();
+    const vers = t.closest<HTMLButtonElement>("[data-vers]");
+    if (vers?.dataset.vers) {
+      const titre = document.getElementById(vers.dataset.vers);
+      titre?.closest("section")?.scrollIntoView({ block: "start" });
+      titre?.focus();
+    }
+    const fs = t.closest<HTMLButtonElement>("[data-filtre-secrets]");
+    if (fs?.dataset.filtreSecrets) {
+      filtreSecrets = fs.dataset.filtreSecrets;
+      rendreSecrets();
+      $<HTMLButtonElement>(`[data-filtre-secrets="${filtreSecrets}"]`).focus();
+    }
+    const fp = t.closest<HTMLButtonElement>("[data-filtre-ports]");
+    if (fp?.dataset.filtrePorts) {
+      filtrePorts = fp.dataset.filtrePorts;
+      rendrePorts();
+      $<HTMLButtonElement>(`[data-filtre-ports="${filtrePorts}"]`).focus();
+    }
+    const dep = t.closest<HTMLButtonElement>("[data-deplier]");
+    if (dep) {
+      const liste = dep.dataset.deplier === "secrets" ? "#liste-secrets" : "#liste-ports";
+      for (const d of document.querySelectorAll<HTMLDetailsElement>(`${liste} .securite__quefaire`)) d.open = dep.hasAttribute("data-oui");
+    }
+    const m = t.closest<HTMLButtonElement>("[data-masquer]");
+    if (m?.dataset.masquer) masquer(m.dataset.masquer);
+    const dm = t.closest<HTMLButtonElement>("[data-demasquer]");
+    if (dm?.dataset.demasquer) demasquer(dm.dataset.demasquer);
     const o = t.closest<HTMLButtonElement>("[data-ouvrir-securite]");
     if (o) void ouvrirDossier(o);
     const p = t.closest<HTMLButtonElement>("[data-voir-programme]");
     if (p?.dataset.voirProgramme) voirProgramme(p.dataset.voirProgramme);
     const d = t.closest<HTMLButtonElement>("[data-voir-demarrage]");
     if (d?.dataset.voirDemarrage) voirDemarrage(d.dataset.voirDemarrage);
+  });
+  brancherBarre($("#barre-secrets"), {
+    toutCocher: () => regler("secrets", true),
+    toutDecocher: () => regler("secrets", false),
+    reinitialiser: () => regler("secrets", null),
+    principal: () => {
+      const choisis = secrets?.trouvailles.filter((t) => t.commandes.length && !masque(idSecret(t)) && secretCoche(t)) ?? [];
+      copierScript(
+        $<HTMLButtonElement>("#barre-secrets [data-selection='principal']"),
+        choisis.map((t) => ({ titre: `${t.nom} : ${t.fichier}`, commandes: t.commandes })),
+        "Secrets en clair : à lancer dans PowerShell",
+      );
+    },
+  });
+  brancherBarre($("#barre-exclusions"), {
+    toutCocher: () => regler("exclusions", true),
+    toutDecocher: () => regler("exclusions", false),
+    reinitialiser: () => regler("exclusions", null),
+    principal: () => {
+      const choisies = exclusions?.exclusions.filter((x) => x.commandes.length && exclusionCochee(x)) ?? [];
+      copierScript(
+        $<HTMLButtonElement>("#barre-exclusions [data-selection='principal']"),
+        choisies.map((x) => ({ titre: `${GENRES[x.genre]} ${x.valeur} (${CLASSES[x.classe].titre})`, commandes: x.commandes })),
+        "Exclusions de Microsoft Defender : dans un terminal administrateur",
+      );
+    },
   });
 }

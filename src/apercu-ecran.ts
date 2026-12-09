@@ -1,0 +1,47 @@
+// Aperçu dans l'écran (spec 038) : un panneau de l'écran, jamais une fenêtre modale. La navigation
+// reste libre à chaque étape ; le panneau garde son état quand vous revenez. Le geste validé se suit
+// dans « Activités ».
+import { echapper } from "./format";
+import { frise } from "./graphiques";
+
+export const ETAPES_APERCU = ["Choisir", "Aperçu", "En cours", "Fait"];
+
+export interface Panneau {
+  titre: string;
+  /** 1 : aperçu, 2 : en cours, 3 : fait. */
+  etape: 1 | 2 | 3;
+  /** HTML déjà échappé. */
+  corps: string;
+  /** HTML : les boutons du pied. */
+  pied: string;
+}
+
+/**
+ * Montre le panneau `zone` (une `section` avec `data-apercu`). Au premier affichage, le titre prend
+ * le focus et le panneau vient à l'écran ; ensuite, le contenu change sans voler le focus.
+ */
+export function montrerApercu(zone: HTMLElement, p: Panneau, nomFrise: string) {
+  const id = `${zone.id}-titre`;
+  const nouveau = zone.hidden;
+  zone.setAttribute("aria-labelledby", id);
+  zone.dataset.etape = String(p.etape);
+  zone.innerHTML = `<div class="apercu-ecran__tete"><h2 class="ui-card__title" id="${id}" tabindex="-1">${echapper(p.titre)}</h2>
+      ${frise(ETAPES_APERCU, p.etape === 3 ? 4 : p.etape, nomFrise)}</div>
+    <div class="apercu-ecran__corps">${p.corps}</div>
+    <div class="apercu-ecran__pied">${p.pied}</div>`;
+  zone.hidden = false;
+  if (nouveau) {
+    zone.scrollIntoView({ block: "nearest" });
+    document.getElementById(id)?.focus();
+  }
+}
+
+export function cacherApercu(zone: HTMLElement) {
+  zone.hidden = true;
+  zone.innerHTML = "";
+  delete zone.dataset.etape;
+}
+
+export function apercuOuvert(zone: HTMLElement): boolean {
+  return !zone.hidden;
+}

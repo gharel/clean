@@ -254,7 +254,7 @@
           <div class="doublons" id="doublons-resultat"></div>
           <div class="doublons__action" id="doublons-action" hidden>
             <p id="doublons-action-texte" aria-live="polite"></p>
-            <button type="button" class="ui-btn" data-action="apercu-doublons">Voir l’aperçu</button>
+            <button type="button" class="ui-btn" data-action="apercu-doublons"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>Retirer les doublons</button>
           </div>
         </section>
       </section>
@@ -413,11 +413,10 @@
         </div>
         <div id="statut-depots" role="status" aria-live="polite"></div>
         <p id="resume-depots"></p>
+        <section class="ui-card apercu-ecran" id="apercu-depots" hidden></section>
+        <div class="filtres depots__filtres" id="filtres-depots" hidden></div>
         <div class="depots" id="liste-depots"></div>
-        <div class="depots__barre" id="depots-barre" hidden>
-          <span id="depots-action-texte"></span>
-          <button type="button" class="ui-btn" id="depots-ouvrir-apercu">Voir l’aperçu</button>
-        </div>
+        <div class="selection" id="depots-barre" hidden></div>
         <section class="ui-card" id="carte-branches-retirees" aria-labelledby="titre-branches-retirees" hidden>
           <div class="ui-card__header">
             <h2 class="ui-card__title" id="titre-branches-retirees">Branches retirées par Clean</h2>
@@ -442,6 +441,7 @@
         <div id="statut-demarrage" role="status" aria-live="polite"></div>
         <p id="resume-demarrage"></p>
         <div class="demarrage__lot" id="lot-demarrage"></div>
+        <section class="ui-card apercu-ecran" id="apercu-demarrage" hidden></section>
         <div id="groupes-demarrage"></div>
         <div class="demarrage" id="liste-demarrage"></div>
         <section class="ui-card" id="carte-retirees" aria-labelledby="titre-retirees" hidden>
@@ -458,13 +458,18 @@
           <div>
             <h1 id="titre-securite-ecran">Sécurité</h1>
             <p class="ui-note">En lecture seule&nbsp;: Clean montre, explique et donne la commande. Il ne change aucun fichier ni aucun réglage, et n’envoie rien.</p>
+            <label class="interrupteur"><input type="checkbox" role="switch" class="ui-switch" id="masquer-normal" checked>Masquer ce qui est normal</label>
+          </div>
+          <div class="ecran__actions">
+            <button type="button" class="ui-btn" data-action="tout-verifier"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg>Tout vérifier</button>
           </div>
         </div>
         <div id="statut-securite" role="status" aria-live="polite"></div>
+        <div class="securite-tuiles" id="tuiles-securite"></div>
         <section class="ui-card securite" aria-labelledby="titre-secrets">
           <div class="maj__tete">
             <div>
-              <h2 class="ui-card__title" id="titre-secrets"><span class="tuile-icone" data-tuile="cadenas"></span>Secrets en clair</h2>
+              <h2 class="ui-card__title" id="titre-secrets" tabindex="-1"><span class="tuile-icone" data-tuile="cadenas"></span>Secrets en clair</h2>
               <p class="ui-card__description">Clés privées sans phrase de passe, jetons d’API et mots de passe dans des fichiers connus et vos dossiers de projets. Jamais la valeur&nbsp;: le type, le fichier et la ligne.</p>
               <p class="ui-note quand" data-quand="secrets"></p>
             </div>
@@ -475,12 +480,14 @@
           </div>
           <div id="statut-secrets" role="status" aria-live="polite"></div>
           <p class="ui-note" id="resume-secrets"></p>
+          <div class="securite__outils" id="outils-secrets"></div>
           <div id="liste-secrets"></div>
+          <div class="selection" id="barre-secrets" hidden></div>
         </section>
         <section class="ui-card securite" aria-labelledby="titre-defender">
           <div class="maj__tete">
             <div>
-              <h2 class="ui-card__title" id="titre-defender"><span class="tuile-icone" data-tuile="bouclier"></span>Microsoft Defender</h2>
+              <h2 class="ui-card__title" id="titre-defender" tabindex="-1"><span class="tuile-icone" data-tuile="bouclier"></span>Microsoft Defender</h2>
               <p class="ui-card__description">Une exclusion large cache un logiciel malveillant à l’analyse. Les lire demande l’invite de Windows&nbsp;; l’aide ne fait que lire.</p>
               <p class="ui-note quand" data-quand="exclusions"></p>
             </div>
@@ -492,12 +499,13 @@
           <div id="etat-defender"></div>
           <div id="statut-exclusions" role="status" aria-live="polite"></div>
           <div id="liste-exclusions"></div>
+          <div class="selection" id="barre-exclusions" hidden></div>
           <div id="orphelines-defender"></div>
         </section>
         <section class="ui-card securite" aria-labelledby="titre-ports">
           <div class="maj__tete">
             <div>
-              <h2 class="ui-card__title" id="titre-ports"><span class="tuile-icone" data-tuile="globe"></span>Ports en écoute</h2>
+              <h2 class="ui-card__title" id="titre-ports" tabindex="-1"><span class="tuile-icone" data-tuile="globe"></span>Ports en écoute</h2>
               <p class="ui-card__description">Les programmes qui attendent des connexions. Clean ne ferme aucun port et n’arrête aucun programme.</p>
               <p class="ui-note quand" data-quand="ports"></p>
             </div>
@@ -509,7 +517,13 @@
           </div>
           <div id="statut-ports" role="status" aria-live="polite"></div>
           <p id="resume-ports"></p>
+          <div class="securite__outils" id="outils-ports"></div>
           <div id="liste-ports"></div>
+        </section>
+        <section class="ui-card securite" id="carte-masques" aria-labelledby="titre-masques" hidden>
+          <h2 class="ui-card__title" id="titre-masques">Signalements masqués</h2>
+          <p class="ui-card__description">Ce que vous avez choisi de ne plus voir. Rien n’est effacé&nbsp;: chacun se signale de nouveau.</p>
+          <ul class="securite__liste" id="liste-masques"></ul>
         </section>
       </section>
 
@@ -713,7 +727,7 @@
 
 <div class="action" id="barre-action" role="region" aria-label="Sélection" hidden>
   <p class="action__texte" id="action-texte"></p>
-  <button type="button" class="ui-btn" data-action="apercu"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.06 12.35a1 1 0 0 1 0-.7 10.75 10.75 0 0 1 19.88 0 1 1 0 0 1 0 .7 10.75 10.75 0 0 1-19.88 0"/><circle cx="12" cy="12" r="3"/></svg>Voir l’aperçu</button>
+  <button type="button" class="ui-btn" data-action="apercu"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m16 22-1-4"/><path d="M19 13.99a1 1 0 0 0 1-1V12a2 2 0 0 0-2-2h-3a1 1 0 0 1-1-1V4a2 2 0 0 0-4 0v5a1 1 0 0 1-1 1H6a2 2 0 0 0-2 2v.99a1 1 0 0 0 1 1"/><path d="M5 14h14l1.973 6.767A1 1 0 0 1 20 22H4a1 1 0 0 1-.973-1.233z"/><path d="m8 22 1-4"/></svg>Lancer le nettoyage</button>
 </div>
 
 <nav class="onglets-bas" aria-label="Écrans">
@@ -807,30 +821,6 @@
     <div id="geste-corps" style="display:grid;gap:12px"></div>
   </div>
   <div class="dialogue__pied" id="geste-pied"></div>
-</dialog>
-
-<dialog class="dialogue" id="dlg-depots" aria-labelledby="depots-apercu-titre">
-  <div class="dialogue__corps">
-    <h2 id="depots-apercu-titre">Aperçu</h2>
-    <div id="depots-apercu-corps" style="display:grid;gap:12px"></div>
-  </div>
-  <div class="dialogue__pied" id="depots-apercu-pied"></div>
-</dialog>
-
-<dialog class="dialogue" id="dlg-retrait" aria-labelledby="retrait-titre">
-  <div class="dialogue__corps">
-    <h2 id="retrait-titre">Retirer l’entrée&nbsp;?</h2>
-    <div id="retrait-corps" style="display:grid;gap:12px"></div>
-  </div>
-  <div class="dialogue__pied" id="retrait-pied"></div>
-</dialog>
-
-<dialog class="dialogue" id="dlg-reglage" aria-labelledby="reglage-titre">
-  <div class="dialogue__corps">
-    <h2 id="reglage-titre">Désactiver l’entrée&nbsp;?</h2>
-    <div id="reglage-corps" style="display:grid;gap:12px"></div>
-  </div>
-  <div class="dialogue__pied" id="reglage-pied"></div>
 </dialog>
 
 <dialog class="dialogue" id="dlg-vider" aria-labelledby="vider-titre">

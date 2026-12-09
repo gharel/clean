@@ -149,6 +149,14 @@ const ECOUTES: EcouteVue[] = [
     },
   }),
   ecoute({
+    cle: "p7",
+    port: 8443,
+    programme: "serveur-local",
+    chemin: String.raw`${P}\Outils\serveur-local.exe`,
+    systeme: false,
+    avis: { verdict: "attendu", titre: "Programme limité à ce PC", explication: "Seul ce PC peut s’y connecter.", conseils: [] },
+  }),
+  ecoute({
     cle: "p6",
     port: 3389,
     programme: "svchost",
@@ -239,7 +247,7 @@ export function securiteSimulee(c: Contexte) {
     async ports(): Promise<PortsVue> {
       noter("ports");
       await attendre(150);
-      const ecoutes = vide ? ECOUTES.filter((e) => e.avis.verdict === "normal") : tout ? ECOUTES : ECOUTES.filter((e) => e.cle !== "p0" && e.cle !== "p6");
+      const ecoutes = vide ? ECOUTES.filter((e) => e.avis.verdict === "normal") : tout ? ECOUTES : ECOUTES.filter((e) => !["p0", "p6", "p7"].includes(e.cle));
       const reseau = new Set(ecoutes.filter((e) => e.reseau && !e.systeme).map((e) => e.chemin)).size;
       ports = { ecoutes, programmes_reseau: reseau, date: maintenant() };
       return ports;

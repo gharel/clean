@@ -18,7 +18,7 @@ Vous avez demandé de revoir les mots de l'appli pour éviter les tournures « c
 | « Ce qui occupe le disque » | **Occupation du disque** |
 | « Voir tout ce qui occupe le disque » | **Occupation de tout le disque** (titre), **Analyser tout le disque** (bouton) |
 | « Voir ce qui peut partir » (bilan) | **Préparer le nettoyage** |
-| « Voir ce qui part » (bouton d'aperçu) | **Voir l'aperçu** |
+| « Voir ce qui part », « Voir l'aperçu » (bouton qui ouvre l'aperçu) | Le geste de l'écran, verbe + objet, avec son icône : **Lancer le nettoyage** (Nettoyage), **Retirer les doublons**, **Retirer les fichiers laissés** (Programmes), **Retirer les copies et branches** (Dépôts git) ; spec 038 |
 | « ce qui part », « ce qui partirait » | **les fichiers sélectionnés** |
 | « Cocher tout ce qui se recrée seul » | **Cocher tous les « Se recrée seul »** |
 | « restes » d'un programme | **fichiers laissés** (« Fichiers laissés par Programme A ») |

@@ -70,7 +70,7 @@ test("parcours complet : cocher, voir l’aperçu, corbeille, journal, vidage", 
   await expect(page.locator("#barre-action")).toBeVisible();
   await expect(page.locator("#action-texte")).toContainText("2 emplacements");
 
-  await page.getByRole("button", { name: "Voir l’aperçu" }).click();
+  await page.getByRole("button", { name: "Lancer le nettoyage" }).click();
   const dialogue = page.locator("#dlg-apercu");
   await expect(dialogue).toBeVisible();
   await expect(dialogue.locator("#apercu-titre")).toContainText("à la corbeille ?");
@@ -155,7 +155,7 @@ test("un programme lancé depuis la cible bloque l’action", async ({ page }) =
   await finDeMesure(page);
   await toutDecocher(page);
   await page.getByLabel("Cocher Outils lancés par npx").check();
-  await page.getByRole("button", { name: "Voir l’aperçu" }).click();
+  await page.getByRole("button", { name: "Lancer le nettoyage" }).click();
   const blocages = page.locator("#apercu-blocages");
   await expect(blocages).toContainText("Des programmes ouverts utilisent ces fichiers");
   await expect(blocages).toContainText("node.exe");
@@ -176,7 +176,7 @@ test("programmes qui bloquent : fermer poliment celui qui a une fenêtre, laisse
   await toutDecocher(page);
   await page.getByLabel("Cocher Outils lancés par npx").check();
   await page.getByLabel("Cocher Cache npm").check();
-  await page.getByRole("button", { name: "Voir l’aperçu" }).click();
+  await page.getByRole("button", { name: "Lancer le nettoyage" }).click();
   const blocages = page.locator("#apercu-blocages");
   await expect(blocages.locator(".bloquants__liste li")).toHaveCount(2);
   await expect(blocages).toContainText("ne force jamais");
@@ -235,7 +235,7 @@ test("une corbeille trop petite bloque l’action, et s’agrandit depuis l’ap
   await finDeMesure(page);
   await toutDecocher(page);
   await page.getByLabel("Cocher Cache uv").check();
-  await page.getByRole("button", { name: "Voir l’aperçu" }).click();
+  await page.getByRole("button", { name: "Lancer le nettoyage" }).click();
   await expect(page.locator("#apercu-blocages")).toContainText("Tout ne tient pas dans la corbeille");
   await expect(page.locator("#apercu-valider")).toBeDisabled();
   // Spec 022 : le bouton et la raison du blocage se voient sans défiler.
@@ -259,7 +259,7 @@ test("un refus du cœur est dit, et l’aperçu se refait", async ({ page }) => 
   await finDeMesure(page);
   await toutDecocher(page);
   await page.getByLabel("Cocher Cache npm").check();
-  await page.getByRole("button", { name: "Voir l’aperçu" }).click();
+  await page.getByRole("button", { name: "Lancer le nettoyage" }).click();
   await page.locator("#apercu-valider").click();
   // Spec 025 : le refus est dit dans le panneau des activités, qui propose de revoir l’aperçu.
   const activite = page.locator('[data-activite="corbeille"]');
@@ -377,7 +377,7 @@ test("un seul emplacement : la fenêtre envoie une clé opaque, jamais un chemin
   expect(await caseRegle.evaluate((c: HTMLInputElement) => c.indeterminate)).toBe(true);
   await expect(page.locator("#action-texte")).toContainText("30,0 Go");
   await expect(page.locator("#action-texte")).toContainText("1 emplacement");
-  await page.getByRole("button", { name: "Voir l’aperçu" }).click();
+  await page.getByRole("button", { name: "Lancer le nettoyage" }).click();
   await expect(page.locator("#apercu-groupes")).toContainText("projet-b");
   await expect(page.locator("#apercu-groupes")).not.toContainText("projet-rust");
   const preparer = (await appels(page)).find((a) => a.commande === "preparer");
@@ -434,7 +434,7 @@ test("clavier seul : cocher, ouvrir l’aperçu, Échap le ferme", async ({ page
   await page.keyboard.press("Space");
   await expect(caseNpm).toBeChecked();
   await expect(caseNpm).toBeFocused();
-  await page.getByRole("button", { name: "Voir l’aperçu" }).focus();
+  await page.getByRole("button", { name: "Lancer le nettoyage" }).focus();
   await page.keyboard.press("Enter");
   await expect(page.locator("#dlg-apercu")).toBeVisible();
   await page.keyboard.press("Escape");
@@ -461,7 +461,7 @@ for (const largeur of [320, 390, 820, 1440]) {
       const axe = await new AxeBuilder({ page }).analyze();
       expect(axe.violations.map((v) => `${v.id} : ${v.nodes.map((n) => n.target).join(" | ")}`)).toEqual([]);
 
-      await page.getByRole("button", { name: "Voir l’aperçu" }).click();
+      await page.getByRole("button", { name: "Lancer le nettoyage" }).click();
       await expect(page.locator("#apercu-valider")).toBeEnabled();
       expect(await deborde()).toBe(false);
       const axeDialogue = await new AxeBuilder({ page }).include("#dlg-apercu").analyze();
@@ -1199,7 +1199,7 @@ test.describe("Retours d'usage n° 5 (spec 028)", () => {
     await finDeMesure(page);
     await toutDecocher(page);
     await page.getByLabel("Cocher Cache npm").check();
-    await page.getByRole("button", { name: "Voir l’aperçu" }).click();
+    await page.getByRole("button", { name: "Lancer le nettoyage" }).click();
     const blocages = page.locator("#apercu-blocages");
     await expect(blocages).toContainText("Navigateur.exe");
     await expect(blocages).toContainText("Tourne sans fenêtre, en arrière-plan");
@@ -1266,7 +1266,7 @@ test.describe("Nettoyage sans tout arrêter (spec 031)", () => {
     await toutDecocher(page);
     await page.getByLabel("Cocher Cache npm").check();
     await page.getByLabel("Cocher Fichiers temporaires").check();
-    await page.locator("#barre-action").getByRole("button", { name: "Voir l’aperçu" }).click();
+    await page.locator("#barre-action").getByRole("button", { name: "Lancer le nettoyage" }).click();
     await expect(page.locator("#apercu-valider")).toBeEnabled();
   }
   const activite = (page: Page) => page.locator('[data-activite="corbeille"]');

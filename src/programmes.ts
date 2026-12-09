@@ -408,7 +408,7 @@ function rendreRestes(p: ProgrammeVue) {
   corps(
     html,
     deplacables.length
-      ? `<button type="button" class="ui-btn ui-btn--outline" data-fermer>Laisser ces fichiers</button><button type="button" class="ui-btn" id="restes-apercu">Voir l’aperçu</button>`
+      ? `<button type="button" class="ui-btn ui-btn--outline" data-fermer>Laisser ces fichiers</button><button type="button" class="ui-btn" id="restes-apercu">${I.corbeille}Retirer les fichiers laissés</button>`
       : `<button type="button" class="ui-btn" data-fermer>Fermer</button>`,
     2,
   );

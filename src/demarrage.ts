@@ -3,7 +3,9 @@
 // confirmation par l'invite de Windows. En lot : « Désactiver les entrées conseillées » et « Tout
 // réactiver ». Une entrée dont le programme est introuvable se retire (les vôtres, par Clean, de
 // quoi la remettre gardé) ou par la commande affichée (spec 032, ADR 0013).
+import { Activite } from "./activite";
 import { suivre } from "./analyses";
+import { cacherApercu, montrerApercu } from "./apercu-ecran";
 import { api } from "./api";
 import { $ } from "./etat";
 import { date, echapper, pluriel } from "./format";
@@ -240,6 +242,7 @@ function aDesactiver(v: DemarrageVue): EntreeDemarrage[] {
 }
 
 let aRegler: { entrees: EntreeDemarrage[]; activer: boolean; lot: boolean } | null = null;
+const zoneApercu = () => $("#apercu-demarrage");
 
 function ouvrirReglage(entrees: EntreeDemarrage[], activer: boolean, lot: boolean) {
   if (!entrees.length) return;
@@ -247,23 +250,34 @@ function ouvrirReglage(entrees: EntreeDemarrage[], activer: boolean, lot: boolea
   const invite = entrees.some((e) => e.reglage === "administrateur" || (!lot && e.reglage === "tache"));
   const verbe = activer ? "Réactiver" : "Désactiver";
   const n = entrees.length;
-  $("#reglage-titre").textContent = lot
+  const titre = lot
     ? activer
-      ? `Réactiver ${n} ${pluriel(n, "entrée", "entrées")}\u00a0?`
-      : `Désactiver ${n} ${pluriel(n, "entrée conseillée", "entrées conseillées")}\u00a0?`
-    : `${verbe} ${entrees[0].nom_affiche}\u00a0?`;
+      ? `Réactiver ${n} ${pluriel(n, "entrée", "entrées")}`
+      : `Désactiver ${n} ${pluriel(n, "entrée conseillée", "entrées conseillées")}`
+    : `${verbe} ${entrees[0].nom_affiche}`;
   const liste = entrees
     .map(
       (e) =>
         `<li><span>${echapper(e.nom_affiche)}</span><span class="ui-note">${echapper(SOURCES[e.source])}${e.reglage === "administrateur" ? " · autorisation de Windows" : ""}</span></li>`,
     )
     .join("");
-  $("#reglage-corps").innerHTML = `<ul class="reglage__liste">${liste}</ul>
-    ${invite ? `<p>Windows va demander l’autorisation${lot ? ", une seule fois pour toutes" : ""}.</p>` : ""}
-    <p class="ui-note">Clean ne change que leur état, comme le Gestionnaire des tâches et le Planificateur\u00a0: rien n’est retiré, et tout se réactive. Noté dans le journal.</p>`;
-  $("#reglage-pied").innerHTML = `<button type="button" class="ui-btn ui-btn--outline" data-fermer>Annuler</button><button type="button" class="ui-btn" id="reglage-valider">${verbe} ${lot || n > 1 ? "les entrées" : "l’entrée"}</button>`;
-  $<HTMLDialogElement>("#dlg-reglage").showModal();
-  $<HTMLButtonElement>("#dlg-reglage [data-fermer]").focus();
+  montrerApercu(
+    zoneApercu(),
+    {
+      titre,
+      etape: 1,
+      corps: `<ul class="reglage__liste">${liste}</ul>
+        ${invite ? `<p>Windows va demander l’autorisation${lot ? ", une seule fois pour toutes" : ""}.</p>` : ""}
+        <p class="ui-note">Clean ne change que leur état, comme le Gestionnaire des tâches et le Planificateur\u00a0: rien n’est retiré, et tout se réactive. Noté dans le journal.</p>`,
+      pied: `<button type="button" class="ui-btn" data-reglage="valider">${verbe} ${lot || n > 1 ? "les entrées" : "l’entrée"}</button><button type="button" class="ui-btn ui-btn--outline" data-reglage="annuler">Annuler</button>`,
+    },
+    "Étapes du réglage",
+  );
+}
+
+function fermerReglage() {
+  aRegler = null;
+  cacherApercu(zoneApercu());
 }
 
 /** Ce qu'un lot a fait, en clair. */
@@ -292,9 +306,16 @@ function bilanLot(l: LotDemarrage, activer: boolean): string {
 async function validerReglage() {
   const r = aRegler;
   if (!r) return;
-  const valider = $<HTMLButtonElement>("#reglage-valider");
-  valider.disabled = true;
-  valider.textContent = "En cours…";
+  aRegler = null;
+  const n = r.entrees.length;
+  const nom = r.lot || n > 1 ? `${n} ${pluriel(n, "entrée", "entrées")}` : r.entrees[0].nom_affiche;
+  montrerApercu(
+    zoneApercu(),
+    { titre: "Réglage en cours…", etape: 2, corps: `<p>Suivez-le dans «\u00a0Activités\u00a0»\u00a0; vous pouvez changer d’écran.</p>`, pied: "" },
+    "Étapes du réglage",
+  );
+  const activite = new Activite("demarrage", `Démarrage\u00a0: ${r.activer ? "réactiver" : "désactiver"} ${nom}`);
+  activite.avancer({ action: r.entrees.some((e) => e.reglage === "administrateur") ? "Invite de Windows…" : "Réglage…", total: null });
   try {
     const lot = r.lot
       ? await api.lotDemarrage(r.activer)
@@ -302,60 +323,62 @@ async function validerReglage() {
           r.entrees.map((e) => e.id),
           r.activer,
         );
-    $<HTMLDialogElement>("#dlg-reglage").close();
+    const faits = lot.faits.length;
+    activite.terminer({
+      titre: lot.invite_refusee && !faits ? "Invite refusée" : faits ? "Fait" : "Rien n’a changé",
+      ton: faits ? "succes" : "info",
+      resume: `${faits} ${pluriel(faits, "entrée", "entrées")} ${r.activer ? pluriel(faits, "réactivée", "réactivées") : pluriel(faits, "désactivée", "désactivées")}.`,
+    });
+    cacherApercu(zoneApercu());
     await recharger();
     statut(bilanLot(lot, r.activer));
     $<HTMLElement>("#titre-demarrage").focus();
   } catch (err) {
-    $("#reglage-corps").innerHTML = `<div class="ui-alert ui-alert--attention">${I.alerte}<p class="ui-alert__title">Réglage non changé</p><p class="ui-alert__description">${echapper(String(err))}</p></div>`;
-    $("#reglage-pied").innerHTML = `<button type="button" class="ui-btn" data-fermer>Fermer</button>`;
-    $<HTMLButtonElement>("#dlg-reglage [data-fermer]").focus();
-  } finally {
-    aRegler = null;
+    activite.terminer({ titre: "Réglage non changé", ton: "erreur", resume: String(err) });
+    montrerApercu(
+      zoneApercu(),
+      {
+        titre: "Réglage non changé",
+        etape: 3,
+        corps: `<div class="ui-alert ui-alert--attention">${I.alerte}<p class="ui-alert__title">Réglage non changé</p><p class="ui-alert__description">${echapper(String(err))}</p></div>`,
+        pied: `<button type="button" class="ui-btn ui-btn--outline" data-reglage="annuler">Fermer</button>`,
+      },
+      "Étapes du réglage",
+    );
   }
 }
 
 // ---------- Retirer une entrée orpheline (spec 032, ADR 0013) ----------
 
-let aRetirer: EntreeDemarrage | null = null;
-
+/** « Retirer l’entrée… » : la confirmation s'ouvre dans la ligne, sans fenêtre. */
 function ouvrirRetrait(id: string) {
   const e = vue?.entrees.find((x) => x.id === id);
   if (!e || !e.introuvable || e.retrait !== "clean") return;
-  aRetirer = e;
+  const zone = document.querySelector<HTMLElement>(`#liste-demarrage .entree[data-id="${CSS.escape(id)}"] .entree__retour`);
+  if (!zone) return;
   const raccourci = e.source === "hkcu-dossier";
-  $("#retrait-titre").textContent = `Retirer l’entrée ${e.nom_affiche}\u00a0?`;
-  $("#retrait-corps").innerHTML = `<dl class="retrait__details">
-      <dt>Source</dt><dd>${echapper(SOURCES[e.source])}</dd>
-      <dt>Nom</dt><dd class="mono">${echapper(e.nom)}</dd>
-      <dt>Commande</dt><dd class="mono">${echapper(e.commande)}</dd>
-      ${e.cible ? `<dt>Introuvable</dt><dd class="mono">${echapper(e.cible)}</dd>` : ""}
-    </dl>
-    <p>${raccourci ? "Le raccourci va à la corbeille\u00a0: il se restaure depuis la corbeille de Windows." : "Clean garde de quoi la remettre\u00a0: «\u00a0Remettre l’entrée\u00a0» la réécrit à l’identique."}</p>
-    <p class="ui-note">Juste avant, Clean relit l’entrée et son programme\u00a0: si le programme est revenu ou si l’entrée a changé, rien n’est retiré. Noté dans le journal.</p>`;
-  $("#retrait-pied").innerHTML = `<button type="button" class="ui-btn ui-btn--outline" data-fermer>Annuler</button><button type="button" class="ui-btn" id="retrait-valider">Retirer l’entrée</button>`;
-  $<HTMLDialogElement>("#dlg-retrait").showModal();
-  $<HTMLButtonElement>("#dlg-retrait [data-fermer]").focus();
+  zone.innerHTML = `<div class="entree__confirmer" data-confirmer="${echapper(id)}">
+    <p><strong>Retirer l’entrée ${echapper(e.nom_affiche)}\u00a0?</strong> ${raccourci ? "Le raccourci va à la corbeille\u00a0: il se restaure depuis la corbeille de Windows." : "Clean garde de quoi la remettre\u00a0: «\u00a0Remettre l’entrée\u00a0» la réécrit à l’identique."}</p>
+    ${e.cible ? `<p class="ui-note">Introuvable${"\u00a0"}: <span class="mono">${echapper(e.cible)}</span></p>` : ""}
+    <p class="ui-note">Juste avant, Clean relit l’entrée et son programme\u00a0: si le programme est revenu ou si l’entrée a changé, rien n’est retiré. Noté dans le journal.</p>
+    <div class="entree__confirmer-actions"><button type="button" class="ui-btn ui-btn--sm" data-retrait="valider">Retirer l’entrée</button><button type="button" class="ui-btn ui-btn--outline ui-btn--sm" data-retrait="annuler">Annuler</button></div>
+  </div>`;
+  $<HTMLButtonElement>("[data-retrait='valider']", zone).focus();
 }
 
-async function validerRetrait() {
-  const e = aRetirer;
-  if (!e) return;
-  const valider = $<HTMLButtonElement>("#retrait-valider");
-  valider.disabled = true;
-  valider.textContent = "En cours…";
+async function validerRetrait(b: HTMLButtonElement) {
+  const boite = b.closest<HTMLElement>("[data-confirmer]");
+  const id = boite?.dataset.confirmer ?? "";
+  if (!boite || !id) return;
+  b.disabled = true;
+  b.textContent = "En cours…";
   try {
-    const message = await api.retirerDemarrage(e.id);
-    $<HTMLDialogElement>("#dlg-retrait").close();
+    const message = await api.retirerDemarrage(id);
     await recharger();
     statut(`<p class="entree__fait">${I.coche}<span>${echapper(message)}</span></p>`);
     $<HTMLElement>("#titre-demarrage").focus();
   } catch (err) {
-    $("#retrait-corps").innerHTML = `<div class="ui-alert ui-alert--attention">${I.alerte}<p class="ui-alert__title">Rien n’est retiré</p><p class="ui-alert__description">${echapper(String(err))}</p></div>`;
-    $("#retrait-pied").innerHTML = `<button type="button" class="ui-btn" data-fermer>Fermer</button>`;
-    $<HTMLButtonElement>("#dlg-retrait [data-fermer]").focus();
-  } finally {
-    aRetirer = null;
+    boite.innerHTML = `<div class="ui-alert ui-alert--attention">${I.alerte}<p class="ui-alert__title">Rien n’est retiré</p><p class="ui-alert__description">${echapper(String(err))}</p></div>`;
   }
 }
 
@@ -393,10 +416,15 @@ export function brancherDemarrage(surChargement: (v: DemarrageVue) => void) {
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>("[data-remettre]");
     if (b && !b.disabled) void remettre(b);
   });
-  $("#dlg-retrait").addEventListener("click", (e) => {
-    const t = e.target as HTMLElement;
-    if (t.closest("#retrait-valider")) void validerRetrait();
-    else if (t.closest("[data-fermer]")) $<HTMLDialogElement>("#dlg-retrait").close();
+  $("#liste-demarrage").addEventListener("click", (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLButtonElement>("[data-retrait]");
+    if (!b || b.disabled) return;
+    if (b.dataset.retrait === "valider") void validerRetrait(b);
+    else {
+      const id = b.closest<HTMLElement>("[data-confirmer]")?.dataset.confirmer ?? "";
+      b.closest("[data-confirmer]")?.remove();
+      document.querySelector<HTMLButtonElement>(`[data-retirer="${CSS.escape(id)}"]`)?.focus();
+    }
   });
   $("#liste-demarrage").addEventListener("change", (e) => {
     const c = e.target as HTMLInputElement;
@@ -423,10 +451,16 @@ export function brancherDemarrage(surChargement: (v: DemarrageVue) => void) {
     if (b.dataset.lot === "desactiver") ouvrirReglage(aDesactiver(v), false, true);
     else ouvrirReglage(v.entrees.filter((x) => v.a_reactiver.includes(x.id)), true, true);
   });
-  $("#dlg-reglage").addEventListener("click", (e) => {
-    const t = e.target as HTMLElement;
-    if (t.closest("#reglage-valider")) void validerReglage();
-    else if (t.closest("[data-fermer]")) $<HTMLDialogElement>("#dlg-reglage").close();
+  $("#apercu-demarrage").addEventListener("click", (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLButtonElement>("[data-reglage]");
+    if (!b || b.disabled) return;
+    if (b.dataset.reglage === "valider") {
+      b.disabled = true;
+      void validerReglage();
+    } else {
+      fermerReglage();
+      $<HTMLElement>("#titre-demarrage").focus();
+    }
   });
   // « Annuler » refait le réglage inverse, par le même chemin (noté au journal lui aussi).
   $("#liste-demarrage").addEventListener("click", (e) => {
