@@ -2,6 +2,13 @@
 
 Ce qui change pour vous, version par version. Les versions sont publiées sur la page [Releases](https://github.com/gharel/clean/releases) du dépôt.
 
+## 0.12.0 (9 décembre 2026)
+
+- **Plus de fenêtre qui bloque** : dans Dépôts git et Démarrage, l'aperçu s'affiche dans l'écran lui-même, avec ses étapes ; vous pouvez changer d'écran et revenir, il est toujours là. Le geste validé se suit dans « Activités ». Retirer une entrée de démarrage se confirme dans sa ligne.
+- **Boutons plus clairs** : « Voir l'aperçu » devient le geste de l'écran, avec son icône : « Lancer le nettoyage », « Retirer les doublons », « Retirer les fichiers laissés », « Retirer les copies et branches ».
+- **Dépôts git** : une barre de sélection collée en bas (« Tout cocher », « Tout décocher », « Réinitialiser », le compte et la place), les branches fusionnées cochées d'office comme les copies, « Cocher ce dépôt », des filtres (copies de travail, branches) et une recherche. Ce qui n'est pas proposé est replié avec sa raison, les dépôts sans rien à faire sont réunis. Vos choix sont retenus d'une lecture à l'autre.
+- **Sécurité** : un résumé en tête et « Tout vérifier » (secrets et ports d'un clic). Des lignes courtes, le détail sous « Que faire ». Des filtres avec leur compte et « Masquer ce qui est normal ». Cochez des secrets ou des exclusions de Defender, puis « Copier les commandes cochées » en un seul script : Clean ne le lance jamais. « Ne plus signaler » tait ce que vous savez attendu, à rétablir depuis « Signalements masqués ». Les ports sont réunis par programme.
+
 ## 0.11.0 (8 décembre 2026)
 
 - **Démarrage** : toutes les entrées se règlent désormais, plus seulement celles de votre compte. Les tâches planifiées de votre compte s'activent et se désactivent sans droits ; les entrées de tout le PC et les autres tâches passent par l'invite de Windows, annoncée avant le clic. « Désactiver les entrées conseillées » et « Tout réactiver » règlent tout d'un coup, avec la liste avant de valider et une seule invite. Les tâches de Windows et quelques entrées utiles (antivirus, son, pavé tactile, stockage) restent intouchables, avec un cadenas. Rien n'est jamais retiré, chaque changement est noté au journal. « Ouvrir le Planificateur de tâches » rejoint « Ouvrir le Gestionnaire des tâches ».
