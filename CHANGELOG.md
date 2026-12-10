@@ -2,7 +2,9 @@
 
 Ce qui change pour vous, version par version. Les versions sont publiées sur la page [Releases](https://github.com/gharel/clean/releases) du dépôt.
 
-## Non publié
+## 0.13.0 (10 décembre 2026)
+
+- **Compteurs dans la navigation** : chaque écran montre combien d'éléments l'attendent (emplacements à nettoyer, dépôts, doublons, anciennes versions, points de vitesse, entrées de démarrage, mises à jour, points de sécurité), dès que le compte est connu.
 
 - **Une case par catégorie** : dans le Nettoyage, chaque famille (IA, développement, jeux…) a sa case pour tout cocher ou tout décocher d'un clic ; même case pour chaque dépôt dans Dépôts git.
 - **Un refus n'arrête plus tout** : un fichier ouvert ou refusé est laissé de côté et le reste part, à la mise à la corbeille comme au vidage de la corbeille (« Corbeille vidée en partie », puis « Réessayer »). Même chose pour Dépôts git, Mises à jour, fichiers laissés et le lot du Démarrage.
