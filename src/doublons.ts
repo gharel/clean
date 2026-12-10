@@ -10,6 +10,8 @@ import { $, FAMILLES } from "./etat";
 import { date, duree, echapper, nombre, pluriel, taille } from "./format";
 import { I } from "./icones";
 import type { AvanceeDisque, CopieVue, DoublonsVue, GrosFichier, GroupeDoublons, ResumeDisque } from "./types";
+import { apercuDans } from "./apercu-ecran";
+import { brancherBarre, rendreBarre } from "./selection";
 import { ouvrirApercu } from "./vider";
 
 const HAUTEUR_RANG = 56;
@@ -111,15 +113,22 @@ function rendreGros() {
 // Doublons
 // ---------------------------------------------------------------------------------------------
 
+/** La copie qui reste : une copie protégée, sinon la première qui ne se retélécharge pas, sinon la dernière. */
+function gardeeDe(g: GroupeDoublons): CopieVue | undefined {
+  const libres = g.copies.filter((c) => !c.protegee);
+  return g.copies.find((c) => c.protegee) ?? libres.find((c) => !c.se_retelecharge) ?? libres[libres.length - 1];
+}
+
+/** Les copies que la case du groupe peut cocher : toutes, sauf la gardée. */
+const retirables = (g: GroupeDoublons) => g.copies.filter((c) => !c.protegee && c !== gardeeDe(g));
+
 /** Ce qui se retélécharge est proposé d’office, tant qu’une copie reste dans le groupe. */
 function proposer(d: DoublonsVue) {
   x.coches.clear();
-  for (const g of d.groupes) {
-    const libres = g.copies.filter((c) => !c.protegee);
-    const gardee = g.copies.find((c) => c.protegee) ?? libres.find((c) => !c.se_retelecharge) ?? libres[libres.length - 1];
-    for (const c of libres) if (c.se_retelecharge && c !== gardee) x.coches.add(c.cle);
-  }
+  for (const g of d.groupes) for (const c of retirables(g)) if (c.se_retelecharge) x.coches.add(c.cle);
 }
+
+const toutesLesCopies = () => (x.doublons ? x.doublons.groupes.flatMap(retirables) : []);
 
 export async function chercherDoublons() {
   if (x.enCours) return;
@@ -207,6 +216,14 @@ function copieHTML(c: CopieVue, g: GroupeDoublons, gi: number): string {
     <span class="copie__actions">${badges}${explorer}</span></li>`;
 }
 
+function caseGroupe(g: GroupeDoublons, gi: number): string {
+  const r = retirables(g);
+  if (!r.length) return "";
+  const n = r.filter((c) => x.coches.has(c.cle)).length;
+  const nom = g.copies[0]?.nom ?? "";
+  return `<input type="checkbox" class="case famille__case" data-groupe-case="${gi}" aria-label="Cocher toutes les copies de ${echapper(nom)} sauf celle gardée" ${n === r.length ? "checked" : ""} data-partiel="${n > 0 && n < r.length}">`;
+}
+
 function rendreDoublons() {
   const d = x.doublons;
   $("#section-doublons").hidden = !d || x.enCours;
@@ -228,14 +245,14 @@ function rendreDoublons() {
   const zone = $("#doublons-resultat");
   if (!d || x.enCours) {
     zone.innerHTML = "";
-    $("#doublons-action").hidden = true;
+    $("#doublons-selection").hidden = true;
     return;
   }
   const resume = `${nombre(d.candidats)} ${pluriel(d.candidats, "fichier", "fichiers")} de plus de 100\u00a0Mo comparés, ${taille(d.lus)} lus en ${duree(d.duree_ms)}${d.ignores ? `\u00a0; ${nombre(d.ignores)} ${pluriel(d.ignores, "fichier illisible laissé", "fichiers illisibles laissés")} de côté (en cours d’utilisation)` : ""}.`;
   compterNav("doublons", d.groupes.length, `${d.groupes.length} ${pluriel(d.groupes.length, "groupe de doublons", "groupes de doublons")}`);
   if (!d.groupes.length) {
     zone.innerHTML = `<p class="ui-note">Aucun doublon de plus de 100\u00a0Mo. ${resume}</p>`;
-    $("#doublons-action").hidden = true;
+    $("#doublons-selection").hidden = true;
     return;
   }
   zone.innerHTML = `<p class="doublons__total"><span class="chiffre">${taille(d.recuperable)}</span> récupérables en gardant une copie de chaque fichier, ${nombre(d.groupes.length)} ${pluriel(d.groupes.length, "groupe", "groupes")}.</p>
@@ -244,7 +261,7 @@ function rendreDoublons() {
       .map((g, gi) => {
         const nom = g.copies[0]?.nom ?? "";
         return `<section class="doublon" aria-labelledby="doublon-${gi}">
-          <h3 class="doublon__titre" id="doublon-${gi}">${ICONES.copies}<span class="doublon__nom">${echapper(nom)}</span><span class="chiffre">${taille(g.longueur)} × ${g.copies.length}</span></h3>
+          <h3 class="doublon__titre" id="doublon-${gi}">${caseGroupe(g, gi)}${ICONES.copies}<span class="doublon__nom">${echapper(nom)}</span><span class="chiffre">${taille(g.longueur)} × ${g.copies.length}</span></h3>
           <p class="ui-note">${g.recuperable ? `${taille(g.recuperable)} récupérables` : "Rien à récupérer\u00a0: les autres copies sont protégées"}</p>
           <ul class="doublon__copies" aria-label="Copies de ${echapper(nom)}">${g.copies.map((c) => copieHTML(c, g, gi)).join("")}</ul>
         </section>`;
@@ -255,13 +272,27 @@ function rendreDoublons() {
 
 function rendreAction() {
   const d = x.doublons;
-  const choisies = d ? d.groupes.flatMap((g) => g.copies).filter((c) => x.coches.has(c.cle)) : [];
-  $("#doublons-action").hidden = !d || !d.groupes.length || x.enCours;
+  const barre = $("#doublons-selection");
+  barre.hidden = !d || !d.groupes.length || x.enCours;
+  if (!d || barre.hidden) return;
+  const choisies = d.groupes.flatMap((g) => g.copies).filter((c) => x.coches.has(c.cle));
   const total = choisies.reduce((s, c) => s + c.taille, 0);
-  $("#doublons-action-texte").innerHTML = choisies.length
-    ? `<span class="chiffre">${nombre(choisies.length)}</span> ${pluriel(choisies.length, "copie cochée", "copies cochées")}, <span class="chiffre">${taille(total)}</span>`
-    : "Cochez les copies à retirer.";
-  $<HTMLButtonElement>('[data-action="apercu-doublons"]').disabled = !choisies.length;
+  rendreBarre(barre, {
+    compte: choisies.length
+      ? `${nombre(choisies.length)} ${pluriel(choisies.length, "copie cochée", "copies cochées")}, ${taille(total)}`
+      : "Cochez les copies à retirer.",
+    principal: apercuDans("doublons") ? undefined : "Retirer les doublons",
+    icone: I.corbeille,
+    principalInactif: !choisies.length,
+    reinitialisable: true,
+    portee: "Une copie de chaque groupe reste toujours",
+  });
+  for (const c of document.querySelectorAll<HTMLInputElement>("[data-groupe-case]")) c.indeterminate = c.dataset.partiel === "true";
+}
+
+function ouvrirApercuDoublons() {
+  const copies = [...x.coches];
+  void ouvrirApercu({ preparer: () => api.preparerDoublons(copies), apres: apresRetrait });
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -300,14 +331,36 @@ export function brancherDoublons() {
       if (x.phase === "disque") void api.annulerDisque();
       else void api.annulerDoublons();
     }
-    else if (b.dataset.action === "apercu-doublons") {
-      const copies = [...x.coches];
-      void ouvrirApercu({ preparer: () => api.preparerDoublons(copies), apres: apresRetrait });
-    }
+  });
+  document.addEventListener("apercu-etat", () => rendreAction());
+  brancherBarre($("#doublons-selection"), {
+    toutCocher: () => {
+      x.coches = new Set(toutesLesCopies().map((c) => c.cle));
+      rendreDoublons();
+    },
+    toutDecocher: () => {
+      x.coches.clear();
+      rendreDoublons();
+    },
+    reinitialiser: () => {
+      if (x.doublons) proposer(x.doublons);
+      rendreDoublons();
+    },
+    principal: ouvrirApercuDoublons,
   });
   rendreDoublons();
   $("#section-doublons").addEventListener("change", (ev) => {
     const c = ev.target as HTMLInputElement;
+    if (c.dataset.groupeCase !== undefined) {
+      const g = x.doublons?.groupes[Number(c.dataset.groupeCase)];
+      for (const k of g ? retirables(g) : []) {
+        if (c.checked) x.coches.add(k.cle);
+        else x.coches.delete(k.cle);
+      }
+      rendreDoublons();
+      $<HTMLInputElement>(`[data-groupe-case="${c.dataset.groupeCase}"]`)?.focus();
+      return;
+    }
     if (c.dataset.copie === undefined) return;
     if (c.checked) x.coches.add(c.dataset.copie);
     else x.coches.delete(c.dataset.copie);

@@ -2,6 +2,12 @@
 
 Ce qui change pour vous, version par version. Les versions sont publiées sur la page [Releases](https://github.com/gharel/clean/releases) du dépôt.
 
+## 0.15.0 (10 décembre 2026)
+
+- **Plus aucune fenêtre bloquante pour les gestes par lot** : l'aperçu du Nettoyage, des Doublons, des fichiers laissés et des mises à jour s'ouvre dans l'écran, sous l'en-tête, et vous pouvez naviguer pendant ce temps ; « Modifier la sélection » ou Échap le ferme (spec 041).
+- **Barre de sélection commune** pour le Nettoyage (toujours là, « Tout cocher » reste accessible) et les Doublons, avec une case par groupe de doublons qui garde toujours une copie ; « Tout cocher » et « Réinitialiser » pour les fichiers laissés d'un programme.
+- Les deux recherches des Mises à jour se distinguent à l'œil : « … des logiciels » et « … des pilotes ».
+
 ## 0.14.0 (10 décembre 2026)
 
 - **Progression dans la navigation** : pendant une analyse, une recherche ou un geste (nettoyage, vidage de la corbeille, retrait de dépôts…), le compteur de l'écran montre où il en est (« 6/13 », « 42 % »), puis reprend le compte.

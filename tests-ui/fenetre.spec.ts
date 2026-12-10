@@ -34,8 +34,8 @@ async function finDesTransitions(page: Page) {
 
 /** Les projets dormants sont cochés d'office : on part d'une sélection vide. */
 async function toutDecocher(page: Page) {
-  await page.getByRole("button", { name: "Tout décocher" }).click();
-  await expect(page.locator("#barre-action")).toBeHidden();
+  await page.locator("#barre-action").getByRole("button", { name: "Tout décocher" }).click();
+  await expect(page.locator("#barre-action").getByRole("button", { name: "Lancer le nettoyage" })).toBeDisabled();
 }
 
 test("affiche la dernière mesure tout de suite, puis la nouvelle au fil de l’eau", async ({ page }) => {
@@ -68,7 +68,7 @@ test("parcours complet : cocher, voir l’aperçu, corbeille, journal, vidage", 
   await page.getByLabel("Cocher Cache npm").check();
   await page.getByLabel("Cocher Fichiers temporaires").check();
   await expect(page.locator("#barre-action")).toBeVisible();
-  await expect(page.locator("#action-texte")).toContainText("2 emplacements");
+  await expect(page.locator("#barre-action .selection__compte")).toContainText("2 emplacements");
 
   await page.getByRole("button", { name: "Lancer le nettoyage" }).click();
   const dialogue = page.locator("#dlg-apercu");
@@ -100,7 +100,7 @@ test("parcours complet : cocher, voir l’aperçu, corbeille, journal, vidage", 
   }
   await activite.getByRole("button", { name: "Fermer" }).click();
   await expect(page.locator("#activites")).toBeHidden();
-  await expect(page.locator("#barre-action")).toBeHidden();
+  await expect(page.locator("#barre-action").getByRole("button", { name: "Lancer le nettoyage" })).toBeDisabled();
 
   // La fenêtre n'a envoyé que des noms de règles et un identifiant d'aperçu.
   const liste = await appels(page);
@@ -226,7 +226,7 @@ test("préparation de l’aperçu : barre et pourcentage qui ne reculent pas (sp
   await page.locator('[data-deplier="rust-target"]').click();
   await page.getByLabel("Cocher projet-b").check();
   await page.getByLabel("Cocher Cache npm").check();
-  await page.locator('[data-action="apercu"]').click();
+  await page.locator("#barre-action").getByRole("button", { name: "Lancer le nettoyage" }).click();
   const barre = page.locator("#apercu-groupes").getByRole("progressbar", { name: "Préparation de l’aperçu" });
   await expect(barre).toBeVisible();
   await expect(page.locator("#apercu-groupes")).toContainText("fichiers mesurés");
@@ -410,8 +410,8 @@ test("un seul emplacement : la fenêtre envoie une clé opaque, jamais un chemin
   await page.getByLabel("Cocher projet-b").check();
   const caseRegle = page.getByLabel("Cocher Dossiers de build Rust (target)");
   expect(await caseRegle.evaluate((c: HTMLInputElement) => c.indeterminate)).toBe(true);
-  await expect(page.locator("#action-texte")).toContainText("30,0 Go");
-  await expect(page.locator("#action-texte")).toContainText("1 emplacement");
+  await expect(page.locator("#barre-action .selection__compte")).toContainText("30,0 Go");
+  await expect(page.locator("#barre-action .selection__compte")).toContainText("1 emplacement");
   await page.getByRole("button", { name: "Lancer le nettoyage" }).click();
   await expect(page.locator("#apercu-groupes")).toContainText("projet-b");
   await expect(page.locator("#apercu-groupes")).not.toContainText("projet-rust");
@@ -449,7 +449,7 @@ test("jeux et couches partagées : montrés, jamais cochables ; le bouton ouvre 
   await expect(applis.locator(".enfant")).toHaveCount(3);
   await expect(applis.locator(".enfant", { hasText: "Claude" })).toContainText("Cache, Code Cache");
   await page.getByLabel("Cocher Claude", { exact: true }).check();
-  await expect(page.locator("#action-texte")).toContainText("2 emplacements");
+  await expect(page.locator("#barre-action .selection__compte")).toContainText("2 emplacements");
 });
 
 test("le lanceur qui refuse de s’ouvrir est dit", async ({ page }) => {
@@ -920,6 +920,7 @@ test.describe("Plus gros fichiers et doublons (spec 009)", () => {
     await expect(page.locator("#doublons-resultat .doublon").first()).toBeVisible({ timeout: 10_000 });
   }
   const groupe = (page: Page, nom: string) => page.locator(".doublon", { hasText: nom });
+  const modeleCoche = (page: Page) => groupe(page, "modele.gguf").locator(".copie", { hasText: ".cache" }).locator("input");
 
   test("les plus gros fichiers suivent l’analyse, renvoient au catalogue et à l’Explorateur", async ({ page }) => {
     const erreurs = erreursConsole(page);
@@ -965,7 +966,43 @@ test.describe("Plus gros fichiers et doublons (spec 009)", () => {
     const derniere = video.locator(".copie", { hasText: "Downloads" });
     await expect(derniere.locator("input")).toBeDisabled();
     await expect(derniere).toContainText("la dernière copie ne part jamais");
-    await expect(page.locator("#doublons-action-texte")).toContainText("2 copies cochées");
+    await expect(page.locator("#doublons-selection .selection__compte")).toContainText("2 copies cochées");
+    expect(erreurs).toEqual([]);
+  });
+
+  test("doublons : barre commune, case par groupe, jamais toutes les copies, aperçu dans l’écran (spec 041)", async ({ page }) => {
+    const erreurs = erreursConsole(page);
+    await analyser(page);
+    await chercher(page);
+    const barre = page.locator("#doublons-selection");
+    await expect(barre).toBeVisible();
+    const video = groupe(page, "export-final.mp4");
+    const caseVideo = video.getByRole("checkbox", { name: /Cocher toutes les copies de export-final\.mp4/ });
+    await caseVideo.check();
+    // Une copie reste : le groupe n'est jamais entièrement coché.
+    await expect(video.locator("[data-copie]:checked")).toHaveCount(1);
+    await expect(video.locator("[data-copie]:not(:checked)")).toHaveCount(1);
+    await caseVideo.uncheck();
+    await expect(video.locator("[data-copie]:checked")).toHaveCount(0);
+    await barre.getByRole("button", { name: "Tout cocher" }).click();
+    for (const g of await page.locator(".doublon").all()) {
+      expect(await g.locator("[data-copie]:not(:checked)").count() + (await g.locator(".copie--protegee").count())).toBeGreaterThan(0);
+    }
+    await barre.getByRole("button", { name: "Tout décocher" }).click();
+    await expect(barre.getByRole("button", { name: "Retirer les doublons" })).toBeDisabled();
+    await barre.getByRole("button", { name: "Réinitialiser" }).click();
+    await expect(modeleCoche(page)).toBeChecked();
+    // Aperçu dans l'écran, jamais une fenêtre ; il survit à la navigation.
+    await barre.getByRole("button", { name: "Retirer les doublons" }).click();
+    const apercu = page.locator("#dlg-apercu");
+    await expect(apercu).toBeVisible();
+    expect(await page.locator("dialog[open]").count()).toBe(0);
+    expect(await apercu.evaluate((el) => el.closest("#ecran-doublons") !== null)).toBe(true);
+    await allerA(page, "vider");
+    await allerA(page, "doublons");
+    await expect(apercu).toBeVisible();
+    await apercu.getByRole("button", { name: "Modifier la sélection" }).click();
+    await expect(apercu).toBeHidden();
     expect(erreurs).toEqual([]);
   });
 
@@ -974,7 +1011,7 @@ test.describe("Plus gros fichiers et doublons (spec 009)", () => {
     await analyser(page);
     await chercher(page);
     await groupe(page, "export-final.mp4").locator(".copie", { hasText: "Vidéos" }).locator("input").check();
-    await page.locator('[data-action="apercu-doublons"]').click();
+    await page.getByRole("button", { name: "Retirer les doublons" }).click();
     const dlg = page.locator("#dlg-apercu");
     await expect(dlg).toContainText("Doublons : modele.gguf");
     await expect(dlg).toContainText("Doublons : export-final.mp4");
@@ -1054,7 +1091,7 @@ test.describe("Plus gros fichiers et doublons (spec 009)", () => {
     await allerA(page, "doublons");
     await page.getByRole("button", { name: "Chercher les doublons" }).click();
     await expect(page.locator("#doublons-resultat")).toContainText("Aucun doublon de plus de 100");
-    await expect(page.locator("#doublons-action")).toBeHidden();
+    await expect(page.locator("#doublons-selection")).toBeHidden();
   });
 
   for (const largeur of [320, 390, 820, 1440]) {
@@ -1071,7 +1108,7 @@ test.describe("Plus gros fichiers et doublons (spec 009)", () => {
         expect(await deborde()).toBe(false);
         const axe = await new AxeBuilder({ page }).analyze();
         expect(axe.violations.map((v) => `${v.id} : ${v.nodes.map((n) => n.target).join(" | ")}`)).toEqual([]);
-        await page.locator('[data-action="apercu-doublons"]').click();
+        await page.getByRole("button", { name: "Retirer les doublons" }).click();
         await expect(page.locator("#apercu-valider")).toBeEnabled();
         expect(await deborde()).toBe(false);
         const axeDialogue = await new AxeBuilder({ page }).include("#dlg-apercu").analyze();

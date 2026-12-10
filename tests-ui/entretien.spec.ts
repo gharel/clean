@@ -1726,3 +1726,44 @@ test.describe("Tout analyser (spec 040)", () => {
     expect(erreurs).toEqual([]);
   });
 });
+
+test.describe("Barre commune et aperçu dans l'écran (spec 041)", () => {
+  test("Nettoyage : barre commune toujours là, aperçu dans l'écran, navigation libre, Échap", async ({ page }) => {
+    const erreurs = erreursConsole(page);
+    await page.goto("/#vider");
+    const barre = page.locator("#barre-action");
+    await expect(barre).toBeVisible();
+    await barre.getByRole("button", { name: "Tout décocher" }).click();
+    await expect(barre.getByRole("button", { name: "Lancer le nettoyage" })).toBeDisabled();
+    await barre.getByRole("button", { name: "Réinitialiser" }).click();
+    await barre.getByRole("button", { name: "Lancer le nettoyage" }).click();
+    const apercu = page.locator("#dlg-apercu");
+    await expect(apercu).toBeVisible();
+    expect(await page.locator("dialog[open]").count()).toBe(0);
+    // Un seul bouton principal par zone : la barre, puis le panneau.
+    await page.evaluate(() => (location.hash = "#depots"));
+    await expect(page.locator("#ecran-depots")).toBeVisible();
+    await page.evaluate(() => (location.hash = "#vider"));
+    await expect(apercu).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(apercu).toBeVisible();
+    await apercu.getByRole("button", { name: "Modifier la sélection" }).click();
+    await expect(apercu).toBeHidden();
+    expect(erreurs).toEqual([]);
+  });
+
+  test("Mises à jour : aperçu dans l'écran, sans fenêtre, et libellés complets des deux recherches", async ({ page }) => {
+    const erreurs = erreursConsole(page);
+    await page.goto("/#maj");
+    await expect(page.getByRole("button", { name: "Chercher les mises à jour des logiciels" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Chercher les mises à jour des pilotes" })).toBeVisible();
+    await page.getByRole("button", { name: "Chercher les mises à jour des logiciels" }).click();
+    await page.getByRole("button", { name: /^Mettre à jour \d+ programmes?$/ }).first().click();
+    await expect(page.locator("#dlg-maj")).toBeVisible();
+    expect(await page.locator("dialog[open]").count()).toBe(0);
+    expect(await page.locator("#dlg-maj").evaluate((el) => el.closest("#ecran-maj") !== null)).toBe(true);
+    await page.locator("#dlg-maj").getByRole("button", { name: "Modifier la sélection" }).click();
+    await expect(page.locator("#dlg-maj")).toBeHidden();
+    expect(erreurs).toEqual([]);
+  });
+});

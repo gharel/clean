@@ -59,7 +59,7 @@ Déjà bon, inchangé : le Nettoyage continue règle par règle et regroupe les 
 - Playwright (faux cœur) : case par catégorie, case par dépôt, barre des Mises à jour, `?scenario=vidage-partiel`, 320 px.
 - Pas vérifié sur ce PC : le vidage élément par élément sur la vraie corbeille (il vide pour de bon) ; il ne tourne qu'en reprise d'un échec de Windows.
 
-## Suite (spec à part)
+## Suite (codée dans la spec 041)
 
 - Nettoyage sur la barre commune, collée en bas, avec ses outils ; aperçu du Nettoyage, des Doublons, des fichiers laissés et des mises à jour dans l'écran, comme la spec 038.
 - Doublons et fichiers laissés : barre commune et case par groupe.

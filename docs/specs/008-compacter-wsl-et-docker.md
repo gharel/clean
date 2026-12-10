@@ -1,6 +1,6 @@
 # 008 : compacter les disques virtuels de WSL et Docker
 
-- Statut : validée le 4 décembre 2026
+- Statut : codée le 4 décembre 2026 (version 0.3.0)
 - Étape : 3 (docs/PLAN.md § 6)
 
 ## Contexte

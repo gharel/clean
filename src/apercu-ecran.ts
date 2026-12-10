@@ -45,3 +45,10 @@ export function cacherApercu(zone: HTMLElement) {
 export function apercuOuvert(zone: HTMLElement): boolean {
   return !zone.hidden;
 }
+
+/** Un aperçu est ouvert dans cet écran : la barre de sélection y cède son bouton principal au
+ * sien (un seul bouton principal par zone, spec 041). */
+export const apercuDans = (ecran: string): boolean => document.querySelector(`#ecran-${ecran} .apercu-ecran:not([hidden])`) !== null;
+
+/** À dire quand un aperçu s'ouvre ou se ferme, pour que les barres se redessinent. */
+export const signalerApercu = () => document.dispatchEvent(new Event("apercu-etat"));

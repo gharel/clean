@@ -156,16 +156,9 @@
             <label class="interrupteur"><input type="checkbox" role="switch" class="ui-switch" id="masquer-vides" checked>Masquer les éléments vides</label>
           </div>
         </div>
-        <div class="selection">
-          <div class="selection__boutons" role="group" aria-label="Sélection">
-            <button type="button" class="ui-btn ui-btn--outline ui-btn--sm" data-action="tout-cocher" title="Coche les emplacements affichés">Tout cocher</button>
-            <button type="button" class="ui-btn ui-btn--outline ui-btn--sm" data-action="tout-decocher" title="Décoche les emplacements affichés">Tout décocher</button>
-            <button type="button" class="ui-btn ui-btn--outline ui-btn--sm" data-action="reinitialiser" title="Reprend les cases cochées à l’ouverture de Clean" disabled>Réinitialiser</button>
-          </div>
-          <p class="ui-note">Vos cases cochées sont retenues pour la prochaine fois.</p>
-        </div>
 
         <div class="familles" id="familles"></div>
+        <div class="selection" id="barre-action" role="region" aria-label="Sélection" hidden></div>
       </section>
 
       <section class="ecran" id="ecran-disque" aria-labelledby="titre-disque-entier" hidden>
@@ -256,10 +249,7 @@
         <section class="ui-card" id="section-doublons" aria-labelledby="titre-doublons-resultat" hidden>
           <h2 class="ui-card__title" id="titre-doublons-resultat">Copies identiques</h2>
           <div class="doublons" id="doublons-resultat"></div>
-          <div class="doublons__action" id="doublons-action" hidden>
-            <p id="doublons-action-texte" aria-live="polite"></p>
-            <button type="button" class="ui-btn" data-action="apercu-doublons"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>Retirer les doublons</button>
-          </div>
+          <div class="selection" id="doublons-selection" hidden></div>
         </section>
       </section>
 
@@ -538,6 +528,11 @@
             <p class="ui-note">Clean compare les versions par des règles fixes, sans IA ni service en ligne.</p>
           </div>
         </div>
+        <section class="ui-card apercu-ecran" id="dlg-maj" aria-labelledby="maj-titre" hidden>
+          <div class="apercu-ecran__tete"><h2 class="ui-card__title" id="maj-titre" tabindex="-1">Mettre à jour</h2></div>
+          <div class="apercu-ecran__corps" id="maj-corps"></div>
+          <div class="apercu-ecran__pied" id="maj-pied"></div>
+        </section>
         <div class="flux-maj" id="flux-maj"></div>
         <section class="ui-card" aria-labelledby="titre-logiciels">
           <div class="maj__tete">
@@ -547,7 +542,7 @@
               <p class="ui-note quand" data-quand="logiciels"></p>
             </div>
             <div class="ecran__actions">
-              <button type="button" class="ui-btn ui-btn--sm" data-action="chercher-logiciels" aria-label="Chercher les mises à jour des logiciels">Chercher les mises à jour</button>
+              <button type="button" class="ui-btn ui-btn--sm" data-action="chercher-logiciels">Chercher les mises à jour des logiciels</button>
               <button type="button" class="ui-btn ui-btn--outline ui-btn--sm" data-action="annuler-logiciels" hidden>Arrêter la recherche</button>
             </div>
           </div>
@@ -563,7 +558,7 @@
               <p class="ui-note quand" data-quand="pilotes"></p>
             </div>
             <div class="ecran__actions">
-              <button type="button" class="ui-btn ui-btn--sm ui-btn--outline" data-action="chercher-pilotes" aria-label="Chercher les mises à jour des pilotes">Chercher les mises à jour</button>
+              <button type="button" class="ui-btn ui-btn--sm ui-btn--outline" data-action="chercher-pilotes">Chercher les mises à jour des pilotes</button>
               <button type="button" class="ui-btn ui-btn--outline ui-btn--sm" data-action="annuler-pilotes" hidden>Arrêter la recherche</button>
               <button type="button" class="ui-btn ui-btn--outline ui-btn--sm" data-outil="windows-update">Ouvrir Windows Update</button>
             </div>
@@ -726,10 +721,6 @@
   </div>
 </div>
 
-<div class="action" id="barre-action" role="region" aria-label="Sélection" hidden>
-  <p class="action__texte" id="action-texte"></p>
-  <button type="button" class="ui-btn" data-action="apercu"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m16 22-1-4"/><path d="M19 13.99a1 1 0 0 0 1-1V12a2 2 0 0 0-2-2h-3a1 1 0 0 1-1-1V4a2 2 0 0 0-4 0v5a1 1 0 0 1-1 1H6a2 2 0 0 0-2 2v.99a1 1 0 0 0 1 1"/><path d="M5 14h14l1.973 6.767A1 1 0 0 1 20 22H4a1 1 0 0 1-.973-1.233z"/><path d="m8 22 1-4"/></svg>Lancer le nettoyage</button>
-</div>
 
 <nav class="onglets-bas" aria-label="Écrans">
   <a href="#bilan" data-ecran="bilan"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/></svg>Bilan</a>
@@ -758,22 +749,24 @@
   </div>
 </dialog>
 
-<dialog class="dialogue" id="dlg-apercu" aria-labelledby="apercu-titre">
-  <div class="dialogue__corps">
-    <h2 id="apercu-titre">Préparation de l’aperçu…</h2>
+<section class="ui-card apercu-ecran" id="dlg-apercu" aria-labelledby="apercu-titre" hidden>
+  <div class="apercu-ecran__tete">
+    <h2 class="ui-card__title" id="apercu-titre" tabindex="-1">Préparation de l’aperçu…</h2>
     <div id="apercu-frise"></div>
+  </div>
+  <div class="apercu-ecran__corps">
     <p class="ui-note">Rien n’est perdu avant le vidage de la corbeille, qui libère la place.</p>
     <div id="apercu-blocages" style="display:grid;gap:12px"></div>
     <div id="apercu-groupes" style="display:grid;gap:16px"></div>
     <div id="apercu-alertes" style="display:grid;gap:12px"></div>
     <div id="apercu-progression" hidden><div class="progression"><i></i></div><p class="ui-note" role="status"></p></div>
   </div>
-  <div class="dialogue__pied">
+  <div class="apercu-ecran__pied">
     <p class="dialogue__raison" id="apercu-raison" hidden></p>
-    <button type="button" class="ui-btn ui-btn--outline" data-fermer>Annuler</button>
+    <button type="button" class="ui-btn ui-btn--outline" data-fermer-apercu>Modifier la sélection</button>
     <button type="button" class="ui-btn" id="apercu-valider" disabled>Mettre à la corbeille</button>
   </div>
-</dialog>
+</section>
 
 <dialog class="dialogue" id="dlg-virtuel" aria-labelledby="virtuel-titre">
   <div class="dialogue__corps">
@@ -796,13 +789,7 @@
   <div class="dialogue__pied" id="desinstaller-pied"></div>
 </dialog>
 
-<dialog class="dialogue" id="dlg-maj" aria-labelledby="maj-titre">
-  <div class="dialogue__corps">
-    <h2 id="maj-titre">Mettre à jour</h2>
-    <div id="maj-corps" style="display:grid;gap:16px"></div>
-  </div>
-  <div class="dialogue__pied" id="maj-pied"></div>
-</dialog>
+
 
 <dialog class="dialogue" id="dlg-maj-clean" aria-labelledby="maj-clean-question">
   <div class="dialogue__corps">

@@ -1,6 +1,6 @@
 # 006 : « Scan rapide » par la MFT, droits au clic
 
-- Statut : validée le 4 décembre 2026
+- Statut : codée le 4 décembre 2026 (version 0.2.0)
 - Étape : 2 (docs/PLAN.md § 6), seconde moitié
 
 ## Contexte

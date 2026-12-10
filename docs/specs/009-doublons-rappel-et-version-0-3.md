@@ -1,6 +1,6 @@
 # 009 : doublons, plus gros fichiers, rappel du disque plein, version 0.3
 
-- Statut : validée le 4 décembre 2026
+- Statut : codée le 4 décembre 2026 (version 0.3.0)
 - Étape : 3 (docs/PLAN.md § 6), clôture
 
 ## Contexte

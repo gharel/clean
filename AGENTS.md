@@ -60,7 +60,7 @@ src/                 Interface (Vite + TypeScript sans framework), socle shadcn,
                      journal-jours.ts : place retirée par jour, sans DOM, journal-groupes.ts : journal par minute (spec 030),
                      programmes-stats.ts : vue d'ensemble et dernière utilisation des programmes (spec 029), duree.ts : durée du démarrage, sans DOM,
                      depots.ts : Dépôts git (spec 033), securite.ts : Sécurité (spec 034), copier.ts : boutons « Copier la commande »,
-                     selection.ts : barre de sélection commune et filtres en pastilles, nav-comptes.ts : compteurs et progression de la navigation, tout-analyser.ts : « Tout analyser » du Bilan (spec 040), apercu-ecran.ts : aperçu dans l'écran (spec 038),
+                     selection.ts : barre de sélection commune et filtres en pastilles, nav-comptes.ts : compteurs et progression de la navigation, tout-analyser.ts : « Tout analyser » du Bilan (spec 040), apercu-ecran.ts : aperçu dans l'écran, partagé par le Nettoyage, les Doublons, les fichiers laissés et les mises à jour (specs 038 et 041 ; `#dlg-apercu` et `#dlg-maj` sont des panneaux, plus des `dialog`) (spec 038),
                      reperes.ts : vignettes (icône ou catégorie),
                      écart de version, icônes de classe de pilote, icones-programmes.ts : icônes demandées à
                      l'approche de l'écran) ;

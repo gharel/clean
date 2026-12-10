@@ -2,6 +2,7 @@
 // lance l'assistant de l'éditeur (visible), attend, puis propose les restes, qui passent par
 // l'aperçu et la corbeille comme tout le reste.
 import { suivre } from "./analyses";
+import { brancherBarre, rendreBarre } from "./selection";
 import { api } from "./api";
 import { $ } from "./etat";
 import { echapper, nombre, pluriel, taille } from "./format";
@@ -399,7 +400,7 @@ function rendreRestes(p: ProgrammeVue) {
   const html = [
     `<p>${echapper(p.nom)} est désinstallé.</p>`,
     deplacables.length
-      ? `<p>Fichiers laissés dans votre profil. Seul l’ancien dossier d’installation est coché d’office&nbsp;; les autres sont à vérifier.</p><ul class="restes">${deplacables.map(caseReste).join("")}</ul>`
+      ? `<p>Fichiers laissés dans votre profil. Seul l’ancien dossier d’installation est coché d’office&nbsp;; les autres sont à vérifier.</p><div class="selection" id="restes-selection"></div><ul class="restes">${deplacables.map(caseReste).join("")}</ul>`
       : `<p class="ui-note">Aucun fichier laissé dans votre profil.</p>`,
     montres.length
       ? `<p class="ui-note">Montré seulement (dossiers partagés de Windows, que Clean ne déplace pas)&nbsp;:</p><ul class="restes">${montres.map((r) => `<li class="mono">${echapper(r.chemin)}</li>`).join("")}</ul>`
@@ -413,6 +414,26 @@ function rendreRestes(p: ProgrammeVue) {
     2,
   );
   majBoutonRestes();
+  const zone = document.querySelector<HTMLElement>("#restes-selection");
+  if (zone) {
+    const dessiner = () => {
+      const n = document.querySelectorAll("#desinstaller-corps input[data-reste]:checked").length;
+      rendreBarre(zone, {
+        compte: `${n} ${pluriel(n, "fichier laissé coché", "fichiers laissés cochés")} sur ${deplacables.length}`,
+        reinitialisable: deplacables.some((r) => r.coche !== !!document.querySelector<HTMLInputElement>(`input[data-reste="${CSS.escape(r.cle)}"]`)?.checked),
+      });
+    };
+    const cocher = (v: boolean | null) => {
+      for (const c of document.querySelectorAll<HTMLInputElement>("#desinstaller-corps input[data-reste]")) {
+        c.checked = v === null ? !!deplacables.find((r) => r.cle === c.dataset.reste)?.coche : v;
+      }
+      majBoutonRestes();
+      dessiner();
+    };
+    brancherBarre(zone, { toutCocher: () => cocher(true), toutDecocher: () => cocher(false), reinitialiser: () => cocher(null) });
+    document.querySelector("#desinstaller-corps")?.addEventListener("change", () => dessiner());
+    dessiner();
+  }
 }
 
 function majBoutonRestes() {

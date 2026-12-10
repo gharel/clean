@@ -28,6 +28,8 @@ import {
 import { age, date, duree, echapper, nombre, pluriel, taille } from "./format";
 import { barre, frise, jauge, legende, TONS } from "./graphiques";
 import { I } from "./icones";
+import { apercuDans, signalerApercu } from "./apercu-ecran";
+import { brancherBarre, rendreBarre } from "./selection";
 import { Chrono, demarrer, etapesDe, type Fin } from "./activite";
 import { avancer, commencer, finir, noter } from "./analyses";
 import { erreurNettoyage, expliquerRefus, regrouperRefus, relancable, resumeGroupe, sousEnsemble } from "./activite-calcul";
@@ -390,11 +392,12 @@ function rendreFamilles() {
   if (cle && zone.contains(actif) === false) $<HTMLElement>(cle, zone)?.focus();
 }
 
+const ICONE_BALAI = `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m16 22-1-4"/><path d="M19 13.99a1 1 0 0 0 1-1V12a2 2 0 0 0-2-2h-3a1 1 0 0 1-1-1V4a2 2 0 0 0-4 0v5a1 1 0 0 1-1 1H6a2 2 0 0 0-2 2v.99a1 1 0 0 0 1 1"/><path d="M5 14h14l1.973 6.767A1 1 0 0 1 20 22H4a1 1 0 0 1-.973-1.233z"/><path d="m8 22 1-4"/></svg>`;
+
 export function rendreAction() {
-  const reinit = $<HTMLButtonElement>('[data-action="reinitialiser"]');
-  if (reinit) reinit.disabled = !selectionChangee();
   const barre = $("#barre-action");
-  barre.hidden = etat.ecran !== "vider" || etat.coches.size === 0;
+  barre.hidden = etat.regles.length === 0;
+  if (barre.hidden) return;
   const total = tailleCochee();
   const n = etat.coches.size;
   // Un emplacement coché d'office (projet dormant) : la barre le dit (spec 022).
@@ -402,7 +405,16 @@ export function rendreAction() {
     (s, r) => s + choisissables(r.id).filter((e) => e.dormant && etat.coches.has(cleDe(r.id, e))).length,
     0,
   );
-  $("#action-texte").innerHTML = `<strong>${taille(total)}</strong> cochés<span class="action__long"> dans ${n} ${pluriel(n, "emplacement", "emplacements")}</span>${doffice ? `<span class="action__raison"><span class="action__long">dont ${doffice} ${pluriel(doffice, "projet dormant coché d’office", "projets dormants cochés d’office")}</span><span class="action__court">dont ${doffice} d’office</span></span>` : ""}`;
+  rendreBarre(barre, {
+    compte: n
+      ? `${taille(total)} cochés dans ${n} ${pluriel(n, "emplacement", "emplacements")}${doffice ? `, dont ${doffice} ${pluriel(doffice, "projet dormant coché d’office", "projets dormants cochés d’office")}` : ""}`
+      : "Rien de coché. Vos cases sont retenues pour la prochaine fois.",
+    principal: apercuDans("vider") ? undefined : "Lancer le nettoyage",
+    icone: ICONE_BALAI,
+    principalInactif: n === 0,
+    reinitialisable: selectionChangee(),
+    portee: "Agit sur les emplacements affichés (famille, niveau et interrupteurs en cours)",
+  });
 }
 
 /** Les règles affichées par les filtres en cours. */
@@ -452,6 +464,40 @@ export function montrerRegle(id: string) {
 
 let apercu: ApercuVue | null = null;
 let enAction = false;
+/** Le bouton qui a ouvert l'aperçu : le focus y revient à la fermeture. */
+let declencheur: HTMLElement | null = null;
+
+/** L'aperçu est un panneau de l'écran où le geste a été lancé (spec 041), jamais une fenêtre
+ * modale : il vient s'insérer sous l'en-tête de cet écran et y reste si vous naviguez. */
+const panneauOuvert = () => !$("#dlg-apercu").hidden;
+
+function ouvrirPanneau() {
+  const p = $("#dlg-apercu");
+  const nouveau = p.hidden;
+  if (nouveau) declencheur = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  const ecran = document.getElementById(`ecran-${etat.ecran}`);
+  const tete = ecran?.querySelector(".ecran__tete");
+  if (nouveau && tete && p.previousElementSibling !== tete) tete.after(p);
+  p.hidden = false;
+  if (nouveau) {
+    p.scrollIntoView({ block: "nearest" });
+    $("#apercu-titre").focus();
+    signalerApercu();
+  }
+}
+
+export function fermerPanneau() {
+  const p = $("#dlg-apercu");
+  if (p.hidden) return;
+  const avait = p.contains(document.activeElement);
+  p.hidden = true;
+  apercu = null;
+  rendreFamilles();
+  rendreAction();
+  signalerApercu();
+  if (avait && declencheur?.isConnected) declencheur.focus({ preventScroll: true });
+  else if (avait) document.querySelector<HTMLElement>(`#ecran-${etat.ecran} h1`)?.focus();
+}
 let rafraichir: () => Promise<void> = async () => {};
 
 /** Comment préparer : laisser de côté ce que retiennent les programmes ouverts, et la progression. */
@@ -652,7 +698,7 @@ async function reverifier(bouton: HTMLButtonElement) {
   try {
     apercu = await api.reverifier(id);
     const libres = apercu.bloquants.length === 0;
-    if ($<HTMLDialogElement>("#dlg-apercu").open) {
+    if (panneauOuvert()) {
       rendreApercu(apercu);
       if (libres) $("#apercu-blocages").insertAdjacentHTML("afterbegin", alerte("Plus aucun programme ne bloque", "Vous pouvez mettre à la corbeille.", "info"));
     }
@@ -670,7 +716,7 @@ async function laisserDeCote(bouton: HTMLButtonElement) {
   bouton.textContent = "Mise à l’écart…";
   try {
     apercu = await api.laisserDeCote(id);
-    if ($<HTMLDialogElement>("#dlg-apercu").open) rendreApercu(apercu);
+    if (panneauOuvert()) rendreApercu(apercu);
   } catch {
     // Aperçu périmé ou inconnu : il est refait, en laissant de côté.
     await ouvrirApercu(source, true);
@@ -711,7 +757,6 @@ function suivrePreparation() {
 }
 
 export async function ouvrirApercu(s: Source = source, laisser = false, message = "") {
-  const dialogue = $<HTMLDialogElement>("#dlg-apercu");
   source = s;
   apercu = null;
   $("#apercu-frise").innerHTML = frise(ETAPES, 1, "Étapes du nettoyage");
@@ -724,13 +769,10 @@ export async function ouvrirApercu(s: Source = source, laisser = false, message 
   const valider = $<HTMLButtonElement>("#apercu-valider");
   valider.disabled = true;
   valider.textContent = "Mettre à la corbeille";
-  const annuler = $<HTMLButtonElement>("#dlg-apercu [data-fermer]");
-  annuler.textContent = "Annuler";
-  annuler.hidden = false;
-  if (!dialogue.open) dialogue.showModal();
+  ouvrirPanneau();
   try {
     apercu = await s.preparer({ laisser, surAvancee });
-    if (dialogue.open) {
+    if (panneauOuvert()) {
       rendreApercu(apercu);
       if (message) $("#apercu-blocages").insertAdjacentHTML("afterbegin", message);
     }
@@ -856,7 +898,7 @@ async function agir() {
       courante,
       fini,
     ).map((e, i) => ({ ...e, detail: taille(gardes[i].taille) }));
-  $<HTMLDialogElement>("#dlg-apercu").close();
+  fermerPanneau();
   const activite = demarrer("corbeille", "Mise à la corbeille");
   activite.avancer({ fait: 0, total: Math.max(1, gardes.length), action: gardes[0]?.nom ?? "", etapes: etapes(0) });
   let courant = valide;
@@ -904,8 +946,7 @@ async function agir() {
           // Quelque chose de nouveau : l'aperçu se rouvre pour validation.
           activite.terminer({ titre: "Aperçu à revoir", ton: "info", resume: `${err.message} Le nouvel aperçu diffère : validez-le de nouveau.` });
           apercu = nouveau;
-          const dialogue = $<HTMLDialogElement>("#dlg-apercu");
-          if (!dialogue.open) dialogue.showModal();
+          ouvrirPanneau();
           rendreApercu(nouveau);
           $("#apercu-blocages").insertAdjacentHTML("afterbegin", alerte("Aperçu refait", echapper(err.message), "info"));
           break;
@@ -998,22 +1039,10 @@ export function brancherVider(apresAction: () => Promise<void>) {
       else etat.ouverts.add(id);
       rendreFamilles();
       $<HTMLElement>(`[data-deplier="${id}"]`)?.focus();
-    } else if (b.dataset.action === "tout-cocher" || b.dataset.action === "tout-decocher") {
-      // Les emplacements affichés : famille, niveau et interrupteur en cours (spec 026).
-      for (const r of affichees()) cocherRegle(r.id, b.dataset.action === "tout-cocher");
-      sauverSelection();
-      rendreFamilles();
-      rendreAction();
-    } else if (b.dataset.action === "reinitialiser") {
-      reprendreOuverture();
-      rendreFamilles();
-      rendreAction();
-    } else if (b.dataset.action === "apercu") {
-      void ouvrirApercu(sourceCatalogue);
     } else if (b.dataset.action === "relancer") {
       void mesurer();
     } else if (b.dataset.action === "relancer-depuis-apercu") {
-      $<HTMLDialogElement>("#dlg-apercu").close();
+      fermerPanneau();
       void mesurer();
     } else if (b.dataset.action === "gestionnaire") {
       api.ouvrirOutil("gestionnaire-processus").catch((err) => {
@@ -1037,15 +1066,35 @@ export function brancherVider(apresAction: () => Promise<void>) {
   });
   $("#apercu-valider").addEventListener("click", (e) => {
     const mode = (e.currentTarget as HTMLElement).dataset.mode;
-    if (mode === "fermer") $<HTMLDialogElement>("#dlg-apercu").close();
+    if (mode === "fermer") fermerPanneau();
     else if (mode === "revoir") void ouvrirApercu();
     else void agir();
   });
-  const dialogue = $<HTMLDialogElement>("#dlg-apercu");
-  dialogue.addEventListener("close", () => {
-    $<HTMLButtonElement>("#dlg-apercu [data-fermer]").hidden = false;
-    apercu = null;
+  // Les emplacements affichés : famille, niveau et interrupteur en cours (spec 026).
+  const majSelection = () => {
+    sauverSelection();
     rendreFamilles();
     rendreAction();
+  };
+  brancherBarre($("#barre-action"), {
+    toutCocher: () => {
+      for (const r of affichees()) cocherRegle(r.id, true);
+      majSelection();
+    },
+    toutDecocher: () => {
+      for (const r of affichees()) cocherRegle(r.id, false);
+      majSelection();
+    },
+    reinitialiser: () => {
+      reprendreOuverture();
+      rendreFamilles();
+      rendreAction();
+    },
+    principal: () => void ouvrirApercu(sourceCatalogue),
   });
+  document.addEventListener("apercu-etat", () => rendreAction());
+  $("#dlg-apercu").addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !enAction) fermerPanneau();
+  });
+  $("#dlg-apercu [data-fermer-apercu]").addEventListener("click", () => fermerPanneau());
 }

@@ -229,26 +229,6 @@ main { flex: 1; width: 100%; max-width: 1100px; padding: 24px 16px calc(96px + v
 .enfant__date { display: block; font-size: var(--text-xs); color: var(--muted-foreground); }
 .vide { display: flex; gap: 12px; align-items: flex-start; padding: 16px; color: var(--muted-foreground); font-size: var(--text-sm); }
 
-/* ---------- Barre d'action ---------- */
-.action {
-  position: fixed; z-index: 4; left: 0; right: 0; bottom: var(--barre-bas);
-  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px;
-  padding: 12px 16px; background: var(--background); border-top: 1px solid var(--border); box-shadow: 0 -4px 12px rgb(0 0 0 / 0.06);
-}
-@media (min-width: 900px) { .action { left: 240px; padding: 12px 32px; } }
-.action[hidden] { display: none; }
-.action__texte { flex: 1 1 200px; font-size: var(--text-sm); color: var(--muted-foreground); }
-.action__raison { display: block; font-size: var(--text-xs); }
-/* À 390 px : le chiffre, « Tout décocher » et « Lancer le nettoyage » sur une ligne (spec 022). */
-.action__court { display: none; }
-@media (max-width: 560px) {
-  .action { flex-wrap: nowrap; gap: 8px; padding: 8px 12px; }
-  .action__texte { flex: 1 1 auto; min-width: 0; }
-  .action .ui-btn--link { padding-inline: 4px; }
-  .action__long { display: none; }
-  .action__court { display: inline; }
-}
-.action__texte strong { color: var(--foreground); font-weight: 600; font-size: var(--text-base); font-variant-numeric: tabular-nums; }
 
 /* ---------- Alerte de statut ---------- */
 .ui-alert--info { border-color: color-mix(in oklab, var(--primary) 35%, var(--border)); background: var(--primary-soft); }
@@ -949,9 +929,17 @@ button.point:focus-visible, .constat:focus-visible { outline: 2px solid var(--ri
 .depot__meta { font-size: var(--text-xs); color: var(--muted-foreground); overflow-wrap: anywhere; }
 .depot__sans-case { width: 16px; }
 /* Barre de sélection commune et aperçu dans l'écran (spec 038) */
-.selection { position: sticky; bottom: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-top: 16px; padding: 10px 16px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); box-shadow: var(--shadow-sm, 0 -1px 3px rgb(0 0 0 / 0.06)); }
+.selection { position: sticky; bottom: var(--barre-bas); z-index: 2; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-top: 16px; padding: 10px 16px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); box-shadow: var(--shadow-sm, 0 -1px 3px rgb(0 0 0 / 0.06)); }
 .selection__outils { display: flex; flex-wrap: wrap; gap: 6px; }
 .selection__compte { flex: 1 1 auto; font-size: var(--text-sm); }
+/* À 390 px : trois boutons sur une ligne, le compte et le bouton principal sur la suivante. */
+@media (max-width: 560px) {
+  .selection { gap: 6px 8px; padding: 8px 10px; }
+  .selection__outils { flex-wrap: nowrap; gap: 4px; width: 100%; }
+  .selection__outils .ui-btn { padding-inline: 8px; flex: 1 1 auto; }
+  .selection__compte { flex: 1 1 100%; font-size: var(--text-xs); }
+  .selection > .ui-btn { flex: 1 1 100%; }
+}
 .apercu-ecran { display: grid; gap: 12px; margin: 0 0 16px; border-color: color-mix(in oklab, var(--primary) 40%, var(--border)); }
 .apercu-ecran__tete { display: grid; gap: 10px; }
 .apercu-ecran__tete h2:focus { outline: none; }

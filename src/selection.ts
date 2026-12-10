@@ -28,6 +28,9 @@ export interface ActionsBarre {
 /** Rend la barre dans `zone` (un `div.selection`). */
 export function rendreBarre(zone: HTMLElement, e: EtatBarre) {
   const portee = e.portee ? ` title="${echapper(e.portee)}"` : "";
+  // Le bouton cliqué est recréé : le focus y revient (clavier).
+  const actif = document.activeElement as HTMLElement | null;
+  const garde = actif && zone.contains(actif) ? actif.dataset.selection : undefined;
   zone.innerHTML = `<div class="selection__outils">
       <button type="button" class="ui-btn ui-btn--outline ui-btn--sm" data-selection="tout-cocher"${portee}>Tout cocher</button>
       <button type="button" class="ui-btn ui-btn--outline ui-btn--sm" data-selection="tout-decocher"${portee}>Tout décocher</button>
@@ -35,6 +38,7 @@ export function rendreBarre(zone: HTMLElement, e: EtatBarre) {
     </div>
     <span class="selection__compte chiffre" role="status">${echapper(e.compte)}</span>
     ${e.principal ? `<button type="button" class="ui-btn" data-selection="principal"${e.principalInactif ? " disabled" : ""}>${e.icone ?? ""}${echapper(e.principal)}</button>` : ""}`;
+  if (garde) zone.querySelector<HTMLButtonElement>(`[data-selection="${garde}"]:not([disabled])`)?.focus({ preventScroll: true });
 }
 
 /** Branche une fois les boutons de la barre. */

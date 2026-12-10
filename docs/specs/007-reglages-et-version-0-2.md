@@ -1,6 +1,6 @@
 # 007 : Réglages, agrandir la corbeille, version 0.2
 
-- Statut : validée le 4 décembre 2026
+- Statut : codée le 4 décembre 2026 (version 0.2.0)
 - Étape : 2 (docs/PLAN.md § 6), clôture
 
 ## Contexte

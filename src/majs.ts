@@ -11,6 +11,7 @@ import { flux, version } from "./graphiques";
 import { I } from "./icones";
 import { chargerIcones, iconeConnue } from "./icones-programmes";
 import { badge, chiffres, iconeClasse, vignette, vignetteIcone } from "./reperes";
+import { apercuDans, signalerApercu } from "./apercu-ecran";
 import { brancherBarre, rendreBarre } from "./selection";
 import type { EtapeMiseAJour, LogicielVue, LogicielsVue, Pilote, RecherchePilotes, ResumeMisesAJour } from "./types";
 
@@ -131,7 +132,7 @@ function rendreAction() {
   const change = liste.some((l) => coches.has(l.id) !== doffice.has(l.id));
   rendreBarre(action, {
     compte: `${n} ${pluriel(n, "mise à jour cochée", "mises à jour cochées")}`,
-    principal: `Mettre à jour ${n} ${pluriel(n, "programme", "programmes")}`,
+    principal: apercuDans("maj") ? undefined : `Mettre à jour ${n} ${pluriel(n, "programme", "programmes")}`,
     icone: I.telecharger,
     principalInactif: n === 0,
     reinitialisable: change,
@@ -251,26 +252,29 @@ function ouvrirApercu(ids: string[]) {
   if (!logiciels || fileEnCours()) return;
   const choisis = logiciels.logiciels.filter((l) => ids.includes(l.id));
   if (!choisis.length) return;
-  const d = $<HTMLDialogElement>("#dlg-maj");
+  const d = $("#dlg-maj");
   $("#maj-titre").textContent = `Mettre à jour ${choisis.length} ${pluriel(choisis.length, "programme", "programmes")}\u00a0?`;
   // Une liste simple : seul le corps du dialogue défile (spec 023, plus de double ascenseur).
   dialogue(
-    `<p>${choisis.length} ${pluriel(choisis.length, "installation", "installations, une à une")}&nbsp;: comptez plusieurs minutes. Le dialogue se ferme au lancement&nbsp;: la file avance dans l’écran, et vous pouvez utiliser Clean pendant ce temps.</p>
+    `<p>${choisis.length} ${pluriel(choisis.length, "installation", "installations, une à une")}&nbsp;: comptez plusieurs minutes. Le panneau se referme au lancement&nbsp;: la file avance dans l’écran, et vous pouvez utiliser Clean pendant ce temps.</p>
     <ul class="maj-confirmation" aria-label="Programmes à mettre à jour">${choisis.map((l) => `<li><span>${echapper(l.nom)}</span><small>${version(l.version, l.disponible)}</small></li>`).join("")}</ul>
     ${alerte("Enregistrez votre travail", "Les installateurs peuvent demander les droits administrateur, fermer le programme ou redémarrer le PC.", "info")}
     <label class="case-confirmation"><input type="checkbox" id="accepter-licences">J’accepte les conditions de licence de ces programmes</label>`,
-    `<button type="button" class="ui-btn ui-btn--outline" data-fermer>Annuler</button><button type="button" class="ui-btn" id="maj-lancer" disabled>Mettre à jour ${choisis.length} ${pluriel(choisis.length, "programme", "programmes")}</button>`,
+    `<button type="button" class="ui-btn ui-btn--outline" data-fermer-maj>Modifier la sélection</button><button type="button" class="ui-btn" id="maj-lancer" disabled>Mettre à jour ${choisis.length} ${pluriel(choisis.length, "programme", "programmes")}</button>`,
   );
   d.dataset.ids = choisis.map((l) => l.id).join("\n");
-  d.showModal();
-  $<HTMLButtonElement>("#dlg-maj [data-fermer]").focus();
+  d.hidden = false;
+  d.scrollIntoView({ block: "nearest" });
+  $("#maj-titre").focus();
+  signalerApercu();
 }
 
 function lancerFile() {
-  const d = $<HTMLDialogElement>("#dlg-maj");
+  const d = $("#dlg-maj");
   const ids = (d.dataset.ids ?? "").split("\n").filter(Boolean);
   const licence = $<HTMLInputElement>("#accepter-licences").checked;
-  d.close();
+  d.hidden = true;
+  signalerApercu();
   void executerFile(ids, licence);
 }
 
@@ -504,8 +508,8 @@ function lignePilote(p: Pilote): string {
 function libelleRecherche(action: "chercher-logiciels" | "chercher-pilotes", fait: boolean) {
   const quoi = action === "chercher-logiciels" ? "logiciels" : "pilotes";
   const b = $<HTMLButtonElement>(`#ecran-maj .maj__tete [data-action='${action}']`);
-  b.textContent = fait ? "Relancer la recherche" : "Chercher les mises à jour";
-  b.setAttribute("aria-label", fait ? `Relancer la recherche des ${quoi}` : `Chercher les mises à jour des ${quoi}`);
+  b.textContent = fait ? `Relancer la recherche des ${quoi}` : `Chercher les mises à jour des ${quoi}`;
+  b.removeAttribute("aria-label");
 }
 
 function rendrePilotes() {
@@ -568,6 +572,7 @@ export async function chercherTout() {
 }
 
 export function brancherMisesAJour(surChangement: () => void) {
+  document.addEventListener("apercu-etat", () => rendreAction());
   $("#flux-maj").innerHTML = flux(
     [
       { titre: "Clean", detail: "Demande au clic, n’envoie rien", icone: I.clic },
@@ -587,6 +592,10 @@ export function brancherMisesAJour(surChangement: () => void) {
     else if (b.dataset.ecarter) void ecarter(b.dataset.ecarter, true);
     else if (b.dataset.reproposer) void ecarter(b.dataset.reproposer, false);
     else if (b.id === "maj-lancer") lancerFile();
+    else if (b.dataset.fermerMaj !== undefined) {
+      $("#dlg-maj").hidden = true;
+      signalerApercu();
+    }
     else if (b.id === "maj-arreter") {
       void api.arreterMisesAJour();
       if (file) file.arretDemande = true;
