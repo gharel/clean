@@ -185,6 +185,10 @@ main { flex: 1; width: 100%; max-width: 1100px; padding: 24px 16px calc(96px + v
 .familles { display: grid; gap: 28px; }
 .famille { display: grid; gap: 10px; }
 .famille__tete { display: flex; align-items: center; gap: 10px; }
+.famille__case { flex: none; }
+.famille__coches { font-size: var(--text-sm); color: var(--muted-foreground); margin-left: auto; }
+.famille__coches + .famille__total { margin-left: 12px; }
+@media (max-width: 560px) { .famille__coches { display: none; } .famille__coches + .famille__total { margin-left: auto; } }
 .famille__icone { display: grid; place-items: center; width: 28px; height: 28px; border-radius: var(--radius-md); background: color-mix(in oklab, var(--c) 16%, var(--background)); color: color-mix(in oklch, var(--c) 70%, var(--foreground)); }
 .famille__total { margin-left: auto; color: var(--muted-foreground); }
 .liste { margin: 0; padding: 0; list-style: none; gap: 0; padding-block: 4px; }
@@ -194,7 +198,7 @@ main { flex: 1; width: 100%; max-width: 1100px; padding: 24px 16px calc(96px + v
 .ligne__case { display: grid; place-items: center; width: 20px; height: 22px; }
 .ligne__case--info { color: var(--muted-foreground); }
 @media (pointer: coarse) { .ligne__case { width: 44px; height: 44px; margin: -11px -12px -11px -12px; } }
-.case { width: 16px; height: 16px; margin: 0; accent-color: var(--primary); cursor: pointer; }
+.case, .ui-checkbox, .reste input[type="checkbox"] { width: 16px; height: 16px; margin: 0; accent-color: var(--primary); cursor: pointer; }
 .ligne__corps { display: grid; gap: 4px; min-width: 0; }
 .ligne__titre { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
 .ligne__nom { font-weight: 500; }
@@ -951,8 +955,9 @@ button.point:focus-visible, .constat:focus-visible { outline: 2px solid var(--ri
 .filtres-pastilles { flex-wrap: wrap; height: auto; }
 .depots__filtres { margin: 0 0 12px; align-items: flex-end; }
 .depots__cherche { min-width: 200px; flex: 1 1 200px; max-width: 320px; }
-.depot__tete { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 8px; }
-.depot__outils { display: flex; flex-wrap: wrap; gap: 4px; }
+.depot__tete { display: flex; align-items: flex-start; gap: 12px; }
+.depot__tete > .ui-card__header { flex: 1; min-width: 0; }
+.depot__case { margin-top: 2px; }
 .depot__non-proposes { margin-top: 8px; font-size: var(--text-sm); }
 .depot__non-proposes > summary { cursor: pointer; color: var(--muted-foreground); }
 .depots__en-ordre { margin-top: 16px; }

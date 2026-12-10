@@ -174,8 +174,20 @@ async function vider() {
     activite.terminer({ titre: `${taille(recupere)} récupérés`, resume: "La corbeille est vide." });
     message = `<div class="ui-alert ui-alert--info">${I.coche}<p class="ui-alert__title">${taille(recupere)} récupérés</p><p class="ui-alert__description">La corbeille est vide.</p></div>`;
   } catch (e) {
-    activite.terminer({ titre: "Corbeille non vidée", ton: "erreur", resume: String(e) });
-    message = `<div class="ui-alert ui-alert--attention">${I.alerte}<p class="ui-alert__title">Corbeille non vidée</p><p class="ui-alert__description">${echapper(String(e))}</p></div>`;
+    // Vidée en partie (spec 040) : le reste se retente d'un clic, sans tout recommencer.
+    const partiel = String(e).startsWith("Corbeille vidée en partie");
+    const titre = partiel ? "Corbeille vidée en partie" : "Corbeille non vidée";
+    activite.terminer({
+      titre,
+      ton: "erreur",
+      resume: String(e),
+      actions: `<button type="button" class="ui-btn ui-btn--sm" data-reessayer-vidage>Réessayer</button>`,
+    });
+    activite.element.querySelector("[data-reessayer-vidage]")?.addEventListener("click", () => {
+      activite.fermer();
+      void ouvrirVidage();
+    });
+    message = `<div class="ui-alert ui-alert--attention">${I.alerte}<p class="ui-alert__title">${titre}</p><p class="ui-alert__description">${echapper(String(e))} Fermez le programme qui l’utilise, puis videz de nouveau.</p></div>`;
   }
   for (const b of boutons) b.disabled = false;
   const zone = etat.ecran === "journal" ? $("#statut-journal") : $("#statut-vider");

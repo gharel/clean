@@ -347,15 +347,24 @@ function rendreFamilles() {
         .sort((a, b) => tailleDe(b.id) - tailleDe(a.id));
       if (!regles.length) return "";
       const total = regles.reduce((s, r) => s + tailleDe(r.id), 0);
+      // Une case par catégorie (spec 040) : coche ou décoche toutes ses lignes affichées.
+      const comptes = regles.map((r) => cochesDe(r.id));
+      const sur = comptes.reduce((s, c) => s + c.sur, 0);
+      const n = comptes.reduce((s, c) => s + c.n, 0);
+      const caseFamille = sur
+        ? `<label class="ligne__case famille__case"><input type="checkbox" class="case" data-famille-case="${f.id}" ${n === sur ? "checked" : ""} ${n > 0 && n < sur ? "data-partiel" : ""} aria-label="Cocher toute la catégorie ${echapper(f.nom)}"></label>`
+        : `<span class="ligne__case famille__case" aria-hidden="true"></span>`;
       return `<section class="famille" aria-labelledby="fam-${f.id}">
-      <div class="famille__tete"><span class="famille__icone" style="--c:var(--f-${f.id})">${I[f.id]}</span><h2 id="fam-${f.id}">${f.nom}</h2><span class="chiffre famille__total">${taille(total)}</span></div>
+      <div class="famille__tete">${caseFamille}<span class="famille__icone" style="--c:var(--f-${f.id})">${I[f.id]}</span><h2 id="fam-${f.id}">${f.nom}</h2>${n ? `<span class="famille__coches">${n} sur ${sur} cochés</span>` : ""}<span class="chiffre famille__total">${taille(total)}</span></div>
       <ul class="liste ui-card">${regles.map(ligneHTML).join("")}</ul></section>`;
     })
     .join("");
   const zone = $("#familles");
   // Garder le focus sur la case ou le bouton qu'on vient d'utiliser.
   const actif = document.activeElement as HTMLElement | null;
-  const cle = actif?.dataset.regle
+  const cle = actif?.dataset.familleCase
+    ? `[data-famille-case="${actif.dataset.familleCase}"]`
+    : actif?.dataset.regle
     ? `[data-regle="${actif.dataset.regle}"]`
     : actif?.dataset.cles
       ? `[data-cles="${CSS.escape(actif.dataset.cles)}"]`
@@ -955,7 +964,9 @@ export function brancherVider(apresAction: () => Promise<void>) {
       rendreFamilles();
       return;
     }
-    if (c.dataset.regle) cocherRegle(c.dataset.regle, c.checked);
+    if (c.dataset.familleCase) {
+      for (const r of affichees().filter((x) => x.famille === c.dataset.familleCase)) cocherRegle(r.id, c.checked);
+    } else if (c.dataset.regle) cocherRegle(c.dataset.regle, c.checked);
     else if (c.dataset.cles !== undefined) {
       for (const cle of c.dataset.cles.split(" ").filter(Boolean)) cocher(cle, c.checked);
     } else return;

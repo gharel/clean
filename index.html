@@ -474,7 +474,7 @@
               <p class="ui-note quand" data-quand="secrets"></p>
             </div>
             <div class="ecran__actions">
-              <button type="button" class="ui-btn ui-btn--sm" data-action="chercher-secrets">Chercher les secrets</button>
+              <button type="button" class="ui-btn ui-btn--outline ui-btn--sm" data-action="chercher-secrets">Chercher les secrets</button>
               <button type="button" class="ui-btn ui-btn--outline ui-btn--sm" data-action="arreter-secrets" hidden>Arrêter la recherche</button>
             </div>
           </div>
@@ -492,7 +492,7 @@
               <p class="ui-note quand" data-quand="exclusions"></p>
             </div>
             <div class="ecran__actions">
-              <button type="button" class="ui-btn ui-btn--sm" data-action="lire-exclusions">Lire les exclusions…</button>
+              <button type="button" class="ui-btn ui-btn--outline ui-btn--sm" data-action="lire-exclusions">Lire les exclusions…</button>
               <button type="button" class="ui-btn ui-btn--outline ui-btn--sm" data-outil="securite">Ouvrir Sécurité Windows</button>
             </div>
           </div>
@@ -510,7 +510,7 @@
               <p class="ui-note quand" data-quand="ports"></p>
             </div>
             <div class="ecran__actions">
-              <button type="button" class="ui-btn ui-btn--sm" data-action="lister-ports">Lister les ports</button>
+              <button type="button" class="ui-btn ui-btn--outline ui-btn--sm" data-action="lister-ports">Lister les ports</button>
               <button type="button" class="ui-btn ui-btn--outline ui-btn--sm" data-outil="gestionnaire-processus">Ouvrir le Gestionnaire des tâches</button>
               <button type="button" class="ui-btn ui-btn--outline ui-btn--sm" data-outil="pare-feu">Ouvrir Pare-feu Windows</button>
             </div>
@@ -549,10 +549,7 @@
           </div>
           <div id="statut-logiciels" role="status" aria-live="polite"></div>
           <div id="liste-logiciels"></div>
-          <div class="maj__action" id="action-logiciels" hidden>
-            <p id="action-logiciels-texte" aria-live="polite"></p>
-            <button type="button" class="ui-btn" data-action="apercu-logiciels">Mettre à jour</button>
-          </div>
+          <div class="selection" id="action-logiciels" hidden></div>
         </section>
         <section class="ui-card" aria-labelledby="titre-pilotes">
           <div class="maj__tete">

@@ -512,6 +512,22 @@ test.describe("Mises à jour (specs 012 et 013)", () => {
     expect(liste).not.toContain("chercher_pilotes");
   });
 
+  test("logiciels : barre de sélection commune, Tout cocher, Tout décocher, Réinitialiser (spec 040)", async ({ page }) => {
+    await page.goto("/#maj");
+    await page.locator('[data-action="chercher-logiciels"]').click();
+    const barre = page.locator("#action-logiciels");
+    await expect(barre.locator(".selection__compte")).toHaveText("4 mises à jour cochées");
+    await expect(barre.getByRole("button", { name: "Réinitialiser" })).toBeDisabled();
+    await barre.getByRole("button", { name: "Tout décocher" }).click();
+    await expect(barre.locator(".selection__compte")).toHaveText("0 mise à jour cochée");
+    await expect(barre.getByRole("button", { name: "Mettre à jour 0 programme" })).toBeDisabled();
+    await barre.getByRole("button", { name: "Tout cocher" }).click();
+    await expect(barre.locator(".selection__compte")).toHaveText("6 mises à jour cochées");
+    await barre.getByRole("button", { name: "Réinitialiser" }).click();
+    await expect(barre.locator(".selection__compte")).toHaveText("4 mises à jour cochées");
+    await expect(page.getByLabel("Mettre à jour VLC media player")).not.toBeChecked();
+  });
+
   test("logiciels : ouverts et runtimes jamais cochés d’office, aperçu, licences, file une à une", async ({ page }) => {
     const erreurs = erreursConsole(page);
     await page.goto("/#maj");
@@ -522,7 +538,7 @@ test.describe("Mises à jour (specs 012 et 013)", () => {
     await expect(page.getByLabel("Mettre à jour VLC media player")).not.toBeChecked();
     await expect(page.getByLabel(/Mettre à jour Microsoft Visual C\+\+/)).not.toBeChecked();
     await expect(liste).toContainText("3 programmes dont winget ne connaît pas la version");
-    await expect(page.locator("#action-logiciels-texte")).toHaveText("4 mises à jour cochées");
+    await expect(page.locator("#action-logiciels .selection__compte")).toHaveText("4 mises à jour cochées");
 
     await page.getByRole("button", { name: "Mettre à jour 4 programmes" }).click();
     const d = page.locator("#dlg-maj");
@@ -1386,7 +1402,7 @@ test.describe("Dépôts git (specs 033 et 038)", () => {
     await barre.getByRole("button", { name: "Tout décocher" }).click();
     await expect(barre).toContainText("0 élément coché");
     await expect(barre.getByRole("button", { name: "Retirer les copies et branches" })).toBeDisabled();
-    await page.locator('[data-depot]').filter({ hasText: "projet-a" }).first().getByRole("button", { name: "Cocher ce dépôt", exact: true }).click();
+    await page.getByRole("checkbox", { name: "Cocher tout le dépôt projet-a" }).check();
     await expect(barre).toContainText("3 éléments cochés");
     await page.getByRole("button", { name: /^Branches/ }).click();
     await expect(page.getByRole("button", { name: /^Branches/ })).toHaveAttribute("aria-pressed", "true");

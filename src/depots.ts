@@ -5,7 +5,7 @@
 import { Activite } from "./activite";
 import { cacherApercu, montrerApercu } from "./apercu-ecran";
 import { api } from "./api";
-import { $ } from "./etat";
+import { $, $$ } from "./etat";
 import { date, echapper, nombre, pluriel, quand, taille } from "./format";
 import { I } from "./icones";
 import { ecrire, lire } from "./memoire";
@@ -171,15 +171,16 @@ function carteDepot(d: DepotVue, i: number, elements: Element[]): string {
       .map((b) => ligneNonProposee(`<span class="mono">${echapper(b.nom)}</span>`, "Branche", `${raisonBranche(b, d)} · ${b.sha}`)),
   ];
   const nombreProposes = elements.filter((e) => e.depot === d).length;
+  // Une case par dépôt (spec 040), comme les catégories du Nettoyage : coche ou décoche ses lignes affichées.
   const outils = lignes
-    ? `<div class="depot__outils"><button type="button" class="ui-btn ui-btn--ghost ui-btn--sm" data-depot-cocher="${i}" data-oui>Cocher ce dépôt</button><button type="button" class="ui-btn ui-btn--ghost ui-btn--sm" data-depot-cocher="${i}">Décocher ce dépôt</button></div>`
+    ? `<label class="ligne__case depot__case"><input type="checkbox" class="case" data-depot-case="${i}" aria-label="Cocher tout le dépôt ${echapper(d.nom)}"></label>`
     : "";
   const sansDefaut = d.defaut ? "" : `<p class="ui-note">Pas de branche par défaut trouvée (origin/HEAD, main ou master)\u00a0: rien n’est proposé dans ce dépôt.</p>`;
   const erreur = d.erreur ? `<p class="ui-note">Lecture incomplète\u00a0: ${echapper(d.erreur)}</p>` : "";
   const vide = !nombreProposes && !nonProposes.length ? `<p class="ui-note">Ni copie de travail, ni branche en plus de la branche par défaut.</p>` : "";
   return `<section class="ui-card depot" aria-labelledby="depot-${i}" data-depot="${i}">
-    <div class="depot__tete"><div class="ui-card__header"><h2 class="ui-card__title" id="depot-${i}">${I.dossier}<span>${echapper(d.nom)}</span></h2>
-    <p class="ui-card__description"><span class="mono">${echapper(d.chemin)}</span> · branche par défaut ${echapper(d.defaut ?? "inconnue")} · ${synchro}</p></div>${outils}</div>
+    <div class="depot__tete">${outils}<div class="ui-card__header"><h2 class="ui-card__title" id="depot-${i}">${I.dossier}<span>${echapper(d.nom)}</span></h2>
+    <p class="ui-card__description"><span class="mono">${echapper(d.chemin)}</span> · branche par défaut ${echapper(d.defaut ?? "inconnue")} · ${synchro}</p></div></div>
     ${sansDefaut}${erreur}${lignes ? `<ul class="depot__liste">${lignes}</ul>` : ""}
     ${nonProposes.length ? `<details class="depot__non-proposes"><summary>Non proposés (${nombre(nonProposes.length)})</summary><ul class="depot__liste">${nonProposes.join("")}</ul></details>` : ""}${vide}
   </section>`;
@@ -241,6 +242,7 @@ function rendre() {
     const rien = recherche && !indexes.length ? `<p class="ui-note">Aucun dépôt ne correspond à «\u00a0${echapper(recherche)}\u00a0».</p>` : "";
     $("#liste-depots").innerHTML = cartes + repli + rien;
     rendreBarreDepots(elements);
+    majCasesDepots();
   }
   $("#carte-branches-retirees").hidden = v.retirees.length === 0;
   $("#liste-branches-retirees").innerHTML = v.retirees
@@ -377,6 +379,19 @@ async function remettre(b: HTMLButtonElement) {
   }
 }
 
+/** L'état de la case de chaque dépôt : cochée, partielle ou vide. */
+function majCasesDepots() {
+  if (!vue) return;
+  const tous = proposes(vue);
+  for (const c of $$<HTMLInputElement>("[data-depot-case]")) {
+    const depot = vue.depots[Number(c.dataset.depotCase)];
+    const dans = tous.filter((x) => x.depot === depot && visible(x));
+    const n = dans.filter(coche).length;
+    c.checked = n > 0 && n === dans.length;
+    c.indeterminate = n > 0 && n < dans.length;
+  }
+}
+
 /** Coche ou décoche une liste d'éléments, puis rend. */
 function regler(elements: Element[], oui: boolean) {
   for (const e of elements) choix.set(e.identite, oui);
@@ -389,10 +404,20 @@ export function brancherDepots() {
   const ecran = $("#ecran-depots");
   ecran.addEventListener("change", (e) => {
     const c = e.target as HTMLInputElement;
+    if (c.dataset.depotCase !== undefined && vue) {
+      const depot = vue.depots[Number(c.dataset.depotCase)];
+      regler(
+        proposes(vue).filter((x) => x.depot === depot && visible(x)),
+        c.checked,
+      );
+      $<HTMLInputElement>(`[data-depot-case="${c.dataset.depotCase}"]`, ecran)?.focus();
+      return;
+    }
     if (!c.dataset.identite) return;
     choix.set(c.dataset.identite, c.checked);
     sauverChoix();
     if (vue) rendreBarreDepots(proposes(vue));
+    majCasesDepots();
     rendreApercu();
   });
   ecran.addEventListener("input", (e) => {
@@ -409,14 +434,6 @@ export function brancherDepots() {
       filtre = f.dataset.filtre as Filtre;
       rendre();
       $<HTMLButtonElement>(`#filtres-depots [data-filtre="${filtre}"]`).focus();
-    }
-    const d = t.closest<HTMLButtonElement>("[data-depot-cocher]");
-    if (d && vue) {
-      const depot = vue.depots[Number(d.dataset.depotCocher)];
-      regler(
-        proposes(vue).filter((x) => x.depot === depot && visible(x)),
-        d.hasAttribute("data-oui"),
-      );
     }
     const a = t.closest<HTMLButtonElement>("[data-apercu]");
     if (a?.dataset.apercu === "valider") void valider();

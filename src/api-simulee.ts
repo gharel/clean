@@ -146,6 +146,7 @@ const REGLES: RegleVue[] = [
 ];
 
 const DOCKER_OUVERT = scenario === "docker-ouvert";
+let vidagePartielFait = false;
 const ID_WSL = "wsl:{0a1b2c3d-4e5f-6071-8293-a4b5c6d7e8f9}";
 
 /** Un emplacement du faux PC : `jours` depuis la dernière modification. */
@@ -302,7 +303,7 @@ let derniere: MesureSauvee | null =
 const corbeille: EtatCorbeille = {
   volume: "C:\\",
   max: scenario === "trop-gros" ? 1 * GO : 48.2 * GO,
-  occupee: scenario === "vidage-lent" ? 2.4 * GO : 0,
+  occupee: scenario === "vidage-lent" || scenario === "vidage-partiel" ? 2.4 * GO : 0,
   desactivee: false,
   max_par_defaut: true,
 };
@@ -687,6 +688,12 @@ export const api: Api = {
     for (let i = 0; i <= pas; i++) {
       surAvancee({ fait: Math.floor((avant * i) / pas), total: avant });
       await attendre(scenario === "vidage-lent" ? 600 : 40);
+    }
+    // Spec 040 : un élément ouvert reste, le reste est vidé, une seule fois.
+    if (scenario === "vidage-partiel" && !vidagePartielFait) {
+      vidagePartielFait = true;
+      corbeille.occupee = 52_428_800;
+      throw "Corbeille vidée en partie : 1,2 Go libérés. 1 élément reste encore dans la corbeille, sans doute ouvert par un programme (accès refusé). Le reste est vidé.";
     }
     corbeille.occupee = 0;
     return avant;

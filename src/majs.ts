@@ -10,6 +10,7 @@ import { flux, version } from "./graphiques";
 import { I } from "./icones";
 import { chargerIcones, iconeConnue } from "./icones-programmes";
 import { badge, chiffres, iconeClasse, vignette, vignetteIcone } from "./reperes";
+import { brancherBarre, rendreBarre } from "./selection";
 import type { EtapeMiseAJour, LogicielVue, LogicielsVue, Pilote, RecherchePilotes, ResumeMisesAJour } from "./types";
 
 let logiciels: LogicielsVue | null = null;
@@ -113,12 +114,32 @@ function rendreLogiciels() {
   chargerIcones(zone);
 }
 
+/** Les cases d'office : celles que la recherche propose de cocher. */
+const cochesDOffice = () => new Set((logiciels?.logiciels ?? []).filter((l) => l.coche).map((l) => l.id));
+
+/** La barre de sélection commune (spec 040), comme Dépôts git et Sécurité. */
 function rendreAction() {
-  const n = logiciels?.logiciels.filter((l) => coches.has(l.id)).length ?? 0;
+  const liste = logiciels?.logiciels ?? [];
+  const n = liste.filter((l) => coches.has(l.id)).length;
   const action = $("#action-logiciels");
-  action.hidden = n === 0 || fileEnCours();
-  $("#action-logiciels-texte").textContent = `${n} ${pluriel(n, "mise à jour cochée", "mises à jour cochées")}`;
-  $("[data-action='apercu-logiciels']").textContent = `Mettre à jour ${n} ${pluriel(n, "programme", "programmes")}`;
+  action.hidden = liste.length === 0 || fileEnCours();
+  if (action.hidden) return;
+  const doffice = cochesDOffice();
+  const change = liste.some((l) => coches.has(l.id) !== doffice.has(l.id));
+  rendreBarre(action, {
+    compte: `${n} ${pluriel(n, "mise à jour cochée", "mises à jour cochées")}`,
+    principal: `Mettre à jour ${n} ${pluriel(n, "programme", "programmes")}`,
+    icone: I.telecharger,
+    principalInactif: n === 0,
+    reinitialisable: change,
+    portee: "Toutes les mises à jour proposées",
+  });
+}
+
+function cocherLogiciels(ids: Iterable<string>, vider = true) {
+  if (vider) coches.clear();
+  for (const id of ids) coches.add(id);
+  rendreLogiciels();
 }
 
 export function chercherLogiciels(): Promise<void> {
@@ -559,7 +580,6 @@ export function brancherMisesAJour(surChangement: () => void) {
     else if (b.dataset.action === "annuler-logiciels") void api.annulerLogiciels();
     else if (b.dataset.action === "chercher-pilotes") void chercherPilotes();
     else if (b.dataset.action === "annuler-pilotes") void api.annulerPilotes();
-    else if (b.dataset.action === "apercu-logiciels") ouvrirApercu([...coches]);
     else if (b.dataset.ecarter) void ecarter(b.dataset.ecarter, true);
     else if (b.dataset.reproposer) void ecarter(b.dataset.reproposer, false);
     else if (b.id === "maj-lancer") lancerFile();
@@ -573,6 +593,12 @@ export function brancherMisesAJour(surChangement: () => void) {
       for (const id of ids) coches.add(id);
       ouvrirApercu(ids);
     }
+  });
+  brancherBarre($("#action-logiciels"), {
+    toutCocher: () => cocherLogiciels((logiciels?.logiciels ?? []).map((l) => l.id)),
+    toutDecocher: () => cocherLogiciels([]),
+    reinitialiser: () => cocherLogiciels(cochesDOffice()),
+    principal: () => ouvrirApercu([...coches]),
   });
   document.addEventListener("change", (e) => {
     const c = e.target as HTMLInputElement;

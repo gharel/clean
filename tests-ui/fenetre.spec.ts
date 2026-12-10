@@ -127,6 +127,21 @@ test("parcours complet : cocher, voir l’aperçu, corbeille, journal, vidage", 
   expect(erreurs).toEqual([]);
 });
 
+test("vidage en partie : le reste se retente d’un clic (spec 040)", async ({ page }) => {
+  const erreurs = erreursConsole(page);
+  await page.goto("/?scenario=vidage-partiel#journal");
+  await page.locator('#ecran-journal [data-action="vider-corbeille"]').click();
+  await page.locator("#vider-valider").click();
+  const activite = page.locator('[data-activite="vidage"]');
+  await expect(activite.locator(".activite__titre strong")).toContainText("Corbeille vidée en partie");
+  await expect(page.locator("#statut-journal")).toContainText("Fermez le programme qui l’utilise");
+  await activite.getByRole("button", { name: "Réessayer" }).click();
+  await expect(page.locator("#dlg-vider")).toBeVisible();
+  await page.locator("#vider-valider").click();
+  await expect(page.locator("#statut-journal")).toContainText("récupérés");
+  expect(erreurs).toEqual([]);
+});
+
 test("vider la corbeille : progression dans le panneau, navigation libre (spec 025)", async ({ page }) => {
   const erreurs = erreursConsole(page);
   await page.goto("/?scenario=vidage-lent#journal");
@@ -332,6 +347,26 @@ test.describe("Sélection retenue et éléments vides (spec 026)", () => {
     await expect(page.getByLabel("Cocher Cache uv")).not.toBeChecked();
     await page.getByRole("button", { name: "Tout décocher" }).click();
     await expect(page.locator(".case:checked")).toHaveCount(0);
+  });
+
+  test("case par catégorie : coche toute la famille, partielle si une ligne est décochée (spec 040)", async ({ page }) => {
+    await page.goto("/#vider");
+    await finDeMesure(page);
+    await toutDecocher(page);
+    const ia = page.getByRole("checkbox", { name: "Cocher toute la catégorie Intelligence artificielle" });
+    await expect(ia).not.toBeChecked();
+    await ia.check();
+    await expect(page.getByLabel("Cocher Modèles Hugging Face")).toBeChecked();
+    await expect(page.getByLabel("Cocher Cache uv")).not.toBeChecked();
+    await expect(page.locator("#barre-action")).toBeVisible();
+    await page.getByLabel("Cocher Modèles Hugging Face").uncheck();
+    await expect(ia).not.toBeChecked();
+    expect(await ia.evaluate((c: HTMLInputElement) => c.indeterminate)).toBe(true);
+    await ia.check();
+    await expect(page.getByLabel("Cocher Modèles Hugging Face")).toBeChecked();
+    await ia.uncheck();
+    await expect(page.locator("#familles .ligne .case:checked")).toHaveCount(0);
+    expect((await new AxeBuilder({ page }).include("#familles").analyze()).violations).toEqual([]);
   });
 
   test("l’interrupteur des éléments vides est retenu", async ({ page }) => {
