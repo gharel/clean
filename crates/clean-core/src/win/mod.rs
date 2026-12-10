@@ -1,7 +1,7 @@
 //! Appels Windows. Seul module du dépôt où `unsafe` est permis : chaque bloc porte
 //! un commentaire `SÛRETÉ :` qui dit pourquoi il l'est.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::ffi::{OsStr, OsString, c_void};
 use std::io;
 use std::os::windows::ffi::{OsStrExt, OsStringExt};
@@ -912,6 +912,7 @@ pub(crate) fn recycler(chemins: &[PathBuf], garde: Garde) -> io::Result<Vec<Resu
     let attendus: HashSet<String> = chemins.iter().map(|c| cle_shell(c)).collect();
     let puits: IFileOperationProgressSink = Puits { attendus, garde, issues: Arc::clone(&issues) }.into();
     let mut non_crees = HashSet::new();
+    let mut refuses: HashMap<String, i32> = HashMap::new();
     // SÛRETÉ : objets COM créés et utilisés sur ce fil, après CoInitializeEx ; chaque chaîne
     // passée est terminée par zéro et vit pendant son appel.
     unsafe {
@@ -922,10 +923,13 @@ pub(crate) fn recycler(chemins: &[PathBuf], garde: Garde) -> io::Result<Vec<Resu
         for chemin in chemins {
             let nom = large(chemin_shell(chemin).as_os_str());
             match SHCreateItemFromParsingName::<_, _, IShellItem>(PCWSTR(nom.as_ptr()), None::<&IBindCtx>) {
-                Ok(element) => {
-                    operation.DeleteItem(&element, None).map_err(erreur_io)?;
-                    prevus += 1;
-                }
+                // Un élément que Windows refuse d'inscrire ne retient pas les autres.
+                Ok(element) => match operation.DeleteItem(&element, None) {
+                    Ok(()) => prevus += 1,
+                    Err(e) => {
+                        refuses.insert(cle_shell(chemin), e.code().0);
+                    }
+                },
                 Err(_) => {
                     non_crees.insert(cle_shell(chemin));
                 }
@@ -943,6 +947,8 @@ pub(crate) fn recycler(chemins: &[PathBuf], garde: Garde) -> io::Result<Vec<Resu
             let cle = cle_shell(chemin);
             let issue = if non_crees.contains(&cle) {
                 Issue::Echec(0x8007_0002_u32 as i32)
+            } else if let Some(code) = refuses.get(&cle) {
+                Issue::Echec(*code)
             } else if issues.iter().any(|(c, issue)| *c == cle && *issue == Issue::Refuse) {
                 // Un refus de la garde est suivi d'un PostDeleteItem en échec (E_ABORT) :
                 // c'est le refus qui compte.

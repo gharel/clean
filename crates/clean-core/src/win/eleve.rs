@@ -139,7 +139,7 @@ fn info_jeton(classe: windows::Win32::Security::TOKEN_INFORMATION_CLASS) -> io::
 }
 
 /// Identifiant de sécurité (SID) de l'utilisateur courant, en texte (« S-1-5-21-… »).
-fn sid_utilisateur() -> io::Result<String> {
+pub(crate) fn sid_utilisateur() -> io::Result<String> {
     let tampon = info_jeton(TokenUser)?;
     // SÛRETÉ : le tampon, aligné et assez grand, contient un TOKEN_USER rempli par Windows, dont
     // le SID pointe dans ce même tampon, vivant pendant la conversion.

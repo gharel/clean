@@ -17,7 +17,7 @@ use clean_core::mesure::mesurer_rapide;
 use clean_core::programmes::{self, Desinstallation, Lancement, Origine, Programme, Protection, Recherche};
 use clean_core::usage;
 
-use crate::service::{ApercuVue, Choix, Service};
+use crate::service::{ApercuVue, Choix, EcarteVue, Service};
 use crate::systeme::EtatEntretien;
 
 /// Règle du journal et de l'aperçu pour les restes.
@@ -509,16 +509,31 @@ impl Service {
         }
         let restes = self.entretien.restes.lock().map(|r| r.clone()).unwrap_or_default();
         let mut choix = Vec::new();
+        let mut ecartes = Vec::new();
+        let nom = format!("Fichiers laissés par {}", p.nom);
         for cle in cles {
+            // Un reste inconnu ou interdit est écarté ; les autres restent dans l'aperçu (spec 040).
             let Some((_, _, chemin)) = restes.iter().find(|(c, programme, _)| c == cle && programme == &p.id) else {
-                return Err("Reste inconnu : relancez la recherche.".into());
+                ecartes.push(EcarteVue {
+                    regle: REGLE_RESTES.into(),
+                    nom: nom.clone(),
+                    cle: Some(cle.clone()),
+                    raison: "Reste inconnu : relancez la recherche.".into(),
+                });
+                continue;
             };
             if self.interdits.verifier(chemin).is_err() || self.interdits.trop_large(chemin) {
-                return Err(format!("Clean ne déplace pas {}.", affichable(chemin)));
+                ecartes.push(EcarteVue {
+                    regle: REGLE_RESTES.into(),
+                    nom: nom.clone(),
+                    cle: Some(cle.clone()),
+                    raison: format!("Clean ne déplace pas {}.", affichable(chemin)),
+                });
+                continue;
             }
             choix.push(Choix {
                 regle: REGLE_RESTES.into(),
-                nom: format!("Fichiers laissés par {}", p.nom),
+                nom: nom.clone(),
                 exclure: Vec::new(),
                 programmes: Vec::new(),
                 emplacements: vec![Emplacement {
@@ -527,6 +542,10 @@ impl Service {
                 }],
             });
         }
-        self.preparer_choix(choix, Vec::new(), Vec::new(), false, &|_| {})
+        if choix.is_empty() {
+            let raisons: Vec<String> = ecartes.into_iter().map(|e| e.raison).collect();
+            return Err(raisons.join(" "));
+        }
+        self.preparer_choix(choix, Vec::new(), ecartes, false, &|_| {})
     }
 }

@@ -159,6 +159,9 @@ pub struct CorbeilleFactice {
     pub dossier: PathBuf,
     pub max: u64,
     pub desactivee: bool,
+    /// Comme Windows avec `FOF_NO_UI` : après le premier échec d'un lot, le reste du lot n'est
+    /// pas traité (`Issue::NonTraite`).
+    pub interrompre: bool,
     pub appels: Mutex<Vec<PathBuf>>,
     compteur: AtomicU64,
 }
@@ -170,6 +173,7 @@ impl CorbeilleFactice {
             dossier: bac.dossier("$corbeille"),
             max: u64::MAX,
             desactivee: false,
+            interrompre: false,
             appels: Mutex::new(Vec::new()),
             compteur: AtomicU64::new(0),
         }
@@ -194,10 +198,13 @@ impl Corbeille for CorbeilleFactice {
     fn recycler(&self, chemins: &[PathBuf], garde: Garde) -> io::Result<Vec<ResultatRecyclage>> {
         verifier_dans_le_bac(&self.bac, chemins);
         self.appels.lock().unwrap().extend(chemins.iter().cloned());
+        let mut interrompu = false;
         Ok(chemins
             .iter()
             .map(|chemin| {
-                let issue = if !garde(chemin) {
+                let issue = if interrompu {
+                    Issue::NonTraite
+                } else if !garde(chemin) {
                     Issue::Refuse
                 } else {
                     let n = self.compteur.fetch_add(1, Ordering::SeqCst);
@@ -207,6 +214,9 @@ impl Corbeille for CorbeilleFactice {
                         Err(e) => Issue::Echec((0x8007_0000_u32 | e.raw_os_error().unwrap_or(0) as u32) as i32),
                     }
                 };
+                if self.interrompre && matches!(issue, Issue::Echec(_)) {
+                    interrompu = true;
+                }
                 ResultatRecyclage { chemin: chemin.clone(), issue }
             })
             .collect())

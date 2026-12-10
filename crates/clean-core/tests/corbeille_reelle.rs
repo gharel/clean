@@ -103,6 +103,37 @@ fn fichier_verrouille_avec_la_vraie_corbeille() {
     assert_eq!(empreinte(&cible), avant);
 }
 
+/// Un fichier verrouillé en tête du lot ne retient pas les suivants (spec 040).
+#[test]
+#[ignore = "vraie corbeille de Windows : --include-ignored"]
+fn verrou_en_tete_du_lot_avec_la_vraie_corbeille() {
+    let bac = BacASable::nouveau("vraie-corbeille-tete");
+    let cible = bac.dossier("cache");
+    let verrouille = bac.fichier("cache/a-en-cours.bin", &[5u8; 4_000]);
+    for nom in ["b.bin", "c.bin", "d.bin"] {
+        bac.fichier(&format!("cache/{nom}"), b"libre");
+    }
+    let avant = empreinte(&cible);
+    let verrou = OpenOptions::new().read(true).share_mode(0x1).open(&verrouille).unwrap();
+
+    let interdits = interdits();
+    let apercu = apercu::preparer(&contenu(&cible), &[], &interdits).unwrap();
+    let vraie = CorbeilleSurveillee { bac: bac.racine.clone() };
+    let rapport = corbeille::executer(&apercu, &interdits, &vraie).unwrap();
+    assert!(rapport.definitifs.is_empty(), "SUPPRESSION DÉFINITIVE : {:?}", rapport.definitifs);
+    assert!(verrouille.exists());
+    for nom in ["b.bin", "c.bin", "d.bin"] {
+        assert!(!cible.join(nom).exists(), "{nom} doit partir : {:?}", rapport.sautes);
+    }
+    assert!(rapport.sautes.iter().all(|s| !s.raison.contains("interrompue")), "{:?}", rapport.sautes);
+    drop(verrou);
+
+    for deplace in &rapport.deplaces {
+        restaurer(&deplace.corbeille, &deplace.chemin);
+    }
+    assert_eq!(empreinte(&cible), avant);
+}
+
 /// La garde rappelée par Windows (PreDeleteItem) refuse : rien ne part.
 #[test]
 #[ignore = "vraie corbeille de Windows : --include-ignored"]

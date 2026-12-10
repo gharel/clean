@@ -183,14 +183,11 @@ impl Service {
             .ok()
             .and_then(|g| g.as_ref().map(|(a, _)| a.clone()))
             .ok_or("Cherchez d’abord les mises à jour.")?;
-        let mut file = Vec::new();
-        for id in ids {
-            let m = analyse
-                .mises_a_jour
-                .iter()
-                .find(|m| &m.id == id)
-                .ok_or("Mise à jour inconnue : relancez la recherche.")?;
-            file.push(m.clone());
+        // Une mise à jour inconnue (recherche relancée entre-temps) n'empêche pas les autres (spec 040).
+        let file: Vec<_> =
+            ids.iter().filter_map(|id| analyse.mises_a_jour.iter().find(|m| &m.id == id).cloned()).collect();
+        if file.is_empty() {
+            return Err("Mise à jour inconnue : relancez la recherche.".into());
         }
         if self.entretien.file_en_cours.swap(true, Ordering::SeqCst) {
             return Err("Des mises à jour sont déjà en cours.".into());

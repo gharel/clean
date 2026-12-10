@@ -249,12 +249,26 @@ impl Service {
         let git = Git::trouver().ok_or("git est introuvable.")?;
         let elements = self.entretien.depots.lock().map(|e| e.clone()).unwrap_or_default();
         let mut choisis = Vec::new();
+        let mut inconnus = 0usize;
         for cle in cles {
-            let (_, e) = elements.iter().find(|(c, _)| c == cle).ok_or("Élément inconnu : relancez la lecture.")?;
-            choisis.push(e.clone());
+            // Un élément inconnu (liste relue entre-temps) est laissé de côté ; le reste part (spec 040).
+            match elements.iter().find(|(c, _)| c == cle) {
+                Some((_, e)) => choisis.push(e.clone()),
+                None => inconnus += 1,
+            }
+        }
+        if choisis.is_empty() {
+            return Err("Élément inconnu : relancez la lecture.".into());
         }
         let en_cours = self.systeme.executables_en_cours();
         let mut resultat = ResultatDepots { lignes: Vec::new(), libere: 0 };
+        if inconnus > 0 {
+            resultat.lignes.push(LigneResultat {
+                nom: format!("{inconnus} élément(s)"),
+                fait: false,
+                message: "Laissé(s) de côté : la liste a changé depuis la lecture. Relisez les dépôts.".into(),
+            });
+        }
         let instant = maintenant();
         for e in choisis {
             let ligne = match e {

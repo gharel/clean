@@ -284,7 +284,15 @@ impl Service {
             return Ok(());
         }
         let ids: Vec<String> = entrees.iter().map(|e| e.id.clone()).collect();
-        let Some(resultats) = self.systeme.regler_demarrage_eleve(&ids, activer)? else {
+        // L'aide élevée en échec : ce qui est déjà réglé sans droits reste fait et compté (spec 040).
+        let reponse = match self.systeme.regler_demarrage_eleve(&ids, activer) {
+            Ok(r) => r,
+            Err(erreur) => {
+                lot.refus.extend(entrees.iter().map(|e| refus(e, &format!("L’aide de Windows a échoué : {erreur}"))));
+                return Ok(());
+            }
+        };
+        let Some(resultats) = reponse else {
             lot.invite_refusee = true;
             lot.refus.extend(entrees.iter().map(|e| refus(e, "Invite de Windows refusée : rien n’a changé.")));
             return Ok(());

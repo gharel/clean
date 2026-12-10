@@ -110,8 +110,21 @@ impl Corbeille for CorbeilleWindows {
         win::recycler(chemins, garde)
     }
 
+    /// Windows s'arrête au premier élément qu'il ne peut pas supprimer (ouvert par un programme) :
+    /// Clean reprend alors élément par élément le dossier de la corbeille de l'utilisateur, pour
+    /// vider tout le reste (spec 040).
     fn vider(&self, volume: &str) -> io::Result<()> {
-        win::vider_corbeille(volume)
+        let Err(erreur) = win::vider_corbeille(volume) else { return Ok(()) };
+        let dossier = PathBuf::from(volume).join("$Recycle.Bin").join(win::eleve::sid_utilisateur()?);
+        let restes = vider_element_par_element(&dossier);
+        if restes.is_empty() {
+            return Ok(());
+        }
+        Err(io::Error::other(format!(
+            "{} {} encore dans la corbeille, sans doute ouvert par un programme ({erreur}). Le reste est vidé",
+            restes.len(),
+            if restes.len() > 1 { "éléments restent" } else { "élément reste" }
+        )))
     }
 
     /// Écrit `MaxCapacity` (en mégaoctets) dans la clé de l'utilisateur (`HKCU`), sans droits
@@ -126,6 +139,37 @@ impl Corbeille for CorbeilleWindows {
         }
         Ok(())
     }
+}
+
+/// Vide un dossier de corbeille (`X:\$Recycle.Bin\<SID>`) élément par élément : chaque `$R…`
+/// est supprimé définitivement, puis son `$I…` ; un élément qui résiste n'arrête pas les autres.
+/// Ne touche qu'aux enfants directs nommés `$R…` et à leur `$I…` ; une jonction ou un lien est
+/// supprimé lui-même, jamais traversé. Rend les éléments restés.
+pub fn vider_element_par_element(dossier: &Path) -> Vec<PathBuf> {
+    let Ok(entrees) = fs::read_dir(dossier) else { return Vec::new() };
+    let mut restes = Vec::new();
+    for entree in entrees.flatten() {
+        let nom = entree.file_name().to_string_lossy().into_owned();
+        let Some(suite) = nom.strip_prefix("$R") else { continue };
+        let chemin = entree.path();
+        let Ok(meta) = fs::symlink_metadata(&chemin) else { continue };
+        let lien = meta.file_attributes() & win::ATTR_REPARSE != 0;
+        // Un lien ou une jonction : le lien seul est supprimé (dossier ou fichier selon son genre).
+        let fait = if lien {
+            fs::remove_dir(&chemin).or_else(|_| fs::remove_file(&chemin))
+        } else if meta.is_dir() {
+            fs::remove_dir_all(&chemin)
+        } else {
+            fs::remove_file(&chemin)
+        };
+        match fait {
+            Ok(()) => {
+                let _ = fs::remove_file(dossier.join(format!("$I{suite}")));
+            }
+            Err(_) => restes.push(chemin),
+        }
+    }
+    restes
 }
 
 /// Racine du volume d'un chemin.
@@ -252,13 +296,26 @@ pub fn executer(
             break;
         }
         let chemins: Vec<PathBuf> = lot.iter().map(|t| t.chemin.clone()).collect();
-        let resultats = corbeille.recycler(&chemins, Arc::clone(&garde))?;
-        if resultats.len() != lot.len() {
-            return Err(io::Error::other("la corbeille n’a pas rendu un résultat par élément").into());
-        }
+        let resultats = match corbeille.recycler(&chemins, Arc::clone(&garde)) {
+            Ok(r) if r.len() == lot.len() => r,
+            Ok(_) | Err(_) if rapport_entame(&rapport) => {
+                // Des éléments sont déjà partis : le rapport doit les garder (journal, bilan).
+                let raison = "non traité : la corbeille de Windows a cessé de répondre".to_string();
+                for tache in lot {
+                    rapport.sauter(tache.chemin, tache.taille, raison.clone());
+                }
+                break;
+            }
+            Ok(_) => return Err(io::Error::other("la corbeille n’a pas rendu un résultat par élément").into()),
+            Err(e) => return Err(e.into()),
+        };
+        // Windows, sans fenêtre, abandonne le reste d'un lot au premier échec : ce qui n'a pas
+        // été traité repart au lot suivant, tant que chaque lot avance (au moins un élément traité).
+        let avance = resultats.iter().any(|r| r.issue != Issue::NonTraite);
         let mut suivant = Vec::new();
         for (tache, resultat) in lot.into_iter().zip(resultats) {
             match resultat.issue {
+                Issue::NonTraite if avance => suivant.push(tache),
                 Issue::Corbeille(dans) => {
                     rapport.total_deplace += tache.taille;
                     rapport.deplaces.push(Deplace { chemin: tache.chemin, taille: tache.taille, corbeille: dans });
@@ -287,6 +344,10 @@ pub fn executer(
         file = suivant;
     }
     Ok(rapport)
+}
+
+fn rapport_entame(r: &Rapport) -> bool {
+    !r.deplaces.is_empty() || !r.sautes.is_empty() || !r.disparus.is_empty()
 }
 
 fn revalider(tache: &Tache, emplacement: &Path, methode: Methode, interdits: &Interdits) -> Result<PathBuf, Refus> {

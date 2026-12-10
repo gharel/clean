@@ -376,6 +376,61 @@ fn fichier_verrouille_saute_et_annonce() {
 }
 
 #[test]
+fn un_refus_n_arrete_pas_le_reste_du_lot() {
+    // Windows, sans fenêtre, abandonne le reste d'un lot au premier échec : Clean reprend ce
+    // qui n'a pas été traité au lieu de l'annoncer comme non retiré.
+    let bac = BacASable::nouveau("interrompu");
+    let cible = bac.dossier("cache");
+    let verrouille = bac.fichier("cache/a-en-cours.bin", &[5u8; 4_000]);
+    for nom in ["b.bin", "c.bin", "d.bin"] {
+        bac.fichier(&format!("cache/{nom}"), b"libre");
+    }
+    let autre_verrou = bac.fichier("cache/e-en-cours.bin", b"verrou");
+    bac.fichier("cache/f.bin", b"libre");
+    let _v1 = OpenOptions::new().read(true).share_mode(0x1).open(&verrouille).unwrap();
+    let _v2 = OpenOptions::new().read(true).share_mode(0x1).open(&autre_verrou).unwrap();
+
+    let interdits = interdits();
+    let apercu = apercu::preparer(&contenu(&cible), &[], &interdits).unwrap();
+    let mut corbeille = CorbeilleFactice::nouvelle(&bac);
+    corbeille.interrompre = true;
+    let rapport = corbeille::executer(&apercu, &interdits, &corbeille).unwrap();
+    for nom in ["b.bin", "c.bin", "d.bin", "f.bin"] {
+        assert!(!cible.join(nom).exists(), "{nom} doit partir malgré les fichiers verrouillés");
+    }
+    assert_eq!(rapport.deplaces.len(), 4);
+    assert_eq!(rapport.sautes.len(), 2, "{:?}", rapport.sautes);
+    assert!(rapport.sautes.iter().all(|s| !s.raison.contains("interrompue")), "{:?}", rapport.sautes);
+}
+
+#[test]
+fn vidage_element_par_element_continue_apres_un_refus() {
+    // Un dossier de corbeille factice : un élément ouvert ne retient pas les autres.
+    let bac = BacASable::nouveau("vidage");
+    let dossier = bac.dossier("$Recycle.Bin/S-1-5-21-essai");
+    let ouvert = bac.fichier("$Recycle.Bin/S-1-5-21-essai/$RAAA111.bin", b"ouvert");
+    bac.fichier("$Recycle.Bin/S-1-5-21-essai/$IAAA111.bin", b"info");
+    bac.fichier("$Recycle.Bin/S-1-5-21-essai/$RBBB222.bin", b"libre");
+    bac.fichier("$Recycle.Bin/S-1-5-21-essai/$IBBB222.bin", b"info");
+    bac.fichier("$Recycle.Bin/S-1-5-21-essai/$RCCC333/sous/f.bin", b"dossier");
+    bac.fichier("$Recycle.Bin/S-1-5-21-essai/$ICCC333", b"info");
+    bac.fichier("$Recycle.Bin/S-1-5-21-essai/desktop.ini", b"ini");
+    let precieux = bac.dossier("precieux");
+    bac.fichier("precieux/photo.jpg", b"souvenir");
+    jonction(&dossier.join("$RDDD444"), &precieux);
+    let _verrou = OpenOptions::new().read(true).share_mode(0x1).open(&ouvert).unwrap();
+
+    let restes = corbeille::vider_element_par_element(&dossier);
+    assert_eq!(restes, vec![ouvert.clone()]);
+    assert!(ouvert.exists() && dossier.join("$IAAA111.bin").exists(), "l’élément ouvert garde son $I");
+    for nom in ["$RBBB222.bin", "$IBBB222.bin", "$RCCC333", "$ICCC333", "$RDDD444"] {
+        assert!(!dossier.join(nom).exists(), "{nom} doit être supprimé");
+    }
+    assert!(dossier.join("desktop.ini").exists());
+    assert!(precieux.join("photo.jpg").exists(), "la jonction n’est jamais traversée");
+}
+
+#[test]
 fn un_fichier_apparu_apres_l_apercu_reste() {
     let bac = BacASable::nouveau("nouveau");
     let cible = bac.dossier("cache");

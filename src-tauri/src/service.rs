@@ -1275,7 +1275,16 @@ impl Service {
             fini.store(true, Ordering::Relaxed);
             r
         });
-        resultat.map_err(|e| format!("La corbeille n’a pas été vidée : {e}"))?;
+        if let Err(e) = resultat {
+            // Vidée en partie (spec 040) : la place libérée est relue et dite.
+            let apres = self.corbeille.etat(&self.volume).map(|e| e.occupee).unwrap_or(avant);
+            let libere = avant.saturating_sub(apres);
+            return Err(if libere > 0 {
+                format!("Corbeille vidée en partie : {} libérés. {e}.", clean_core::format::taille(libere))
+            } else {
+                format!("La corbeille n’a pas été vidée : {e}")
+            });
+        }
         avancement(AvanceeVidage { fait: avant, total: avant });
         Ok(avant)
     }
