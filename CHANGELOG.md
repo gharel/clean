@@ -2,6 +2,12 @@
 
 Ce qui change pour vous, version par version. Les versions sont publiées sur la page [Releases](https://github.com/gharel/clean/releases) du dépôt.
 
+## Non publié
+
+- **Une case par catégorie** : dans le Nettoyage, chaque famille (IA, développement, jeux…) a sa case pour tout cocher ou tout décocher d'un clic ; même case pour chaque dépôt dans Dépôts git.
+- **Un refus n'arrête plus tout** : un fichier ouvert ou refusé est laissé de côté et le reste part, à la mise à la corbeille comme au vidage de la corbeille (« Corbeille vidée en partie », puis « Réessayer »). Même chose pour Dépôts git, Mises à jour, fichiers laissés et le lot du Démarrage.
+- **Mises à jour** : « Tout cocher », « Tout décocher » et « Réinitialiser », comme dans les autres écrans. **Sécurité** : un seul bouton principal, « Tout vérifier ».
+
 ## 0.12.1 (9 décembre 2026)
 
 - **Libellés sur une ligne** : les filtres en pastilles et les badges ne se coupent plus au milieu d'un mot quand il y a de la place ; faute de place, c'est la pastille entière qui passe à la ligne.
