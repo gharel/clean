@@ -1,8 +1,9 @@
 // Panneau « Activités » (spec 025) : les gestes longs (mise à la corbeille, vidage, file des
 // mises à jour) se suivent ici, sur tous les écrans, sans bloquer la navigation. Chaque activité
 // dit l'action en cours, son pourcentage, le temps écoulé et restant, et ses étapes à déplier.
+import { type EcranCompte, finProgresNav, progresNav } from "./nav-comptes";
 import { pourcentage, restant, restantTexte, temps } from "./activite-calcul";
-import { $ } from "./etat";
+import { $, etat } from "./etat";
 import { echapper } from "./format";
 import { I } from "./icones";
 
@@ -56,9 +57,14 @@ export class Activite {
   private finie = false;
   private noeud: HTMLElement;
 
+  /** L'écran dont le compteur suit ce geste (spec 040) : celui où il a été lancé. */
+  private ecranNav: EcranCompte | null;
+
   constructor(id: string, titre: string, actions = "") {
     this.id = id;
     this.titre = titre;
+    const ecran = id === "vidage" ? "journal" : etat.ecran;
+    this.ecranNav = ecran === "bilan" || ecran === "reglages" ? null : ecran;
     const ancien = document.querySelector(`[data-activite="${id}"]`);
     ancien?.remove();
     this.noeud = document.createElement("article");
@@ -84,6 +90,7 @@ export class Activite {
     panneau().hidden = false;
     actives.add(this);
     demarrerHorloge();
+    if (this.ecranNav) progresNav(this.ecranNav, `activite:${id}`, titre, 0, null);
     this.rendre();
     $("[data-annonce]", this.noeud).textContent = `${titre} commencée.`;
   }
@@ -104,6 +111,7 @@ export class Activite {
     if (a.total !== undefined) this.total = a.total;
     if (a.action !== undefined) this.action = a.action;
     if (a.etapes) this.etapes = a.etapes;
+    if (this.ecranNav) progresNav(this.ecranNav, `activite:${this.id}`, this.titre, this.fait, this.total);
     this.rendre();
   }
 
@@ -149,6 +157,7 @@ export class Activite {
     if (this.finie) return;
     this.finie = true;
     actives.delete(this);
+    if (this.ecranNav) finProgresNav(this.ecranNav, `activite:${this.id}`);
     if (this.total !== null && f.ton !== "erreur") this.fait = this.total;
     this.action = "";
     this.rendre();
@@ -174,6 +183,7 @@ export class Activite {
   /** Retire l'activité du panneau. */
   fermer() {
     actives.delete(this);
+    if (this.ecranNav) finProgresNav(this.ecranNav, `activite:${this.id}`);
     this.noeud.remove();
     const p = panneau();
     if (!p.querySelector(".activite")) p.hidden = true;

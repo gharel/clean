@@ -1,6 +1,7 @@
 // Dernière analyse ou recherche de chaque écran, et leur avancée (spec 026) : une seule façon de
 // les dater, reprise au Bilan. Les éléments `[data-quand="id"]` reçoivent la date, les éléments
 // `[data-progres="id"]` une barre pendant l'analyse.
+import { type EcranCompte, finProgresNav, progresNav } from "./nav-comptes";
 import { pourcentage, temps } from "./activite-calcul";
 import { quand } from "./format";
 import { ecrire, lire } from "./memoire";
@@ -45,8 +46,25 @@ export function noter(id: IdAnalyse, secondes = Date.now() / 1000) {
   rendre(id);
 }
 
+/** L'écran de chaque analyse, pour son compteur dans la navigation (spec 040). */
+const ECRAN: Record<IdAnalyse, EcranCompte> = {
+  nettoyage: "vider",
+  disque: "disque",
+  doublons: "doublons",
+  logiciels: "maj",
+  pilotes: "maj",
+  vitesse: "vitesse",
+  programmes: "programmes",
+  demarrage: "demarrage",
+  secrets: "securite",
+  exclusions: "securite",
+  ports: "securite",
+};
+const nomNav = (id: IdAnalyse) => (mot(id) === "analyse" ? "Analyse" : "Recherche");
+
 export function commencer(id: IdAnalyse) {
   enCours.set(id, { debut: Date.now(), fait: 0, total: null });
+  progresNav(ECRAN[id], id, nomNav(id), 0, null);
   rendre(id);
 }
 
@@ -56,12 +74,14 @@ export function avancer(id: IdAnalyse, fait: number, total: number | null) {
   if (!e) return;
   e.fait = Math.max(e.fait, fait);
   e.total = total;
+  progresNav(ECRAN[id], id, nomNav(id), e.fait, total);
   rendre(id);
 }
 
 /** Fin : la date n'est notée que si l'analyse a abouti. */
 export function finir(id: IdAnalyse, abouti: boolean, secondes?: number) {
   enCours.delete(id);
+  finProgresNav(ECRAN[id], id);
   if (abouti) noter(id, secondes);
   else rendre(id);
 }

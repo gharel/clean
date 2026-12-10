@@ -86,6 +86,8 @@ svg.ico { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColo
 /* Compteur d'un écran (spec 040) : pilule douce, rayon égal à la moitié de la hauteur. */
 .nav__badge { margin-left: auto; min-width: 18px; padding: 0 6px; border-radius: 9px; background: color-mix(in oklab, var(--primary) 22%, transparent); color: var(--foreground); font-size: var(--text-xs); font-weight: 600; line-height: 18px; text-align: center; font-variant-numeric: tabular-nums; }
 .nav__badge[hidden] { display: none; }
+/* Pendant une analyse ou un geste : la progression, en couleur de marque. */
+.nav__badge.nav-progres, .onglets-bas__compte.nav-progres { background: var(--primary); color: var(--primary-foreground); }
 .nav__compte--file:not([hidden]) + .nav__badge { margin-left: 6px; }
 .onglets-bas a { position: relative; }
 .onglets-bas__compte { position: absolute; top: 2px; left: calc(50% + 6px); padding: 0 5px; border-radius: 8px; background: var(--primary); color: var(--primary-foreground); font-size: 10px; font-weight: 600; line-height: 16px; font-variant-numeric: tabular-nums; }

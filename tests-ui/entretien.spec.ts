@@ -1678,3 +1678,29 @@ test.describe("Compteurs de la navigation (spec 040)", () => {
     expect(erreurs).toEqual([]);
   });
 });
+
+test.describe("Progression dans la navigation (spec 040)", () => {
+  test("pendant le vidage, le compteur du Journal montre la progression, puis disparaît", async ({ page }) => {
+    const erreurs = erreursConsole(page);
+    await page.goto("/?scenario=vidage-lent#journal");
+    await page.locator('#ecran-journal [data-action="vider-corbeille"]').click();
+    await page.locator("#vider-valider").click();
+    const badge = page.locator('.laterale [data-nav-compte="journal"]');
+    await expect(badge).toBeVisible();
+    await expect(badge).toHaveClass(/nav-progres/);
+    await expect(badge.locator("[aria-hidden]")).toHaveText(/^(…|\d+\s%)$/);
+    await expect(badge).toHaveAttribute("title", /Vidage de la corbeille/);
+    await expect(badge).toBeHidden({ timeout: 20_000 });
+    expect(erreurs).toEqual([]);
+  });
+
+  test("pendant la recherche des mises à jour, puis le compte", async ({ page }) => {
+    await page.goto("/?scenario=maj-lente#maj");
+    await page.locator('[data-action="chercher-logiciels"]').click();
+    const badge = page.locator('.laterale [data-nav-compte="maj"]');
+    await expect(badge).toHaveClass(/nav-progres/);
+    await expect(badge).toHaveAttribute("title", /Recherche/);
+    await expect(badge).not.toHaveClass(/nav-progres/, { timeout: 20_000 });
+    await expect(badge.locator("[aria-hidden]")).toHaveText(/^\d+$/);
+  });
+});
