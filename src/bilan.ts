@@ -1,6 +1,7 @@
 // Écran « Bilan » (spec 014, visuels de la spec 017) : l'état du PC en une page, d'après des
 // mesures et ce que Windows rapporte. Ni note globale, ni pourcentage de « santé », et aucune
 // recherche réseau sans clic.
+import { compterNav } from "./nav-comptes";
 import { api } from "./api";
 import { $, NIVEAUX } from "./etat";
 import { echapper, nombre, pluriel, taille } from "./format";
@@ -126,6 +127,7 @@ export function rendreMisesAJourBilan() {
 }
 
 export function rendreDemarrageBilan(v: DemarrageVue) {
+  compterNav("demarrage", v.desactivables, `${v.desactivables} ${pluriel(v.desactivables, "entrée désactivable", "entrées désactivables")}`);
   $("#bilan-demarrage").textContent = `${v.actives} ${pluriel(v.actives, "programme se lance", "programmes se lancent")} à l’ouverture de session, dont ${v.desactivables} ${pluriel(v.desactivables, "désactivable", "désactivables")}.`;
 }
 
@@ -133,6 +135,7 @@ export function rendreDemarrageBilan(v: DemarrageVue) {
 export function rendreVitesseBilan(v: VitesseVue) {
   vitesse = v;
   const aRegler = v.constats.filter((c) => c.verdict === "a-regler");
+  compterNav("vitesse", aRegler.length, `${aRegler.length} ${pluriel(aRegler.length, "point à régler", "points à régler")}`);
   // Rien de lu : jamais « Aucun point à régler » (spec 022).
   const rienLu = v.constats.length > 0 && v.constats.every((c) => c.verdict === "non-lu");
   $("#bilan-vitesse").textContent = rienLu
@@ -144,6 +147,7 @@ export function rendreVitesseBilan(v: VitesseVue) {
 }
 
 export function rendreProgrammesBilan(n: number, anciennes = 0, inutilises = 0) {
+  compterNav("programmes", anciennes, `${anciennes} ${pluriel(anciennes, "ancienne version à désinstaller", "anciennes versions à désinstaller")}`);
   const parts = [
     anciennes ? `${nombre(anciennes)} ${pluriel(anciennes, "ancienne version", "anciennes versions")} à côté d’une plus récente` : "",
     inutilises ? `${nombre(inutilises)} ${pluriel(inutilises, "pas utilisé", "pas utilisés")} depuis 6 mois` : "",

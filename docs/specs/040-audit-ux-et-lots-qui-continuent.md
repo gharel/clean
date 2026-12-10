@@ -1,6 +1,6 @@
 # 040 : audit UX, cases par catégorie, lots qui continuent après un refus
 
-- Statut : codée le 10 décembre 2026 (première passe ; le reste de l'audit est listé sous « Suite »)
+- Statut : codée le 10 décembre 2026, version 0.13.0 (première passe ; le reste de l'audit est listé sous « Suite »)
 - Étape : 4 (docs/PLAN.md § 6)
 - Contexte : specs 022 (audit UX), 026 (sélection retenue), 031 (relances), 038 (barre commune, aperçu dans l'écran)
 
@@ -44,6 +44,7 @@ Déjà bon, inchangé : le Nettoyage continue règle par règle et regroupe les 
 - [x] Vider la corbeille : un élément ouvert n'empêche pas de vider le reste ; « Corbeille vidée en partie » et « Réessayer ».
 - [x] Dépôts git, Mises à jour, fichiers laissés, lot du Démarrage : un élément en cause est laissé de côté et dit, le reste part.
 - [x] Sécurité : un seul bouton principal.
+- [x] Navigation (demande du 10 décembre 2026) : un compteur par écran (`src/nav-comptes.ts`), dans la barre latérale, les onglets du bas et le menu « Plus », seulement quand le compte est connu et non nul, nommé pour les lecteurs d'écran ; il remplace la taille « se recrée seul » du lien Nettoyage (redite dans son info-bulle). La file des mises à jour (« 2/5 ») garde la priorité.
 
 ## Garde-fous
 

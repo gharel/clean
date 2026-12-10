@@ -83,9 +83,14 @@ svg.ico { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColo
 /* File des mises à jour en cours (spec 023) : « 2/5 » dans la navigation. */
 .nav__compte--file { padding: 0 6px; border-radius: 9px; background: var(--primary); color: var(--primary-foreground); font-weight: 500; line-height: 18px; }
 .nav__compte[hidden] { display: none; }
+/* Compteur d'un écran (spec 040) : pilule douce, rayon égal à la moitié de la hauteur. */
+.nav__badge { margin-left: auto; min-width: 18px; padding: 0 6px; border-radius: 9px; background: color-mix(in oklab, var(--primary) 22%, transparent); color: var(--foreground); font-size: var(--text-xs); font-weight: 600; line-height: 18px; text-align: center; font-variant-numeric: tabular-nums; }
+.nav__badge[hidden] { display: none; }
+.nav__compte--file:not([hidden]) + .nav__badge { margin-left: 6px; }
 .onglets-bas a { position: relative; }
 .onglets-bas__compte { position: absolute; top: 2px; left: calc(50% + 6px); padding: 0 5px; border-radius: 8px; background: var(--primary); color: var(--primary-foreground); font-size: 10px; font-weight: 600; line-height: 16px; font-variant-numeric: tabular-nums; }
 .onglets-bas__compte[hidden] { display: none; }
+.onglets-bas__compte--doux { background: color-mix(in oklab, var(--primary) 28%, var(--background)); color: var(--foreground); }
 .laterale__bas { margin-top: auto; display: grid; gap: 12px; }
 /* Lien d'évitement : caché jusqu'au focus clavier (spec 022). */
 .evitement { position: absolute; z-index: 20; top: 8px; left: 8px; padding: 8px 12px; border-radius: var(--radius-md); background: var(--primary); color: var(--primary-foreground); font-weight: 500; text-decoration: none; transform: translateY(-200%); }

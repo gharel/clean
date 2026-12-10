@@ -3,6 +3,7 @@
 // explique et donne la commande à lancer vous-même ; il ne change rien. Résumé en tête, « Tout
 // vérifier », filtres, lignes courtes avec « Que faire », commandes cochées copiées en un script,
 // « Ne plus signaler » (mémoire de la fenêtre).
+import { compterNav } from "./nav-comptes";
 import { Activite, Chrono, type Etape } from "./activite";
 import { commencer, finir } from "./analyses";
 import { api } from "./api";
@@ -83,6 +84,8 @@ function rendreTuiles() {
   const p = ports ? groupes(ports).filter((g) => g.verdict === "a-verifier" && !masque(g.id)).length : null;
   const valeur = (n: number | null, un: string, des: string, rien: string) => (n === null ? "Pas encore lu" : n ? `${nombre(n)} ${pluriel(n, un, des)}` : rien);
   const ton = (n: number | null) => (n === null ? "neutre" : n ? "alerte" : "bien");
+  const aVoir = (s ?? 0) + (x ?? 0) + (p ?? 0);
+  compterNav("securite", aVoir, `${aVoir} ${aVoir > 1 ? "points à voir" : "point à voir"}`);
   $("#tuiles-securite").innerHTML = [
     tuile("titre-secrets", "Secrets en clair", valeur(s, "à protéger", "à protéger", "Rien à protéger"), ton(s)),
     tuile("titre-defender", "Microsoft Defender", exclusionsRefusees ? "Invite refusée" : valeur(x, "exclusion large", "exclusions larges", "Aucune exclusion large"), ton(x)),

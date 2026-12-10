@@ -2,6 +2,7 @@
 // locales de vos dossiers de projets, avec leur état lu par git. Seul ce qui est fusionné et sans
 // travail en cours est proposé, coché d'office ; l'aperçu se fait dans l'écran, sans fenêtre, et le
 // geste se suit dans « Activités ». La fenêtre n'envoie que des clés opaques.
+import { compterNav } from "./nav-comptes";
 import { Activite } from "./activite";
 import { cacherApercu, montrerApercu } from "./apercu-ecran";
 import { api } from "./api";
@@ -241,6 +242,8 @@ function rendre() {
       : "";
     const rien = recherche && !indexes.length ? `<p class="ui-note">Aucun dépôt ne correspond à «\u00a0${echapper(recherche)}\u00a0».</p>` : "";
     $("#liste-depots").innerHTML = cartes + repli + rien;
+    const depotsAFaire = new Set(proposes(v).map((e) => e.depot)).size;
+    compterNav("depots", depotsAFaire, `${depotsAFaire} ${pluriel(depotsAFaire, "dépôt à nettoyer", "dépôts à nettoyer")}`);
     rendreBarreDepots(elements);
     majCasesDepots();
   }

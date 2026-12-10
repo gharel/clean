@@ -1659,3 +1659,22 @@ test.describe("Sécurité (specs 034, 037 et 039)", () => {
     });
   }
 });
+
+test.describe("Compteurs de la navigation (spec 040)", () => {
+  test("un compteur par écran, une fois le compte connu, nommé pour les lecteurs d’écran", async ({ page }) => {
+    const erreurs = erreursConsole(page);
+    await page.goto("/?scenario=depots#depots");
+    const nav = page.locator(".laterale");
+    await expect(nav.locator('[data-nav-compte="depots"]')).toBeVisible();
+    await expect(nav.locator('[data-nav-compte="depots"]')).toContainText("dépôt");
+    await expect(nav.locator('[data-nav-compte="vider"]')).toBeVisible();
+    await expect(nav.locator('[data-nav-compte="vider"]')).toContainText("à nettoyer");
+    await expect(nav.locator('[data-nav-compte="maj"]')).toBeHidden();
+    await page.goto("/#maj");
+    await page.locator('[data-action="chercher-logiciels"]').click();
+    await expect(page.locator(".laterale [data-nav-compte='maj'] [aria-hidden]")).toHaveText("6");
+    await expect(page.locator(".laterale [data-nav-compte='maj']")).toHaveAttribute("title", "6 mises à jour proposées");
+    expect((await new AxeBuilder({ page }).include(".laterale").analyze()).violations).toEqual([]);
+    expect(erreurs).toEqual([]);
+  });
+});

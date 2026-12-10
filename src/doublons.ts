@@ -1,6 +1,7 @@
 // « Espace disque » (spec 009) : les plus gros fichiers (liste virtualisée, lecture seule) ; écran
 // « Doublons » (spec 026) : doublons de plus de 100 Mo (recherche annulable, copies cochées, aperçu
 // de la 002), après une analyse du disque s'il n'y en a pas dans cette session.
+import { compterNav } from "./nav-comptes";
 import { Chrono } from "./activite";
 import { avancer, commencer, estEnCours, finir } from "./analyses";
 import { api } from "./api";
@@ -231,6 +232,7 @@ function rendreDoublons() {
     return;
   }
   const resume = `${nombre(d.candidats)} ${pluriel(d.candidats, "fichier", "fichiers")} de plus de 100\u00a0Mo comparés, ${taille(d.lus)} lus en ${duree(d.duree_ms)}${d.ignores ? `\u00a0; ${nombre(d.ignores)} ${pluriel(d.ignores, "fichier illisible laissé", "fichiers illisibles laissés")} de côté (en cours d’utilisation)` : ""}.`;
+  compterNav("doublons", d.groupes.length, `${d.groupes.length} ${pluriel(d.groupes.length, "groupe de doublons", "groupes de doublons")}`);
   if (!d.groupes.length) {
     zone.innerHTML = `<p class="ui-note">Aucun doublon de plus de 100\u00a0Mo. ${resume}</p>`;
     $("#doublons-action").hidden = true;

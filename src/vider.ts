@@ -1,4 +1,5 @@
 // Écran « Nettoyage » : mesure au fil de l'eau, cases, aperçu exact, mise à la corbeille.
+import { compterNav } from "./nav-comptes";
 import { api } from "./api";
 import {
   $,
@@ -186,10 +187,13 @@ function rendreNiveaux() {
   note.hidden = sansDonnees() || !virtuels;
   note.textContent = virtuels ? `En plus\u00a0: ${taille(virtuels)} de disques virtuels, à compacter par leur bouton (hors corbeille).` : "";
   const vert = etat.regles.filter((r) => r.niveau === "se-recree").reduce((s, r) => s + tailleProposee(r.id), 0);
-  // Le chiffre du lien dit ce qu'il compte.
-  const nav = $("#nav-recuperable");
-  nav.innerHTML = sansDonnees() ? "" : `${taille(vert)}<span class="sr-only"> se recréent seuls</span>`;
-  nav.title = sansDonnees() ? "" : `${taille(vert)} se recréent seuls`;
+  // Le compteur de la navigation (spec 040) : les emplacements qui proposent de la place.
+  const proposes = etat.regles.filter((r) => r.niveau !== "information" && tailleProposee(r.id) > 0).length;
+  compterNav(
+    "vider",
+    sansDonnees() ? null : proposes,
+    `${proposes} ${pluriel(proposes, "élément à nettoyer", "éléments à nettoyer")}, dont ${taille(vert)} qui se recréent seuls`,
+  );
 }
 
 function rendreFiltres() {

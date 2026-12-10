@@ -1,6 +1,7 @@
 // Écran « Mises à jour » (specs 012 et 013). Rien n'est cherché sans clic. Les logiciels passent
 // par winget, une à une, après un aperçu et la case des licences ; les pilotes sont seulement
 // montrés et comparés : l'installation se fait dans Windows Update.
+import { compterNav, rendreNav } from "./nav-comptes";
 import { type Activite, Chrono, demarrer, type Etape, type EtatEtape } from "./activite";
 import { commencer, finir } from "./analyses";
 import { api } from "./api";
@@ -81,6 +82,8 @@ function rendreLogiciels() {
     return;
   }
   const v = logiciels;
+  const proposees = v.winget_absent || v.conditions ? 0 : v.logiciels.length;
+  compterNav("maj", proposees, `${proposees} ${pluriel(proposees, "mise à jour proposée", "mises à jour proposées")}`);
   if (v.winget_absent) {
     zone.innerHTML = alerte(
       echapper(v.winget_absent),
@@ -313,6 +316,7 @@ function majNav() {
     n.textContent = a ? `${a.fait}/${a.total}` : "";
     n.title = a ? `Mises à jour en cours\u00a0: ${a.fait} sur ${a.total}` : "";
   }
+  rendreNav("maj");
 }
 
 /** Les étapes de la file : une par programme, dans l'ordre (spec 025). */
