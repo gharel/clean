@@ -10,6 +10,7 @@ import { I } from "./icones";
 import { chargerIcones } from "./icones-programmes";
 import { chercherTout, resumeMisesAJour, vignettesLogiciels } from "./majs";
 import { pile } from "./reperes";
+import { toutAnalyser } from "./tout-analyser";
 import type { BilanVue, DemarrageVue, SanteVue, VitesseVue } from "./types";
 import { pastilles, vitessePourBilan } from "./vitesse";
 
@@ -191,6 +192,7 @@ export function brancherBilan(allerAVider: () => void) {
     const b = (e.target as HTMLElement).closest<HTMLElement>("button, a");
     if (!b) return;
     if (b.dataset.action === "voir-a-vider") allerAVider();
+    else if (b.dataset.action === "tout-analyser") void toutAnalyser().then(() => chargerBilan());
     else if (b.dataset.action === "bilan-chercher-maj") {
       const promesse = chercherTout();
       rendreMisesAJourBilan();

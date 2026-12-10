@@ -1,6 +1,6 @@
 # 040 : audit UX, cases par catégorie, lots qui continuent après un refus
 
-- Statut : codée le 10 décembre 2026, version 0.13.0 (première passe ; le reste de l'audit est listé sous « Suite »)
+- Statut : codée le 10 décembre 2026, versions 0.13.0 et 0.14.0 (première passe ; le reste de l'audit est listé sous « Suite »)
 - Étape : 4 (docs/PLAN.md § 6)
 - Contexte : specs 022 (audit UX), 026 (sélection retenue), 031 (relances), 038 (barre commune, aperçu dans l'écran)
 
@@ -45,6 +45,8 @@ Déjà bon, inchangé : le Nettoyage continue règle par règle et regroupe les 
 - [x] Dépôts git, Mises à jour, fichiers laissés, lot du Démarrage : un élément en cause est laissé de côté et dit, le reste part.
 - [x] Sécurité : un seul bouton principal.
 - [x] Navigation (demande du 10 décembre 2026) : un compteur par écran (`src/nav-comptes.ts`), dans la barre latérale, les onglets du bas et le menu « Plus », seulement quand le compte est connu et non nul, nommé pour les lecteurs d'écran ; il remplace la taille « se recrée seul » du lien Nettoyage (redite dans son info-bulle). La file des mises à jour (« 2/5 ») garde la priorité.
+- [x] Progression (version 0.14.0) : pendant une analyse (`analyses.ts`) ou un geste suivi dans « Activités » (`activite.ts`, écran où il a été lancé ; le vidage sur le Journal), le compteur montre « fait/total », ou un pourcentage pour des octets, ou « … » sans total, puis reprend le compte.
+- [x] « Tout analyser » au Bilan (`src/tout-analyser.ts`) : vagues parallèles (Nettoyage, Programmes, Démarrage, Dépôts git, secrets, ports), puis la Vitesse seule (une charge fausserait sa mesure), puis l'Espace disque et les doublons ; une analyse en échec n'arrête pas les autres ; suivi dans « Activités ». Jamais winget, Windows Update ni l'invite des exclusions de Defender (test Playwright sur les commandes envoyées).
 
 ## Garde-fous
 

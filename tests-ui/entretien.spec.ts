@@ -1704,3 +1704,25 @@ test.describe("Progression dans la navigation (spec 040)", () => {
     await expect(badge.locator("[aria-hidden]")).toHaveText(/^\d+$/);
   });
 });
+
+test.describe("Tout analyser (spec 040)", () => {
+  test("depuis le Bilan : toutes les analyses locales, suivies dans « Activités », sans réseau ni invite", async ({ page }) => {
+    const erreurs = erreursConsole(page);
+    await page.goto("/#bilan");
+    await page.getByRole("button", { name: "Tout analyser" }).click();
+    const activite = page.locator('[data-activite="tout-analyser"]');
+    await expect(activite).toBeVisible();
+    await expect(page.getByRole("button", { name: "Tout analyser" })).toBeDisabled();
+    await expect(activite.locator(".activite__titre strong")).toContainText("Tout est analysé", { timeout: 60_000 });
+    await expect(page.getByRole("button", { name: "Tout analyser" })).toBeEnabled();
+    await expect(page.locator('.laterale [data-nav-compte="doublons"]')).toBeVisible();
+    await expect(page.locator('.laterale [data-nav-compte="vitesse"]')).toBeVisible();
+    // Jamais de réseau (winget, Windows Update) ni d'invite (exclusions de Defender).
+    const commandes = (await appels(page)).map((a) => a.commande);
+    expect(commandes).not.toContain("chercher_logiciels");
+    expect(commandes).not.toContain("chercher_pilotes");
+    expect(commandes).not.toContain("lire_exclusions");
+    expect((await new AxeBuilder({ page }).include("#activites").analyze()).violations).toEqual([]);
+    expect(erreurs).toEqual([]);
+  });
+});

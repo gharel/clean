@@ -121,7 +121,7 @@ function proposer(d: DoublonsVue) {
   }
 }
 
-async function chercher() {
+export async function chercherDoublons() {
   if (x.enCours) return;
   if (!x.resume && estEnCours("disque")) {
     statut(alerte("Analyse du disque en cours", "L’Espace disque analyse déjà le disque\u00a0: cherchez les doublons une fois l’analyse finie.", "info"));
@@ -294,7 +294,7 @@ export function brancherDoublons() {
   document.addEventListener("click", (ev) => {
     const b = (ev.target as HTMLElement).closest<HTMLButtonElement>("button");
     if (!b || b.disabled) return;
-    if (b.dataset.action === "chercher-doublons") void chercher();
+    if (b.dataset.action === "chercher-doublons") void chercherDoublons();
     else if (b.dataset.action === "annuler-doublons") {
       // Pendant l'analyse du disque, c'est elle qu'on arrête.
       if (x.phase === "disque") void api.annulerDisque();
