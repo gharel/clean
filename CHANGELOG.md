@@ -2,6 +2,11 @@
 
 Ce qui change pour vous, version par version. Les versions sont publiées sur la page [Releases](https://github.com/gharel/clean/releases) du dépôt.
 
+## 0.14.0 (10 décembre 2026)
+
+- **Progression dans la navigation** : pendant une analyse, une recherche ou un geste (nettoyage, vidage de la corbeille, retrait de dépôts…), le compteur de l'écran montre où il en est (« 6/13 », « 42 % »), puis reprend le compte.
+- **Tout analyser** : un bouton du Bilan lance toutes les analyses locales d'un coup, en parallèle quand elles ne se gênent pas (Nettoyage, Programmes, Démarrage, Dépôts git, secrets, ports), puis la Vitesse seule, puis l'Espace disque et les doublons. Sans réseau ni invite de Windows : les mises à jour et les exclusions de Defender restent à leur bouton.
+
 ## 0.13.0 (10 décembre 2026)
 
 - **Compteurs dans la navigation** : chaque écran montre combien d'éléments l'attendent (emplacements à nettoyer, dépôts, doublons, anciennes versions, points de vitesse, entrées de démarrage, mises à jour, points de sécurité), dès que le compte est connu.
