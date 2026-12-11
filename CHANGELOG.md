@@ -2,6 +2,10 @@
 
 Ce qui change pour vous, version par version. Les versions sont publiées sur la page [Releases](https://github.com/gharel/clean/releases) du dépôt.
 
+## 0.15.1 (11 décembre 2026)
+
+- Les actions des en-têtes d'écran sont centrées en hauteur : la note « Sans réseau ni invite de Windows » s'aligne sur le bouton « Tout analyser ».
+
 ## 0.15.0 (10 décembre 2026)
 
 - **Plus aucune fenêtre bloquante pour les gestes par lot** : l'aperçu du Nettoyage, des Doublons, des fichiers laissés et des mises à jour s'ouvre dans l'écran, sous l'en-tête, et vous pouvez naviguer pendant ce temps ; « Modifier la sélection » ou Échap le ferme (spec 041).
