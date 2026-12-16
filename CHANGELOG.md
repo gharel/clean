@@ -2,6 +2,10 @@
 
 Ce qui change pour vous, version par version. Les versions sont publiées sur la page [Releases](https://github.com/gharel/clean/releases) du dépôt.
 
+## 0.16.0 (16 décembre 2026)
+
+- **Programmes** : l'emplacement de chaque programme s'affiche en clair sur sa ligne, en plus du bouton « Ouvrir le dossier ». Rien pour une appli du Store, ni quand Windows ne connaît pas le dossier.
+
 ## 0.15.1 (11 décembre 2026)
 
 - Les actions des en-têtes d'écran sont centrées en hauteur : la note « Sans réseau ni invite de Windows » s'aligne sur le bouton « Tout analyser ».
