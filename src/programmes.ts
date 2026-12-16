@@ -110,9 +110,9 @@ function ligne(p: ProgrammeVue, carte = false): string {
   const dossier = p.dossier
     ? `<button type="button" class="ui-btn ui-btn--ghost ui-btn--icon" data-dossier="${echapper(p.id)}" aria-label="Ouvrir le dossier de ${echapper(p.nom)}" title="Ouvrir le dossier\u00a0: ${echapper(p.dossier)}">${I.dossier}</button>`
     : "";
-  // Le chemin en clair, sélectionnable ; absent quand Windows ne le déclare pas et pour le Store.
-  const emplacement = p.dossier
-    ? `<span class="programme__emplacement"><span class="sr-only">Emplacement\u00a0: </span><span class="mono">${echapper(p.dossier)}</span></span>`
+  // Le chemin en clair, sélectionnable ; absent quand Windows ne le connaît pas.
+  const emplacement = p.emplacement
+    ? `<span class="programme__emplacement"><span class="sr-only">Emplacement\u00a0: </span><span class="mono">${echapper(p.emplacement)}</span></span>`
     : "";
   const action = p.refus
     ? `<span class="ui-note programme__refus">${echapper(p.refus.charAt(0).toUpperCase() + p.refus.slice(1))}</span>${parametres}${dossier}`

@@ -49,6 +49,9 @@ pub struct ProgrammeVue {
     pub ancienne: Option<AncienneVue>,
     /// Son dossier, que « Ouvrir le dossier » montre dans l'Explorateur (spec 023).
     pub dossier: Option<String>,
+    /// Son emplacement, montré sur sa ligne : le même dossier, ou celui du paquet pour une appli du
+    /// Store, que l'Explorateur ne peut pas ouvrir sans droits.
+    pub emplacement: Option<String>,
     /// Dernier lancement connu (secondes depuis 1970, spec 029), et leur nombre.
     pub derniere_utilisation: Option<u64>,
     pub lancements: Option<u32>,
@@ -173,6 +176,8 @@ struct Usage {
 fn vue(p: &Programme, interdits: &Interdits, ancienne: Option<AncienneVue>, u: Usage) -> ProgrammeVue {
     let refus = programmes::commande_de(p).err().map(|e| e.to_string());
     let categorie = categories::du_programme(p);
+    let dossier = dossier_a_ouvrir(p, interdits).map(|d| crate::service::affichable(&d));
+    let emplacement = dossier.clone().or_else(|| p.dossier_paquet.as_deref().map(crate::service::affichable));
     ProgrammeVue {
         id: p.id.clone(),
         nom: p.nom.clone(),
@@ -193,7 +198,8 @@ fn vue(p: &Programme, interdits: &Interdits, ancienne: Option<AncienneVue>, u: U
         lanceur: p.lanceur.clone(),
         categorie,
         ancienne,
-        dossier: dossier_a_ouvrir(p, interdits).map(|d| crate::service::affichable(&d)),
+        dossier,
+        emplacement,
         derniere_utilisation: u.derniere,
         lancements: u.lancements,
         source_utilisation: u.source,

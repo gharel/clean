@@ -523,6 +523,8 @@ export interface ProgrammeVue {
   ancienne: AncienneVue | null;
   /** Son dossier, que « Ouvrir le dossier » montre dans l'Explorateur (spec 023). */
   dossier: string | null;
+  /** Son emplacement, montré sur sa ligne ; pour une appli du Store, le dossier de son paquet. */
+  emplacement: string | null;
   /** Dernier lancement connu, en secondes depuis 1970 (spec 029), et leur nombre. */
   derniere_utilisation: number | null;
   lancements: number | null;

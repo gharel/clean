@@ -24,6 +24,8 @@ pub(crate) struct Paquet {
     pub version: String,
     /// Date d'installation, en FILETIME.
     pub installe_le: Option<u64>,
+    /// Son dossier d'installation (souvent sous `WindowsApps`).
+    pub dossier: Option<PathBuf>,
     /// Paquet signé par Windows lui-même : composant du système.
     pub systeme: bool,
 }
@@ -48,6 +50,7 @@ fn paquet(p: &Package) -> windows::core::Result<Option<Paquet>> {
         editeur: texte(p.PublisherDisplayName()),
         version: format!("{}.{}.{}.{}", v.Major, v.Minor, v.Build, v.Revision),
         installe_le,
+        dossier: texte(p.InstalledPath()).map(PathBuf::from),
         systeme: p.SignatureKind()? == PackageSignatureKind::System,
     }))
 }

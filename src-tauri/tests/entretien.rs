@@ -359,6 +359,7 @@ fn programme(id: &str, nom: &str, emplacement: Option<&Path>, desinstallation: D
         emplacement: emplacement.map(Path::to_path_buf),
         taille_declaree: None,
         dossier_donnees: None,
+        dossier_paquet: None,
         desinstallation,
         protection: None,
         lanceur: None,

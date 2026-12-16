@@ -102,6 +102,8 @@ function programme(
   geste: string | null,
   options: Partial<Faux> = {},
 ): Faux {
+  // Le dossier de l'exécutable de désinstallation, comme le ferait le cœur (spec 023).
+  const dossier = portee !== "store" && geste && /^[A-Z]:\\/.test(geste) ? geste.replace(/\\[^\\]+$/, "") : null;
   return {
     id,
     nom,
@@ -118,8 +120,8 @@ function programme(
     lanceur: null,
     categorie: categorieDe(id),
     ancienne: null,
-    // Le dossier de l'exécutable de désinstallation, comme le ferait le cœur (spec 023).
-    dossier: portee !== "store" && geste && /^[A-Z]:\\/.test(geste) ? geste.replace(/\\[^\\]+$/, "") : null,
+    dossier,
+    emplacement: portee === "store" ? `C:\\Program Files\\WindowsApps\\${id.slice("msix:".length)}` : dossier,
     derniere_utilisation: null,
     lancements: null,
     source_utilisation: null,

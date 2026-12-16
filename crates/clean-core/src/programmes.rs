@@ -107,6 +107,9 @@ pub struct Programme {
     pub taille_declaree: Option<u64>,
     /// Appli du Store : son dossier de données (`%LOCALAPPDATA%\Packages\<famille>`), seul mesuré.
     pub dossier_donnees: Option<PathBuf>,
+    /// Appli du Store : son dossier d'installation, montré seulement. Jamais dans `emplacement`, que
+    /// lisent la mesure et la recherche des fichiers laissés.
+    pub dossier_paquet: Option<PathBuf>,
     pub desinstallation: Desinstallation,
     pub protection: Option<Protection>,
     /// Lanceur de jeux qui gère ce programme, s'il y en a un.
@@ -199,6 +202,7 @@ pub(crate) fn depuis_cle(
         emplacement,
         taille_declaree,
         dossier_donnees: None,
+        dossier_paquet: None,
         desinstallation,
         protection,
         lanceur,
@@ -236,6 +240,7 @@ fn depuis_paquet(p: crate::win::paquets::Paquet) -> Programme {
         emplacement: None,
         taille_declaree: None,
         dossier_donnees: crate::win::paquets::dossier_donnees(&p.famille),
+        dossier_paquet: p.dossier,
         desinstallation: Desinstallation::Store { paquet: p.nom_complet },
         protection,
         lanceur: None,
@@ -1003,6 +1008,7 @@ mod tests {
             emplacement: emplacement.map(PathBuf::from),
             taille_declaree: None,
             dossier_donnees: None,
+            dossier_paquet: None,
             desinstallation: Desinstallation::Parametres { raison: String::new() },
             protection: None,
             lanceur: None,
@@ -1090,6 +1096,7 @@ mod tests {
         for p in &store {
             assert!(p.id.starts_with("msix:") && matches!(p.desinstallation, Desinstallation::Store { .. }));
             assert!(p.emplacement.is_none(), "le dossier WindowsApps n'est jamais un reste");
+            assert!(p.dossier_paquet.as_deref().is_none_or(Path::is_absolute), "un chemin entier, ou rien");
         }
         if let Some(a) = store.iter().find(|p| p.cle.starts_with("Microsoft.DesktopAppInstaller_")) {
             assert_eq!(a.protection, Some(Protection::NecessaireAClean), "App Installer porte winget");

@@ -24,6 +24,7 @@ function p(o: Partial<ProgrammeVue>): ProgrammeVue {
     categorie: "autre",
     ancienne: null,
     dossier: null,
+    emplacement: null,
     derniere_utilisation: null,
     lancements: null,
     source_utilisation: null,

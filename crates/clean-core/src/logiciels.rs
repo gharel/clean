@@ -561,6 +561,7 @@ mod tests {
             emplacement: None,
             taille_declaree: None,
             dossier_donnees: None,
+            dossier_paquet: None,
             desinstallation: Desinstallation::Parametres { raison: String::new() },
             protection: None,
             lanceur: None,
