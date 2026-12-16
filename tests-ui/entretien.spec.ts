@@ -227,6 +227,9 @@ test.describe("Programmes (spec 010)", () => {
     });
     // Ni une appli du Store, ni Clean lui-même : pas de bouton.
     await expect(liste.locator('[data-id="msix:Microsoft.WindowsStore"] [data-dossier]')).toHaveCount(0);
+    // L’emplacement en clair sur la ligne ; aucun pour une appli du Store.
+    await expect(liste.locator('[data-id="hklm:VLC media player"] .programme__emplacement .mono')).toHaveText(/^[A-Z]:\\.+VLC/);
+    await expect(liste.locator('[data-id="msix:Microsoft.WindowsStore"] .programme__emplacement')).toHaveCount(0);
     expect(erreurs).toEqual([]);
   });
 

@@ -110,11 +110,15 @@ function ligne(p: ProgrammeVue, carte = false): string {
   const dossier = p.dossier
     ? `<button type="button" class="ui-btn ui-btn--ghost ui-btn--icon" data-dossier="${echapper(p.id)}" aria-label="Ouvrir le dossier de ${echapper(p.nom)}" title="Ouvrir le dossier\u00a0: ${echapper(p.dossier)}">${I.dossier}</button>`
     : "";
+  // Le chemin en clair, sélectionnable ; absent quand Windows ne le déclare pas et pour le Store.
+  const emplacement = p.dossier
+    ? `<span class="programme__emplacement"><span class="sr-only">Emplacement\u00a0: </span><span class="mono">${echapper(p.dossier)}</span></span>`
+    : "";
   const action = p.refus
     ? `<span class="ui-note programme__refus">${echapper(p.refus.charAt(0).toUpperCase() + p.refus.slice(1))}</span>${parametres}${dossier}`
     : `${dossier}<button type="button" class="ui-btn ui-btn--outline ui-btn--sm" data-desinstaller="${echapper(p.id)}" aria-label="Désinstaller ${echapper(p.nom)}">Désinstaller…</button>`;
   return `<li class="programme" data-id="${echapper(p.id)}">
-    <div class="programme__corps avec-vignette">${vignette({ categorie: p.categorie, cle: `programme:${p.id}`, icone: iconeConnue(`programme:${p.id}`) })}<span class="programme__nom">${echapper(p.nom)}</span>${protection}${vieille}${badgeConseil}<span class="programme__meta">${meta}</span>${ligneUsage}${conseil}</div>
+    <div class="programme__corps avec-vignette">${vignette({ categorie: p.categorie, cle: `programme:${p.id}`, icone: iconeConnue(`programme:${p.id}`) })}<span class="programme__nom">${echapper(p.nom)}</span>${protection}${vieille}${badgeConseil}<span class="programme__meta">${meta}</span>${emplacement}${ligneUsage}${conseil}</div>
     <div class="programme__taille"><span class="chiffre">${t.texte}</span>${t.valeur && plusGros ? barre(t.valeur / plusGros) : ""}</div>
     <div class="programme__action">${action}</div>
   </li>`;

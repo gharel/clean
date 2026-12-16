@@ -545,6 +545,7 @@ label.copie__texte { cursor: pointer; }
 .programme__corps, .entree__corps, .logiciel__corps, .pilote__corps { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; min-width: 0; }
 .programme__nom, .entree__nom, .logiciel__nom, .pilote__nom { font-weight: 500; overflow-wrap: anywhere; }
 .programme__meta, .entree__meta, .logiciel__meta, .pilote__meta { font-size: var(--text-xs); color: var(--muted-foreground); overflow-wrap: anywhere; }
+.programme__emplacement { font-size: var(--text-xs); color: var(--muted-foreground); overflow-wrap: anywhere; user-select: text; }
 .programme__taille { display: grid; justify-items: end; gap: 4px; white-space: nowrap; text-align: right; }
 .programme__action { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px 8px; }
 .programme__refus { max-width: 100%; text-align: right; }
