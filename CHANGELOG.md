@@ -2,6 +2,12 @@
 
 Ce qui change pour vous, version par version. Les versions sont publiées sur la page [Releases](https://github.com/gharel/clean/releases) du dépôt.
 
+## 0.17.0 (23 décembre 2026)
+
+- **Vos projets en cours ne sont plus jamais cochés en groupe** : « Tout cocher », la case d'une catégorie ou d'une règle, « Préparer le nettoyage » et la sélection retenue laissent leurs dossiers (`node_modules`, `target`…) et les navigateurs de test qu'ils utilisent. Vous pouvez toujours les cocher un par un ; la mention « Projet en cours » les signale. Même règle pour `clean vider`.
+- Un dossier d'un dépôt git où vous travaillez n'est plus pris pour un projet dormant.
+- **Corbeille presque pleine** : l'aperçu prévient quand Windows supprimerait définitivement d'anciens éléments pour faire de la place, et propose d'agrandir la corbeille. Chaque disque est regardé, Dépôts git prévient aussi, et Clean le dit quand la taille de la corbeille est estimée ou illisible.
+
 ## 0.16.1 (16 décembre 2026)
 
 - **Programmes** : l'emplacement s'affiche aussi pour les applis du Store (le dossier de leur paquet). Pas de bouton « Ouvrir le dossier » pour elles : Windows en réserve l'accès.
