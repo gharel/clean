@@ -232,7 +232,61 @@ test("Sécurité : « Rien à signaler » seulement sans aucun secret à surveil
 
   await page.goto("/?scenario=securite-vide#securite");
   await page.getByRole("button", { name: "Tout vérifier" }).click();
+  await expect(activite.locator(".activite__titre strong")).toHaveText("Rien à signaler pour les secrets et les ports");
+  await expect(activite).toContainText("Les exclusions de Defender ne sont pas lues");
+  await page.getByRole("button", { name: "Lire les exclusions…" }).click();
+  await expect(page.locator("#liste-exclusions")).toContainText("Aucune exclusion");
+  await page.getByRole("button", { name: "Tout vérifier" }).click();
   await expect(activite.locator(".activite__titre strong")).toHaveText("Rien à signaler");
+});
+
+test("Sécurité : une lecture en échec ou arrêtée n’est jamais « Rien à signaler » (spec 044)", async ({ page }) => {
+  const activite = page.locator('[data-activite="securite"]');
+  const titre = activite.locator(".activite__titre strong");
+  const tuiles = page.locator("#tuiles-securite");
+
+  await page.goto("/?scenario=securite-echec#securite");
+  await page.getByRole("button", { name: "Tout vérifier" }).click();
+  await expect(titre).toHaveText("Vérification incomplète");
+  await expect(activite).toContainText("La recherche des secrets a échoué. Les ports n’ont pas pu être lus.");
+  await expect(activite).not.toContainText("0 secret");
+  await expect(tuiles).toContainText("Recherche impossible");
+  await expect(tuiles).toContainText("Lecture impossible");
+  await expect(tuiles.locator(".securite-tuile--bien")).toHaveCount(0);
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+
+  await page.goto("/?scenario=ports-echec#securite");
+  await page.getByRole("button", { name: "Tout vérifier" }).click();
+  await expect(titre).toHaveText("Vérification incomplète");
+  await expect(activite).toContainText("0 secret à protéger");
+  await expect(activite).toContainText("Les ports n’ont pas pu être lus.");
+
+  await page.goto("/?scenario=secrets-lents#securite");
+  await page.getByRole("button", { name: "Tout vérifier" }).click();
+  await page.locator("[data-action='arreter-secrets']").click();
+  await expect(titre).toHaveText("Vérification incomplète");
+  await expect(activite).toContainText("La recherche des secrets a été arrêtée avant la fin.");
+  await expect(tuiles).toContainText("Recherche arrêtée");
+  await expect(page.locator("#liste-secrets")).toHaveText("Aucun secret trouvé avant l’arrêt\u00a0: le reste n’a pas été lu.");
+  await expect(page.locator("#liste-secrets .vide--bien")).toHaveCount(0);
+});
+
+test("Sécurité : les fichiers non lus et les exclusions larges sont dits", async ({ page }) => {
+  await page.goto("/?scenario=securite#securite");
+  await page.getByRole("button", { name: "Tout vérifier" }).click();
+  const activite = page.locator('[data-activite="securite"]');
+  await expect(activite).toContainText("6 fichiers n’ont pas été lus.");
+  await expect(page.locator("#resume-secrets")).toContainText("2 refusés par Windows");
+  await page.getByRole("button", { name: "Lire les exclusions…" }).click();
+  await expect(page.locator("#tuiles-securite")).toContainText("2 exclusions larges");
+  await page.getByRole("button", { name: "Tout vérifier" }).click();
+  await expect(activite).toContainText("2 exclusions larges de Defender.");
+});
+
+test("Bilan : « Tout analyser » ne dit pas « Tout est analysé » quand la Sécurité n’a pas pu être lue", async ({ page }) => {
+  await page.goto("/?scenario=securite-echec#bilan");
+  await page.locator("[data-action='tout-analyser']").first().click();
+  await expect(page.locator('[data-activite="tout-analyser"]')).toContainText("2 analyses n’ont pas abouti", { timeout: 30_000 });
 });
 
 for (const largeur of [320, 360, 390]) {

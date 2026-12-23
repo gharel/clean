@@ -594,6 +594,8 @@ pub struct Recherche {
     pub binaires: usize,
     /// Disponibles en ligne seulement : jamais ouverts.
     pub en_ligne: usize,
+    /// Refusés par Windows (ouverts par un programme, droits) : pas lus.
+    pub illisibles: usize,
     pub interrompue: bool,
 }
 
@@ -624,7 +626,10 @@ pub fn chercher(
             r.trop_gros += 1;
             continue;
         }
-        let Ok(octets) = fs::read(&c.chemin) else { continue };
+        let Ok(octets) = fs::read(&c.chemin) else {
+            r.illisibles += 1;
+            continue;
+        };
         if octets[..octets.len().min(DEBUT_BINAIRE)].contains(&0) {
             r.binaires += 1;
             continue;
@@ -655,6 +660,8 @@ pub fn chercher(
         };
         r.trouvailles.extend(detections.iter().map(|d| juger(regles, d, c, &faits)));
     }
+    // Arrêtée pendant le parcours des dossiers, la liste est incomplète, voire vide.
+    r.interrompue |= annule.load(Ordering::Relaxed);
     progres(liste.len(), liste.len());
     r.trouvailles
         .sort_by(|a, b| a.gravite.cmp(&b.gravite).then_with(|| a.fichier.cmp(&b.fichier)).then(a.ligne.cmp(&b.ligne)));

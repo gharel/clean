@@ -2,6 +2,15 @@
 
 Ce qui change pour vous, version par version. Les versions sont publiées sur la page [Releases](https://github.com/gharel/clean/releases) du dépôt.
 
+## 0.18.2 (24 décembre 2026)
+
+Remplace la 0.18.1, jamais publiée, et en reprend toutes les nouveautés.
+
+- **« Tout vérifier » dit ce qu'il n'a pas pu vérifier** : une recherche de secrets ou une lecture des ports en échec ou arrêtée donne « Vérification incomplète », jamais « Rien à signaler ». Les tuiles de l'écran Sécurité ne passent plus au vert dans ce cas.
+- **Rien n'est passé sous silence** : les fichiers non lus (trop gros, en ligne seulement, refusés par Windows) et les exclusions de Defender pas encore lues sont annoncés ; les exclusions larges comptent dans le résultat.
+- **Tout analyser** : une recherche de secrets ou une lecture des ports qui n'aboutit pas est comptée comme telle.
+- `clean secrets` annonce les fichiers refusés par Windows.
+
 ## 0.18.1 (24 décembre 2026)
 
 Remplace la 0.18.0, jamais publiée, et en reprend toutes les nouveautés.

@@ -682,6 +682,8 @@ export interface SecretsVue {
   trop_gros: number;
   binaires: number;
   en_ligne: number;
+  /** Refusés par Windows (ouverts ailleurs, droits) : pas lus. */
+  illisibles: number;
   interrompue: boolean;
   projets: string[];
   date: number;

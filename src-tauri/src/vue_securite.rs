@@ -44,6 +44,7 @@ pub struct SecretsVue {
     pub trop_gros: usize,
     pub binaires: usize,
     pub en_ligne: usize,
+    pub illisibles: usize,
     pub interrompue: bool,
     /// Les dossiers de projets cherchés (Réglages) ; vide : emplacements connus seulement.
     pub projets: Vec<String>,
@@ -163,6 +164,7 @@ impl Service {
             trop_gros: r.trop_gros,
             binaires: r.binaires,
             en_ligne: r.en_ligne,
+            illisibles: r.illisibles,
             interrompue: r.interrompue,
             projets: projets.iter().map(|p| affichable(p)).collect(),
             date: maintenant(),

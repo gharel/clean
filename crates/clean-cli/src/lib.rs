@@ -1051,12 +1051,13 @@ fn secrets_cmd(json: bool, ctx: &Contexte<'_>, sortie: &mut dyn Write) -> std::i
     }
     writeln!(
         sortie,
-        "{} fichier(s) lu(s), {} trouvaille(s). Pas lus : {} de plus de 20 Mo, {} binaire(s), {} en ligne seulement.\n",
+        "{} fichier(s) lu(s), {} trouvaille(s). Pas lus : {} de plus de 20 Mo, {} binaire(s), {} en ligne seulement, {} refusé(s) par Windows.\n",
         r.fichiers_lus,
         r.trouvailles.len(),
         r.trop_gros,
         r.binaires,
-        r.en_ligne
+        r.en_ligne,
+        r.illisibles
     )?;
     for (gravite, titre) in
         [(Gravite::AProteger, "À protéger"), (Gravite::ASurveiller, "À surveiller"), (Gravite::Attendu, "Attendu")]

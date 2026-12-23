@@ -24,6 +24,11 @@ let rechercheSecrets: Promise<void> | null = null;
 let lecturePorts: Promise<void> | null = null;
 let auChangement: () => void = () => {};
 
+/** L'issue de la dernière lecture : « Rien à signaler » n'est dit que si tout a été lu (spec 044). */
+type Issue = "complete" | "arretee" | "echec";
+let issueSecrets: Issue = "complete";
+let issuePorts: Issue = "complete";
+
 // ---------- Mémoire de la fenêtre ----------
 
 interface Masque {
@@ -88,12 +93,20 @@ function rendreTuiles() {
   const p = ports ? groupes(ports).filter((g) => g.verdict === "a-verifier" && !masque(g.id)).length : null;
   const valeur = (n: number | null, un: string, des: string, rien: string) => (n === null ? "Pas encore lu" : n ? `${nombre(n)} ${pluriel(n, un, des)}` : rien);
   const ton = (n: number | null) => (n === null ? "neutre" : n ? "alerte" : "bien");
+  // Une lecture arrêtée ou en échec ne donne jamais une tuile verte.
+  const secretsSurs = issueSecrets === "complete";
+  const valeurSecrets = issueSecrets === "echec" ? "Recherche impossible" : !secretsSurs && s === 0 ? "Recherche arrêtée" : null;
   const aVoir = (s ?? 0) + (x ?? 0) + (p ?? 0);
   compterNav("securite", aVoir, `${aVoir} ${aVoir > 1 ? "points à voir" : "point à voir"}`);
   $("#tuiles-securite").innerHTML = [
-    tuile("titre-secrets", "Secrets en clair", valeur(s, "à protéger", "à protéger", w ? `${nombre(w)} à surveiller` : "Rien à protéger"), s === 0 && w ? "neutre" : ton(s)),
+    tuile(
+      "titre-secrets",
+      "Secrets en clair",
+      valeurSecrets ?? valeur(s, "à protéger", "à protéger", w ? `${nombre(w)} à surveiller` : "Rien à protéger"),
+      valeurSecrets || (s === 0 && w) ? "neutre" : ton(s),
+    ),
     tuile("titre-defender", "Microsoft Defender", exclusionsRefusees ? "Invite refusée" : valeur(x, "exclusion large", "exclusions larges", "Aucune exclusion large"), ton(x)),
-    tuile("titre-ports", "Ports en écoute", valeur(p, "à vérifier", "à vérifier", "Rien à vérifier"), ton(p)),
+    tuile("titre-ports", "Ports en écoute", issuePorts === "echec" ? "Lecture impossible" : valeur(p, "à vérifier", "à vérifier", "Rien à vérifier"), issuePorts === "echec" ? "neutre" : ton(p)),
   ].join("");
 }
 
@@ -174,11 +187,17 @@ function rendreSecrets() {
     s.trop_gros ? `${nombre(s.trop_gros)} de plus de 20\u00a0Mo` : "",
     s.binaires ? `${nombre(s.binaires)} ${pluriel(s.binaires, "binaire", "binaires")}` : "",
     s.en_ligne ? `${nombre(s.en_ligne)} en ligne seulement` : "",
+    s.illisibles ? `${nombre(s.illisibles)} ${pluriel(s.illisibles, "refusé", "refusés")} par Windows` : "",
   ].filter(Boolean);
   $("#resume-secrets").textContent = `${nombre(s.fichiers_lus)} ${pluriel(s.fichiers_lus, "fichier lu", "fichiers lus")}${sautes.length ? `, pas lus\u00a0: ${sautes.join(", ")}` : ""}.${s.interrompue ? " Recherche arrêtée avant la fin." : ""}${s.projets.length ? "" : " Ajoutez vos dossiers de projets dans Réglages pour y chercher aussi."}`;
   const actives = s.trouvailles.filter((t) => !masque(idSecret(t)));
   if (!actives.length) {
-    zone.innerHTML = `<div class="vide vide--bien">${I.bouclierCoche}<span>Aucun secret en clair dans les emplacements lus.</span></div>`;
+    zone.innerHTML =
+      issueSecrets === "complete"
+        ? `<div class="vide vide--bien">${I.bouclierCoche}<span>Aucun secret en clair dans les emplacements lus.</span></div>`
+        : issueSecrets === "arretee"
+          ? `<p class="ui-note">Aucun secret trouvé avant l’arrêt\u00a0: le reste n’a pas été lu.</p>`
+          : "";
     $("#outils-secrets").innerHTML = "";
     barre.hidden = true;
     rendreTuiles();
@@ -232,9 +251,11 @@ export function chercherSecrets(): Promise<void> {
     let fin: number | null = null;
     try {
       secrets = await api.chercherSecrets();
+      issueSecrets = secrets.interrompue ? "arretee" : "complete";
       if (!secrets.interrompue) fin = secrets.date;
       $("#statut-secrets").innerHTML = "";
     } catch (e) {
+      issueSecrets = "echec";
       $("#statut-secrets").innerHTML = alerte("Recherche interrompue", String(e));
     } finally {
       finir("secrets", fin !== null, fin ?? undefined);
@@ -515,9 +536,11 @@ export function listerPorts(): Promise<void> {
     let fin: number | null = null;
     try {
       ports = await api.ports();
+      issuePorts = "complete";
       fin = ports.date;
       $("#statut-ports").innerHTML = "";
     } catch (e) {
+      issuePorts = "echec";
       $("#statut-ports").innerHTML = alerte("Lecture impossible", String(e));
     } finally {
       finir("ports", fin !== null, fin ?? undefined);
@@ -528,6 +551,16 @@ export function listerPorts(): Promise<void> {
     }
   })();
   return lecturePorts;
+}
+
+/** Pour « Tout analyser » : une lecture arrêtée ou en échec y compte comme telle. */
+export async function analyserSecrets() {
+  await chercherSecrets();
+  if (issueSecrets !== "complete") throw new Error("secrets non lus en entier");
+}
+export async function analyserPorts() {
+  await listerPorts();
+  if (issuePorts !== "complete") throw new Error("ports non lus");
 }
 
 // ---------- « Tout vérifier » ----------
@@ -542,19 +575,49 @@ async function toutVerifier() {
   ];
   activite.avancer({ action: "Secrets et ports…", total: 2, fait: 0, etapes });
   let faits = 0;
-  const suivre = (i: number, p: Promise<void>) =>
+  const suivre = (i: number, p: Promise<void>, issue: () => Issue) =>
     p.then(() => {
-      etapes[i] = { ...etapes[i], etat: "fait" };
+      const fin = issue();
+      etapes[i] = { ...etapes[i], ...(fin === "complete" ? { etat: "fait" } : { etat: "echec", detail: fin === "arretee" ? "arrêtée avant la fin" : "lecture impossible" }) };
       activite.avancer({ fait: ++faits, etapes: [...etapes] });
     });
-  await Promise.all([suivre(0, chercherSecrets()), suivre(1, listerPorts())]);
-  const s = secrets ? secrets.trouvailles.filter((t) => t.gravite === "a-proteger").length : 0;
-  const w = nbASurveiller();
-  const p = ports ? groupes(ports).filter((g) => g.verdict === "a-verifier" && !masque(g.id)).length : 0;
+  await Promise.all([suivre(0, chercherSecrets(), () => issueSecrets), suivre(1, listerPorts(), () => issuePorts)]);
+  // Un échec ne compte pas : les chiffres d'une lecture plus ancienne ne diraient rien de celle-ci.
+  const lus = issueSecrets === "echec" ? null : secrets;
+  const s = lus ? lus.trouvailles.filter((t) => t.gravite === "a-proteger").length : 0;
+  const w = lus ? nbASurveiller() : 0;
+  const portsLus = issuePorts === "echec" ? null : ports;
+  const p = portsLus ? groupes(portsLus).filter((g) => g.verdict === "a-verifier" && !masque(g.id)).length : 0;
+  const x = exclusions?.larges ?? 0;
+  const complet = issueSecrets === "complete" && issuePorts === "complete";
+  const comptes = [
+    lus ? `${nombre(s)} ${pluriel(s, "secret à protéger", "secrets à protéger")}, ${nombre(w)} ${pluriel(w, "secret à surveiller", "secrets à surveiller")}` : "",
+    portsLus ? `${nombre(p)} ${pluriel(p, "programme à vérifier", "programmes à vérifier")} parmi les ports` : "",
+    x ? `${nombre(x)} ${pluriel(x, "exclusion large", "exclusions larges")} de Defender` : "",
+  ].filter(Boolean);
+  const nonLus = lus ? lus.trop_gros + lus.en_ligne + lus.illisibles : 0;
+  // Ce qui n'a pas été vérifié se dit toujours, même quand le reste va bien.
+  const manques = [
+    issueSecrets === "echec" ? "La recherche des secrets a échoué." : "",
+    issueSecrets === "arretee" ? "La recherche des secrets a été arrêtée avant la fin." : "",
+    issuePorts === "echec" ? "Les ports n’ont pas pu être lus." : "",
+    nonLus ? `${nombre(nonLus)} ${pluriel(nonLus, "fichier n’a pas été lu", "fichiers n’ont pas été lus")}.` : "",
+    exclusions ? "" : "Les exclusions de Defender ne sont pas lues\u00a0: «\u00a0Lire les exclusions…\u00a0» demande l’accord de Windows.",
+  ].filter(Boolean);
+  const titre =
+    s || p || x
+      ? "À regarder"
+      : !complet
+        ? "Vérification incomplète"
+        : w
+          ? `${nombre(w)} ${pluriel(w, "secret à surveiller", "secrets à surveiller")}`
+          : exclusions
+            ? "Rien à signaler"
+            : "Rien à signaler pour les secrets et les ports";
   activite.terminer({
-    titre: s || p ? "À regarder" : w ? `${nombre(w)} ${pluriel(w, "secret à surveiller", "secrets à surveiller")}` : "Rien à signaler",
-    ton: s || p || w ? "info" : "succes",
-    resume: `${nombre(s)} ${pluriel(s, "secret à protéger", "secrets à protéger")}, ${nombre(w)} ${pluriel(w, "secret à surveiller", "secrets à surveiller")}, ${nombre(p)} ${pluriel(p, "programme à vérifier", "programmes à vérifier")} parmi les ports.`,
+    titre,
+    ton: !complet ? "erreur" : s || p || w || x ? "info" : "succes",
+    resume: [comptes.length ? `${comptes.join(", ")}.` : "", ...manques].filter(Boolean).join(" "),
   });
   bouton.disabled = false;
 }

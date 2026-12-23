@@ -7,7 +7,7 @@ import { chargerDepots } from "./depots";
 import { chercherDoublons } from "./doublons";
 import { pluriel } from "./format";
 import { chargerProgrammes } from "./programmes";
-import { chercherSecrets, listerPorts } from "./securite";
+import { analyserPorts, analyserSecrets } from "./securite";
 import { mesurer } from "./vider";
 import { chargerVitesse } from "./vitesse";
 
@@ -24,8 +24,8 @@ export const VAGUES: Tache[][] = [
     { nom: "Programmes", lancer: chargerProgrammes },
     { nom: "Démarrage", lancer: chargerDemarrage },
     { nom: "Dépôts git", lancer: chargerDepots },
-    { nom: "Secrets en clair", lancer: chercherSecrets },
-    { nom: "Ports en écoute", lancer: listerPorts },
+    { nom: "Secrets en clair", lancer: analyserSecrets },
+    { nom: "Ports en écoute", lancer: analyserPorts },
   ],
   [{ nom: "Vitesse", lancer: chargerVitesse }],
   [{ nom: "Espace disque et doublons", lancer: chercherDoublons }],

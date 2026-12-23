@@ -107,6 +107,17 @@ fn trouvailles_jugees_sans_jamais_la_valeur() {
         assert!(de(".env.local")[0].raisons.iter().any(|x| x.contains("ignoré par git")));
     }
 
+    // Un fichier verrouillé par un autre programme est compté, jamais passé sous silence.
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        let _verrou = std::fs::OpenOptions::new().read(true).share_mode(0).open(site.join(".env.local")).unwrap();
+        let v = chercher(&regles, std::slice::from_ref(&projets), &env, None, &AtomicBool::new(false), &mut |_, _| {});
+        assert_eq!((r.illisibles, v.illisibles), (0, 1));
+    }
+    // Arrêtée dès le parcours des dossiers : jamais présentée comme complète.
+    let a = chercher(&regles, std::slice::from_ref(&projets), &env, None, &AtomicBool::new(true), &mut |_, _| {});
+    assert!(a.interrompue && a.fichiers_lus == 0);
+
     // Aucune valeur, ni dans les trouvailles, ni dans leur JSON.
     let json = serde_json::to_string(&r).unwrap();
     for valeur in [&jeton_gh, &jeton_ia, &mot_de_passe] {

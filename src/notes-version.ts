@@ -5,6 +5,15 @@ import type { NoteVersion } from "./notes";
 
 export const NOTES: NoteVersion[] = [
   {
+    version: "0.18.2",
+    date: "24 décembre 2026",
+    points: [
+      "Sécurité\u00a0: «\u00a0Tout vérifier\u00a0» ne dit plus «\u00a0Rien à signaler\u00a0» quand une recherche a échoué ou a été arrêtée. Il affiche «\u00a0Vérification incomplète\u00a0» et dit ce qui manque.",
+      "Il signale aussi les fichiers non lus et les exclusions de Defender pas encore lues, et compte les exclusions larges.",
+      "Bilan\u00a0: «\u00a0Tout analyser\u00a0» compte comme non abouties une recherche de secrets ou une lecture des ports qui ont échoué.",
+    ],
+  },
+  {
     version: "0.18.1",
     date: "24 décembre 2026",
     points: [
@@ -77,10 +86,5 @@ export const NOTES: NoteVersion[] = [
       "Un fichier ouvert ou refusé est laissé de côté, et le reste part.",
       "Mises à jour\u00a0: «\u00a0Tout cocher\u00a0», «\u00a0Tout décocher\u00a0» et «\u00a0Réinitialiser\u00a0».",
     ],
-  },
-  {
-    version: "0.12.1",
-    date: "9 décembre 2026",
-    points: ["Les filtres et les badges ne se coupent plus au milieu d’un mot."],
   },
 ];

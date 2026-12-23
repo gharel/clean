@@ -2,7 +2,8 @@
 // anonymisées, **sans aucune valeur** (le vrai cœur n'en rend jamais) : rien n'est lu ni réglé.
 // Sans scénario : peu de choses ; `?scenario=securite` : toutes les sortes de trouvailles,
 // d'exclusions et d'écoutes ; `securite-vide` : rien à signaler ; `exclusions-refusees` : l'invite
-// de Windows est refusée.
+// de Windows est refusée ; `securite-echec` : secrets et ports illisibles ; `ports-echec` : ports
+// illisibles, rien d'autre à signaler ; `secrets-lents` : recherche assez longue pour l'arrêter.
 import type { DefenderVue, EcouteVue, ExclusionVue, ExclusionsVue, PortsVue, SecretsVue, TrouvailleVue } from "./types";
 
 const P = String.raw`C:\Users\Utilisateur`;
@@ -202,7 +203,7 @@ const ECOUTES: EcouteVue[] = [
 export function securiteSimulee(c: Contexte) {
   const { scenario, noter } = c;
   const tout = scenario === "securite";
-  const vide = scenario === "securite-vide";
+  const vide = ["securite-vide", "ports-echec", "secrets-lents"].includes(scenario);
   let secrets: SecretsVue | null = null;
   let exclusions: ExclusionsVue | null = null;
   let ports: PortsVue | null = null;
@@ -213,6 +214,7 @@ export function securiteSimulee(c: Contexte) {
       noter("chercher_secrets");
       annule = false;
       await attendre(scenario === "secrets-lents" ? 3000 : 300);
+      if (scenario === "securite-echec") throw "Une recherche des secrets est déjà en cours.";
       const trouvailles = vide ? [] : tout ? TOUTES : TOUTES.filter((t) => t.gravite !== "a-proteger");
       secrets = {
         trouvailles,
@@ -221,6 +223,7 @@ export function securiteSimulee(c: Contexte) {
         trop_gros: tout ? 3 : 0,
         binaires: 0,
         en_ligne: tout ? 1 : 0,
+        illisibles: tout ? 2 : 0,
         interrompue: annule,
         projets: vide ? [] : [String.raw`${P}\Projets`],
         date: maintenant(),
@@ -247,6 +250,7 @@ export function securiteSimulee(c: Contexte) {
     async ports(): Promise<PortsVue> {
       noter("ports");
       await attendre(150);
+      if (scenario === "securite-echec" || scenario === "ports-echec") throw "Windows n’a pas rendu la liste des ports.";
       const ecoutes = vide ? ECOUTES.filter((e) => e.avis.verdict === "normal") : tout ? ECOUTES : ECOUTES.filter((e) => !["p0", "p6", "p7"].includes(e.cle));
       const reseau = new Set(ecoutes.filter((e) => e.reseau && !e.systeme).map((e) => e.chemin)).size;
       ports = { ecoutes, programmes_reseau: reseau, date: maintenant() };
