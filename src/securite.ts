@@ -78,7 +78,11 @@ function tuile(vers: string, titre: string, valeur: string, ton: "alerte" | "bie
   return `<button type="button" class="securite-tuile securite-tuile--${ton}" data-vers="${vers}"><span class="securite-tuile__titre">${echapper(titre)}</span><span class="securite-tuile__valeur chiffre">${echapper(valeur)}</span></button>`;
 }
 
+/** Les secrets « À surveiller » encore signalés : à montrer, sans les compter comme à protéger. */
+const nbASurveiller = () => (secrets ? secrets.trouvailles.filter((t) => t.gravite === "a-surveiller" && !masque(idSecret(t))).length : 0);
+
 function rendreTuiles() {
+  const w = nbASurveiller();
   const s = secrets ? secrets.trouvailles.filter((t) => t.gravite === "a-proteger").length : null;
   const x = exclusions ? exclusions.larges : null;
   const p = ports ? groupes(ports).filter((g) => g.verdict === "a-verifier" && !masque(g.id)).length : null;
@@ -87,7 +91,7 @@ function rendreTuiles() {
   const aVoir = (s ?? 0) + (x ?? 0) + (p ?? 0);
   compterNav("securite", aVoir, `${aVoir} ${aVoir > 1 ? "points à voir" : "point à voir"}`);
   $("#tuiles-securite").innerHTML = [
-    tuile("titre-secrets", "Secrets en clair", valeur(s, "à protéger", "à protéger", "Rien à protéger"), ton(s)),
+    tuile("titre-secrets", "Secrets en clair", valeur(s, "à protéger", "à protéger", w ? `${nombre(w)} à surveiller` : "Rien à protéger"), s === 0 && w ? "neutre" : ton(s)),
     tuile("titre-defender", "Microsoft Defender", exclusionsRefusees ? "Invite refusée" : valeur(x, "exclusion large", "exclusions larges", "Aucune exclusion large"), ton(x)),
     tuile("titre-ports", "Ports en écoute", valeur(p, "à vérifier", "à vérifier", "Rien à vérifier"), ton(p)),
   ].join("");
@@ -545,11 +549,12 @@ async function toutVerifier() {
     });
   await Promise.all([suivre(0, chercherSecrets()), suivre(1, listerPorts())]);
   const s = secrets ? secrets.trouvailles.filter((t) => t.gravite === "a-proteger").length : 0;
+  const w = nbASurveiller();
   const p = ports ? groupes(ports).filter((g) => g.verdict === "a-verifier" && !masque(g.id)).length : 0;
   activite.terminer({
-    titre: s || p ? "À regarder" : "Rien à signaler",
-    ton: s || p ? "info" : "succes",
-    resume: `${nombre(s)} ${pluriel(s, "secret à protéger", "secrets à protéger")}, ${nombre(p)} ${pluriel(p, "programme à vérifier", "programmes à vérifier")} parmi les ports.`,
+    titre: s || p ? "À regarder" : w ? `${nombre(w)} ${pluriel(w, "secret à surveiller", "secrets à surveiller")}` : "Rien à signaler",
+    ton: s || p || w ? "info" : "succes",
+    resume: `${nombre(s)} ${pluriel(s, "secret à protéger", "secrets à protéger")}, ${nombre(w)} ${pluriel(w, "secret à surveiller", "secrets à surveiller")}, ${nombre(p)} ${pluriel(p, "programme à vérifier", "programmes à vérifier")} parmi les ports.`,
   });
   bouton.disabled = false;
 }

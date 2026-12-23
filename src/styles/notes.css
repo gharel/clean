@@ -1,0 +1,126 @@
+/* Fenêtre « Notes de version », commune à toutes les applis. Fichier maître : perso/socle/notes.css, recopié TEL QUEL.
+   Les couleurs viennent du socle shadcn ; une appli sans ce socle pose --notes-fond, --notes-texte, --notes-discret,
+   --notes-trait et --notes-accent dans ses propres styles. */
+dialog.notes-version {
+  --nf: var(--notes-fond, var(--popover, Canvas));
+  --nt: var(--notes-texte, var(--popover-foreground, CanvasText));
+  --nd: var(--notes-discret, var(--muted-foreground, var(--nt)));
+  --nb: var(--notes-trait, var(--border, GrayText));
+  --na: var(--notes-accent, var(--primary, var(--nt)));
+  box-sizing: border-box;
+  position: fixed;
+  inset: 0;
+  width: min(34rem, calc(100vw - 24px));
+  max-width: none;
+  max-height: min(42rem, calc(100dvh - 24px));
+  margin: auto;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--nb);
+  border-radius: 14px;
+  background: var(--nf);
+  color: var(--nt);
+  font-size: 1rem;
+  line-height: 1.5;
+  text-align: left;
+}
+dialog.notes-version[open] {
+  display: flex;
+  flex-direction: column;
+}
+dialog.notes-version::backdrop {
+  background: rgb(0 0 0 / 0.55);
+}
+.notes-version :is(h2, h3, p, ul, li, summary) {
+  margin: 0;
+  color: inherit;
+  letter-spacing: normal;
+  text-transform: none;
+}
+.notes-version .notes-tete {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 12px 12px 20px;
+  border-bottom: 1px solid var(--nb);
+}
+.notes-version h2 {
+  font-size: 1.125rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.notes-version .notes-fermer {
+  flex: none;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--nb);
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+.notes-version :is(.notes-fermer, summary, .notes-corps):focus-visible {
+  outline: 2px solid var(--na);
+  outline-offset: -2px;
+}
+.notes-version .notes-corps {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 20px 20px calc(20px + env(safe-area-inset-bottom, 0px));
+}
+.notes-version .notes-pastille {
+  color: var(--na);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.notes-version h3 {
+  font-size: 1.25rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.notes-version .notes-date {
+  color: var(--nd);
+  font-size: 0.875rem;
+  font-weight: 400;
+}
+.notes-version .notes-liste {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+  padding-left: 20px;
+  list-style: disc;
+  overflow-wrap: anywhere;
+}
+.notes-version .notes-avant {
+  margin-top: 28px;
+  padding-bottom: 8px;
+  font-size: 1rem;
+}
+.notes-version details {
+  border-top: 1px solid var(--nb);
+}
+.notes-version summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 12px;
+  min-height: 44px;
+  font-weight: 500;
+  cursor: pointer;
+  list-style: none;
+}
+.notes-version summary::-webkit-details-marker {
+  display: none;
+}
+.notes-version details .notes-liste {
+  margin: 0 0 16px;
+}

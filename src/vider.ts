@@ -26,10 +26,10 @@ import {
   tailleCochee,
   tailleDe,
 } from "./etat";
-import { age, date, duree, echapper, nombre, pluriel, taille } from "./format";
+import { accord, age, date, duree, echapper, nombre, pluriel, taille } from "./format";
 import { barre, frise, jauge, legende, TONS } from "./graphiques";
 import { I } from "./icones";
-import { apercuDans, signalerApercu } from "./apercu-ecran";
+import { apercuDans, sansSaut, signalerApercu } from "./apercu-ecran";
 import { brancherBarre, rendreBarre } from "./selection";
 import { Chrono, demarrer, etapesDe, type Fin } from "./activite";
 import { avancer, commencer, finir, noter } from "./analyses";
@@ -414,8 +414,10 @@ function rendreFamilles() {
 const ICONE_BALAI = `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m16 22-1-4"/><path d="M19 13.99a1 1 0 0 0 1-1V12a2 2 0 0 0-2-2h-3a1 1 0 0 1-1-1V4a2 2 0 0 0-4 0v5a1 1 0 0 1-1 1H6a2 2 0 0 0-2 2v.99a1 1 0 0 0 1 1"/><path d="M5 14h14l1.973 6.767A1 1 0 0 1 20 22H4a1 1 0 0 1-.973-1.233z"/><path d="m8 22 1-4"/></svg>`;
 
 export function rendreAction() {
+  accorderApercu();
   const barre = $("#barre-action");
-  barre.hidden = etat.regles.length === 0;
+  // Pendant l'aperçu, son pied fixe (modifier, mettre à la corbeille) prend la place de la barre.
+  barre.hidden = etat.regles.length === 0 || apercuDans("vider");
   if (barre.hidden) return;
   const total = tailleCochee();
   const n = etat.coches.size;
@@ -428,7 +430,7 @@ export function rendreAction() {
     compte: n
       ? `${taille(total)} cochés dans ${n} ${pluriel(n, "emplacement", "emplacements")}${doffice ? `, dont ${doffice} ${pluriel(doffice, "projet dormant coché d’office", "projets dormants cochés d’office")}` : ""}`
       : "Rien de coché. Vos cases sont retenues pour la prochaine fois.",
-    principal: apercuDans("vider") ? undefined : "Lancer le nettoyage",
+    principal: "Lancer le nettoyage",
     icone: ICONE_BALAI,
     principalInactif: n === 0,
     reinitialisable: selectionChangee(),
@@ -485,6 +487,10 @@ let apercu: ApercuVue | null = null;
 let enAction = false;
 /** Le bouton qui a ouvert l'aperçu : le focus y revient à la fermeture. */
 let declencheur: HTMLElement | null = null;
+/** Le numéro de l'aperçu affiché : une réponse du cœur arrivée après sa fermeture est ignorée. */
+let numero = 0;
+/** Les cases cochées quand l'aperçu a été demandé (spec 043). */
+let selectionApercu: string | null = null;
 
 /** L'aperçu est un panneau de l'écran où le geste a été lancé (spec 041), jamais une fenêtre
  * modale : il vient s'insérer sous l'en-tête de cet écran et y reste si vous naviguez. */
@@ -492,9 +498,10 @@ const panneauOuvert = () => !$("#dlg-apercu").hidden;
 
 function ouvrirPanneau() {
   const p = $("#dlg-apercu");
-  const nouveau = p.hidden;
-  if (nouveau) declencheur = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   const ecran = document.getElementById(`ecran-${etat.ecran}`);
+  // Un aperçu resté ouvert dans un autre écran vient ici : il n'y en a qu'un.
+  const nouveau = p.hidden || !ecran?.contains(p);
+  if (nouveau) declencheur = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   const tete = ecran?.querySelector(".ecran__tete");
   if (nouveau && tete && p.previousElementSibling !== tete) tete.after(p);
   p.hidden = false;
@@ -511,11 +518,19 @@ export function fermerPanneau() {
   const avait = p.contains(document.activeElement);
   p.hidden = true;
   apercu = null;
+  selectionApercu = null;
+  numero++;
   rendreFamilles();
   rendreAction();
   signalerApercu();
   if (avait && declencheur?.isConnected) declencheur.focus({ preventScroll: true });
   else if (avait) document.querySelector<HTMLElement>(`#ecran-${etat.ecran} h1`)?.focus();
+}
+
+/** Une case a changé depuis l'aperçu : il se referme, pour ne jamais retirer autre chose que la
+ * sélection affichée (spec 043). */
+export function accorderApercu() {
+  if (panneauOuvert() && source.selection && source.selection() !== selectionApercu) fermerPanneau();
 }
 let rafraichir: () => Promise<void> = async () => {};
 
@@ -532,6 +547,8 @@ export interface Source {
   preparer: (o: OptionsApercu) => Promise<ApercuVue>;
   /** Après une mise à la corbeille réussie ; `garder` : les choix écartés ou exclus (spec 031). */
   apres: (garder: string[]) => void;
+  /** Les cases cochées, en un texte comparable ; absent : la liste ne change pas sous l'aperçu. */
+  selection?: () => string;
 }
 const sourceCatalogue: Source = {
   preparer: (o) =>
@@ -541,6 +558,7 @@ const sourceCatalogue: Source = {
       o.surAvancee,
     ),
   apres: apresNettoyage,
+  selection: () => [...etat.coches].sort().join("\n"),
 };
 let source = sourceCatalogue;
 
@@ -698,13 +716,14 @@ async function fermerBloquants(bouton: HTMLElement) {
     "beforeend",
     `<div class="progression progression--continue"><i></i></div><p class="ui-note" role="status">Clean attend que les programmes se ferment (8\u00a0secondes au plus).</p>`,
   );
+  const n = numero;
   let message: string;
   try {
     message = messageFermeture(await api.fermerBloquants(id));
   } catch (e) {
     message = alerte("Fermeture impossible", echapper(String(e)));
   }
-  await ouvrirApercu(source, false, message);
+  if (n === numero) await ouvrirApercu(source, false, message);
 }
 
 /** « Vérifier à nouveau » (spec 028) : relit les programmes ouverts, sans remesurer. */
@@ -714,15 +733,15 @@ async function reverifier(bouton: HTMLButtonElement) {
   apercu = null;
   bouton.disabled = true;
   bouton.textContent = "Vérification…";
+  const n = numero;
   try {
-    apercu = await api.reverifier(id);
-    const libres = apercu.bloquants.length === 0;
-    if (panneauOuvert()) {
-      rendreApercu(apercu);
-      if (libres) $("#apercu-blocages").insertAdjacentHTML("afterbegin", alerte("Plus aucun programme ne bloque", "Vous pouvez mettre à la corbeille.", "info"));
-    }
+    const a = await api.reverifier(id);
+    if (n !== numero) return;
+    apercu = a;
+    rendreApercu(a);
+    if (a.bloquants.length === 0) $("#apercu-blocages").insertAdjacentHTML("afterbegin", alerte("Plus aucun programme ne bloque", "Vous pouvez mettre à la corbeille.", "info"));
   } catch {
-    await ouvrirApercu(source, false);
+    if (n === numero) await ouvrirApercu(source, false);
   }
 }
 
@@ -733,12 +752,15 @@ async function laisserDeCote(bouton: HTMLButtonElement) {
   apercu = null;
   bouton.disabled = true;
   bouton.textContent = "Mise à l’écart…";
+  const n = numero;
   try {
-    apercu = await api.laisserDeCote(id);
-    if (panneauOuvert()) rendreApercu(apercu);
+    const a = await api.laisserDeCote(id);
+    if (n !== numero) return;
+    apercu = a;
+    rendreApercu(a);
   } catch {
     // Aperçu périmé ou inconnu : il est refait, en laissant de côté.
-    await ouvrirApercu(source, true);
+    if (n === numero) await ouvrirApercu(source, true);
   }
 }
 
@@ -749,7 +771,7 @@ function raison(blocage: string | null) {
   p.textContent = blocage ? `${blocage.split(/\.\s/)[0].replace(/\.$/, "")}.` : "";
 }
 
-/** Le parcours d'un nettoyage : seul le vidage de la corbeille est définitif. */
+/** Le parcours d'un nettoyage : seule la dernière étape, le vidage de la corbeille, est définitive. */
 const ETAPES = ["Cocher", "Aperçu", "Corbeille", "Vider la corbeille"];
 
 /** La préparation (spec 023) : une barre, un pourcentage qui ne recule jamais, la règle en cours. */
@@ -778,6 +800,8 @@ function suivrePreparation() {
 export async function ouvrirApercu(s: Source = source, laisser = false, message = "") {
   source = s;
   apercu = null;
+  selectionApercu = s.selection?.() ?? null;
+  const n = ++numero;
   $("#apercu-frise").innerHTML = frise(ETAPES, 1, "Étapes du nettoyage");
   $("#apercu-titre").textContent = "Préparation de l’aperçu…";
   const surAvancee = suivrePreparation();
@@ -790,12 +814,13 @@ export async function ouvrirApercu(s: Source = source, laisser = false, message 
   valider.textContent = "Mettre à la corbeille";
   ouvrirPanneau();
   try {
-    apercu = await s.preparer({ laisser, surAvancee });
-    if (panneauOuvert()) {
-      rendreApercu(apercu);
-      if (message) $("#apercu-blocages").insertAdjacentHTML("afterbegin", message);
-    }
+    const a = await s.preparer({ laisser, surAvancee: (x) => n === numero && surAvancee(x) });
+    if (n !== numero) return;
+    apercu = a;
+    rendreApercu(a);
+    if (message) $("#apercu-blocages").insertAdjacentHTML("afterbegin", message);
   } catch (e) {
+    if (n !== numero) return;
     $("#apercu-titre").textContent = "Aperçu impossible";
     $("#apercu-groupes").innerHTML = alerte("Rien n’a été déplacé", echapper(String(e)));
   }
@@ -804,8 +829,10 @@ export async function ouvrirApercu(s: Source = source, laisser = false, message 
 /** « Agrandir la corbeille à N Go » depuis l’aperçu bloqué, puis l’aperçu est refait. */
 async function agrandir(go: number, bouton: HTMLButtonElement) {
   bouton.disabled = true;
+  const n = numero;
   try {
     await api.agrandirCorbeille(go);
+    if (n !== numero) return;
     await ouvrirApercu();
     $<HTMLButtonElement>("#apercu-valider").focus();
   } catch (e) {
@@ -869,7 +896,7 @@ export function bilanCorbeille(rapport: RapportVue, contexte: Contexte = { ecart
           `<details><summary><strong>${echapper(g.raison.charAt(0).toUpperCase() + g.raison.slice(1))}</strong>\u00a0: ${resumeGroupe(g)}</summary>${g.explication ? `<p class="ui-note">${echapper(g.explication)}</p>` : ""}<ul>${g.chemins.map((c) => `<li>${echapper(c)}</li>`).join("")}</ul></details>`,
       )
       .join("");
-    morceaux.push(`<p><strong>${taille(rapport.saute)} non retirés</strong></p>${groupes}`);
+    morceaux.push(`<p><strong>${taille(rapport.saute)} non ${accord(rapport.saute, "retiré", "retirés")}</strong></p>${groupes}`);
   }
   if (rapport.erreurs.length) {
     morceaux.push(
@@ -886,12 +913,16 @@ export function bilanCorbeille(rapport: RapportVue, contexte: Contexte = { ecart
   const resume = [
     `${nombre(rapport.deplaces)} ${pluriel(rapport.deplaces, "élément mis", "éléments mis")} à la corbeille`,
     deCote ? `${nombre(deCote)} ${pluriel(deCote, "laissé", "laissés")} de côté` : "",
-    rapport.sautes.length ? `${taille(rapport.saute)} non retirés` : "",
+    rapport.sautes.length ? `${taille(rapport.saute)} non ${accord(rapport.saute, "retiré", "retirés")}` : "",
     rapport.definitifs.length ? "Windows a supprimé sans corbeille : Clean s’est arrêté" : "",
     rapport.erreurs.length ? `${nombre(rapport.erreurs.length)} ${pluriel(rapport.erreurs.length, "refus", "refus")} de Windows` : "",
   ].filter(Boolean);
   const rien = rapport.deplaces === 0 && (deCote > 0 || rapport.erreurs.length > 0);
   return {
+    // Rien ne se libère avant le vidage : le dire, et proposer l'étape suivante (spec 043).
+    suite: rapport.deplaces
+      ? `<p>La place sera libérée quand vous viderez la corbeille.</p><button type="button" class="ui-btn ui-btn--sm" data-action="vider-corbeille">${I.corbeille}Vider la corbeille</button>`
+      : undefined,
     resume: `${resume.join(", ")}.`,
     titre: rien ? "Rien n’a été déplacé" : `${taille(rapport.deplace)} dans la corbeille`,
     ton: rapport.definitifs.length || rien ? "erreur" : "succes",
@@ -964,6 +995,9 @@ async function agir() {
         if (!sousEnsemble(nouveau, valide)) {
           // Quelque chose de nouveau : l'aperçu se rouvre pour validation.
           activite.terminer({ titre: "Aperçu à revoir", ton: "info", resume: `${err.message} Le nouvel aperçu diffère : validez-le de nouveau.` });
+          source = s;
+          selectionApercu = s.selection?.() ?? null;
+          numero++;
           apercu = nouveau;
           ouvrirPanneau();
           rendreApercu(nouveau);
@@ -1017,10 +1051,12 @@ export function brancherVider(apresAction: () => Promise<void>) {
   document.addEventListener("change", (e) => {
     const c = e.target as HTMLInputElement;
     if (c.id === "cocher-recree") {
-      reglerCocherRecree(c.checked);
-      sauverSelection();
-      rendreFamilles();
-      rendreAction();
+      sansSaut(c, () => {
+        reglerCocherRecree(c.checked);
+        sauverSelection();
+        rendreFamilles();
+        rendreAction();
+      });
       return;
     }
     if (c.id === "masquer-vides") {
@@ -1034,9 +1070,11 @@ export function brancherVider(apresAction: () => Promise<void>) {
     else if (c.dataset.cles !== undefined) {
       for (const cle of c.dataset.cles.split(" ").filter(Boolean)) cocher(cle, c.checked);
     } else return;
-    sauverSelection();
-    rendreFamilles();
-    rendreAction();
+    sansSaut(c, () => {
+      sauverSelection();
+      rendreFamilles();
+      rendreAction();
+    });
   });
   document.addEventListener("click", (e) => {
     const b = (e.target as HTMLElement).closest<HTMLElement>("button");

@@ -82,7 +82,7 @@ pub trait Corbeille {
     /// Confie les éléments à la corbeille ; un résultat par élément, dans l'ordre reçu.
     /// `garde` est rappelée juste avant chaque déplacement.
     fn recycler(&self, chemins: &[PathBuf], garde: Garde) -> io::Result<Vec<ResultatRecyclage>>;
-    /// Vide définitivement la corbeille du volume : le seul geste sans retour, confirmé à part
+    /// Vide définitivement la corbeille du volume : un geste sans retour, confirmé à part
     /// par l'interface.
     fn vider(&self, volume: &str) -> io::Result<()> {
         let _ = volume;

@@ -1500,7 +1500,7 @@ test.describe("Sécurité (specs 034, 037 et 039)", () => {
     await expect(tuiles).toContainText("Pas encore lu");
     await page.getByRole("button", { name: "Tout vérifier" }).click();
     await expect(page.locator('#activites [data-activite="securite"]')).toContainText("À regarder");
-    await expect(page.locator('#activites [data-activite="securite"]')).toContainText("3 secrets à protéger, 2 programmes à vérifier parmi les ports.");
+    await expect(page.locator('#activites [data-activite="securite"]')).toContainText("3 secrets à protéger, 2 secrets à surveiller, 2 programmes à vérifier parmi les ports.");
     await expect(tuiles).toContainText("3 à protéger");
     await expect(tuiles).toContainText("2 à vérifier");
     await expect(page.locator("dialog[open]")).toHaveCount(0);

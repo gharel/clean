@@ -10,9 +10,9 @@ import { $, FAMILLES } from "./etat";
 import { date, duree, echapper, nombre, pluriel, taille } from "./format";
 import { I } from "./icones";
 import type { AvanceeDisque, CopieVue, DoublonsVue, GrosFichier, GroupeDoublons, ResumeDisque } from "./types";
-import { apercuDans } from "./apercu-ecran";
+import { apercuDans, sansSaut } from "./apercu-ecran";
 import { brancherBarre, rendreBarre } from "./selection";
-import { ouvrirApercu } from "./vider";
+import { accorderApercu, ouvrirApercu } from "./vider";
 
 const HAUTEUR_RANG = 56;
 const NOMBRE_GROS = 100;
@@ -225,6 +225,7 @@ function caseGroupe(g: GroupeDoublons, gi: number): string {
 }
 
 function rendreDoublons() {
+  accorderApercu();
   const d = x.doublons;
   $("#section-doublons").hidden = !d || x.enCours;
   $("#doublons-intro").hidden = !!d || x.enCours;
@@ -273,7 +274,8 @@ function rendreDoublons() {
 function rendreAction() {
   const d = x.doublons;
   const barre = $("#doublons-selection");
-  barre.hidden = !d || !d.groupes.length || x.enCours;
+  // Pendant l'aperçu, son pied fixe prend la place de la barre (spec 043).
+  barre.hidden = !d || !d.groupes.length || x.enCours || apercuDans("doublons");
   if (!d || barre.hidden) return;
   const choisies = d.groupes.flatMap((g) => g.copies).filter((c) => x.coches.has(c.cle));
   const total = choisies.reduce((s, c) => s + c.taille, 0);
@@ -281,7 +283,7 @@ function rendreAction() {
     compte: choisies.length
       ? `${nombre(choisies.length)} ${pluriel(choisies.length, "copie cochée", "copies cochées")}, ${taille(total)}`
       : "Cochez les copies à retirer.",
-    principal: apercuDans("doublons") ? undefined : "Retirer les doublons",
+    principal: "Retirer les doublons",
     icone: I.corbeille,
     principalInactif: !choisies.length,
     reinitialisable: true,
@@ -291,8 +293,12 @@ function rendreAction() {
 }
 
 function ouvrirApercuDoublons() {
-  const copies = [...x.coches];
-  void ouvrirApercu({ preparer: () => api.preparerDoublons(copies), apres: apresRetrait });
+  // Toujours les cases du moment : un aperçu refait ne reprend jamais une copie décochée depuis.
+  void ouvrirApercu({
+    preparer: () => api.preparerDoublons([...x.coches]),
+    apres: apresRetrait,
+    selection: () => [...x.coches].sort().join("\n"),
+  });
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -357,15 +363,20 @@ export function brancherDoublons() {
         if (c.checked) x.coches.add(k.cle);
         else x.coches.delete(k.cle);
       }
-      rendreDoublons();
-      $<HTMLInputElement>(`[data-groupe-case="${c.dataset.groupeCase}"]`)?.focus();
+      sansSaut(c, () => {
+        rendreDoublons();
+        $<HTMLInputElement>(`[data-groupe-case="${c.dataset.groupeCase}"]`)?.focus({ preventScroll: true });
+      });
       return;
     }
-    if (c.dataset.copie === undefined) return;
-    if (c.checked) x.coches.add(c.dataset.copie);
-    else x.coches.delete(c.dataset.copie);
-    rendreDoublons();
-    $<HTMLInputElement>(`[data-copie="${CSS.escape(c.dataset.copie)}"]`)?.focus();
+    const copie = c.dataset.copie;
+    if (copie === undefined) return;
+    if (c.checked) x.coches.add(copie);
+    else x.coches.delete(copie);
+    sansSaut(c, () => {
+      rendreDoublons();
+      $<HTMLInputElement>(`[data-copie="${CSS.escape(copie)}"]`)?.focus({ preventScroll: true });
+    });
   });
   $("#gros-plus").addEventListener("click", () => {
     x.grosTous = true;

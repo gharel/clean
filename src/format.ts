@@ -11,8 +11,11 @@ export function taille(octets: number): string {
   if (octets >= GO) return `${virgule(octets / GO, 1)}${NB}Go`;
   if (octets >= MO) return `${virgule(octets / MO, 0)}${NB}Mo`;
   if (octets >= KO) return `${virgule(octets / KO, 0)}${NB}Ko`;
-  return `${octets}${NB}octets`;
+  return `${octets}${NB}${pluriel(octets, "octet", "octets")}`;
 }
+
+/** L'accord après une taille : « 0 octet occupé », « 12 Go occupés ». */
+export const accord = (octets: number, un: string, plusieurs: string) => (octets < 2 ? un : plusieurs);
 
 export function nombre(n: number): string {
   return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, " ");

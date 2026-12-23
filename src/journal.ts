@@ -1,8 +1,8 @@
-// Écran « Journal et corbeille », rappel de la corbeille et son vidage (seul geste définitif).
+// Écran « Journal et corbeille », rappel de la corbeille et son vidage (définitif).
 import { api } from "./api";
 import { demarrer } from "./activite";
 import { $, $$, etat } from "./etat";
-import { echapper, nombre, pluriel, taille } from "./format";
+import { accord, echapper, nombre, pluriel, taille } from "./format";
 import { colonnes, jauge } from "./graphiques";
 import { I } from "./icones";
 import { placeParJour } from "./journal-jours";
@@ -146,7 +146,7 @@ async function ouvrirVidage() {
     const demande = await api.demanderVidage();
     jeton = demande.jeton;
     $("#vider-titre").textContent = `Vider la corbeille de ${demande.volume.replace(/\\$/, "")} ?`;
-    $("#vider-texte").textContent = `${taille(demande.taille)} seront supprimés définitivement, y compris les fichiers que d’autres programmes y ont mis. C’est le seul geste de Clean qu’on ne peut pas annuler.`;
+    $("#vider-texte").textContent = `${taille(demande.taille)} seront supprimés définitivement, y compris les fichiers que d’autres programmes y ont mis. Deux gestes de Clean ne s’annulent pas\u00a0: celui-ci, et le retrait des données inutilisées de Docker.`;
     valider.disabled = demande.taille === 0;
   } catch (e) {
     $("#vider-texte").textContent = `État de la corbeille illisible\u00a0: ${String(e)}`;
@@ -171,8 +171,11 @@ async function vider() {
     const recupere = await api.viderCorbeille(j, (a) =>
       activite.avancer({ fait: a.fait, total: a.total, action: a.total ? `${taille(a.fait)} sur ${taille(a.total)}` : "" }),
     );
-    activite.terminer({ titre: `${taille(recupere)} récupérés`, resume: "La corbeille est vide." });
-    message = `<div class="ui-alert ui-alert--info">${I.coche}<p class="ui-alert__title">${taille(recupere)} récupérés</p><p class="ui-alert__description">La corbeille est vide.</p></div>`;
+    const titre = `${taille(recupere)} ${accord(recupere, "récupéré", "récupérés")}`;
+    activite.terminer({ titre, resume: "La corbeille est vide." });
+    // Le bilan du nettoyage n'a plus rien à proposer : la place est libérée.
+    for (const s of $$("[data-activite='corbeille'] [data-suite]")) s.remove();
+    message = `<div class="ui-alert ui-alert--info">${I.coche}<p class="ui-alert__title">${titre}</p><p class="ui-alert__description">La corbeille est vide.</p></div>`;
   } catch (e) {
     // Vidée en partie (spec 040) : le reste se retente d'un clic, sans tout recommencer.
     const partiel = String(e).startsWith("Corbeille vidée en partie");

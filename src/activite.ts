@@ -29,6 +29,8 @@ export interface Fin {
   ton?: "succes" | "info" | "erreur";
   /** Une phrase, toujours visible : « 8 éléments mis à la corbeille, 312 Mo non retirés ». */
   resume?: string;
+  /** HTML déjà échappé : l'étape suivante, toujours visible sous le résumé ([data-suite]). */
+  suite?: string;
   /** HTML déjà échappé : le bilan détaillé, replié derrière « Voir le détail ». */
   corps?: string;
   /** HTML : des boutons en plus de « Fermer ». */
@@ -168,6 +170,7 @@ export class Activite {
       `<strong>${icone}${echapper(f.titre)}</strong><span class="activite__action">${echapper(this.titre)}</span>`;
     $("[data-pourcent]", this.noeud).textContent = "";
     if (f.resume) $("[data-barre]", this.noeud).insertAdjacentHTML("afterend", `<p class="activite__resume" data-resume>${echapper(f.resume)}</p>`);
+    if (f.suite) $("[data-resume]", this.noeud).insertAdjacentHTML("afterend", `<div class="activite__suite" data-suite>${f.suite}</div>`);
     if (f.corps) $("[data-etapes]", this.noeud).insertAdjacentHTML("beforebegin", `<div class="activite__bilan" data-bilan data-repli hidden>${f.corps}</div>`);
     $("[data-deplier]", this.noeud).hidden = !f.corps && this.etapes.length === 0;
     this.deplier(false);

@@ -13,6 +13,8 @@ pub fn taille(octets: u64) -> String {
         format!("{}\u{a0}Mo", virgule(o / MO, 0))
     } else if o >= KO {
         format!("{}\u{a0}Ko", virgule(o / KO, 0))
+    } else if octets < 2 {
+        format!("{octets}\u{a0}octet")
     } else {
         format!("{octets}\u{a0}octets")
     }
@@ -95,7 +97,9 @@ mod tests {
 
     #[test]
     fn tailles() {
-        assert_eq!(taille(0), "0\u{a0}octets");
+        assert_eq!(taille(0), "0\u{a0}octet");
+        assert_eq!(taille(1), "1\u{a0}octet");
+        assert_eq!(taille(2), "2\u{a0}octets");
         assert_eq!(taille(2048), "2\u{a0}Ko");
         assert_eq!(taille(312 * 1024 * 1024), "312\u{a0}Mo");
         assert_eq!(taille((39.1 * GO) as u64), "39,1\u{a0}Go");

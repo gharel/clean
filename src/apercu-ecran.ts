@@ -46,9 +46,19 @@ export function apercuOuvert(zone: HTMLElement): boolean {
   return !zone.hidden;
 }
 
-/** Un aperçu est ouvert dans cet écran : la barre de sélection y cède son bouton principal au
- * sien (un seul bouton principal par zone, spec 041). */
+/** Un aperçu est ouvert dans cet écran : la barre de sélection y cède la place (specs 041 et 043). */
 export const apercuDans = (ecran: string): boolean => document.querySelector(`#ecran-${ecran} .apercu-ecran:not([hidden])`) !== null;
+
+/** Fait `action` sans que la case cliquée bouge à l'écran : refermer un aperçu ouvert plus haut
+ * retire d'un coup plusieurs écrans de liste. La case peut être recréée, si elle garde le focus. */
+export function sansSaut(cible: HTMLElement, action: () => void) {
+  const avant = cible.getBoundingClientRect().top;
+  action();
+  const apres = cible.isConnected ? cible : document.activeElement;
+  if (!apres || apres === document.body) return;
+  const ecart = apres.getBoundingClientRect().top - avant;
+  if (Math.abs(ecart) > 1) window.scrollBy({ top: ecart, behavior: "instant" });
+}
 
 /** À dire quand un aperçu s'ouvre ou se ferme, pour que les barres se redessinent. */
 export const signalerApercu = () => document.dispatchEvent(new Event("apercu-etat"));

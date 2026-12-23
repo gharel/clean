@@ -1,0 +1,88 @@
+// Notes de version montrées dans l'appli (Réglages, « Notes de version »), la plus récente d'abord.
+// À chaque version : son entrée en tête, écrite pour l'utilisateur, 8 points au plus ; les 10
+// dernières versions suffisent. Le détail reste dans CHANGELOG.md.
+import type { NoteVersion } from "./notes";
+
+export const NOTES: NoteVersion[] = [
+  {
+    version: "0.18.0",
+    date: "24 décembre 2026",
+    points: [
+      "Nettoyage et Doublons\u00a0: dès que vous changez une case, l’aperçu ouvert se referme. Clean ne peut plus mettre à la corbeille un élément que vous venez de décocher.",
+      "Pendant l’aperçu, «\u00a0Modifier la sélection\u00a0» et «\u00a0Mettre à la corbeille\u00a0» restent visibles en bas de l’écran, sans parcourir toute la liste.",
+      "Après un nettoyage, Clean rappelle que la place se libère au vidage de la corbeille, et un bouton vous y mène.",
+      "Sécurité\u00a0: «\u00a0Tout vérifier\u00a0» compte aussi les secrets à surveiller\u00a0; «\u00a0Rien à signaler\u00a0» n’apparaît que s’il n’y en a aucun.",
+      "Avant de vider la corbeille, Clean dit que deux de ses gestes sont définitifs\u00a0: celui-ci et le retrait des données inutilisées de Docker.",
+      "Fenêtre étroite\u00a0: les textes du Démarrage gardent leur largeur, et les plus gros fichiers montrent leur nom et leur chemin en entier.",
+      "À la taille d’ouverture de la fenêtre, le menu de gauche tient sans défiler\u00a0; une taille nulle s’écrit «\u00a00 octet\u00a0».",
+      "Nouveau dans les Réglages\u00a0: cette fenêtre, «\u00a0Notes de version\u00a0».",
+    ],
+  },
+  {
+    version: "0.17.1",
+    date: "23 décembre 2026",
+    points: [
+      "Vos projets en cours ne sont plus jamais cochés en groupe\u00a0: ils se cochent un par un, avec la mention «\u00a0Projet en cours\u00a0».",
+      "Un dossier d’un dépôt git où vous travaillez n’est plus pris pour un projet dormant.",
+      "Corbeille presque pleine\u00a0: l’aperçu prévient quand Windows supprimerait définitivement d’anciens éléments, et propose d’agrandir la corbeille.",
+      "Le module de mise à jour de Clean ne contient plus un composant inutile qui avait une faille.",
+    ],
+  },
+  {
+    version: "0.16.1",
+    date: "16 décembre 2026",
+    points: ["Programmes\u00a0: l’emplacement s’affiche aussi pour les applis du Store."],
+  },
+  {
+    version: "0.16.0",
+    date: "16 décembre 2026",
+    points: ["Programmes\u00a0: l’emplacement de chaque programme s’affiche en clair sur sa ligne."],
+  },
+  {
+    version: "0.15.1",
+    date: "11 décembre 2026",
+    points: ["Les boutons et les notes en haut des écrans sont mieux alignés."],
+  },
+  {
+    version: "0.15.0",
+    date: "10 décembre 2026",
+    points: [
+      "L’aperçu du Nettoyage, des Doublons, des fichiers laissés et des mises à jour s’ouvre dans l’écran\u00a0: vous pouvez naviguer pendant ce temps.",
+      "Nettoyage et Doublons partagent la même barre pour tout cocher et tout décocher, et chaque groupe de doublons garde toujours une copie.",
+      "Les recherches de mises à jour des logiciels et des pilotes se distinguent mieux.",
+    ],
+  },
+  {
+    version: "0.14.0",
+    date: "10 décembre 2026",
+    points: [
+      "«\u00a0Tout analyser\u00a0», dans le Bilan, lance toutes les analyses de votre PC d’un coup.",
+      "Pendant une analyse ou un geste, le menu montre où il en est.",
+    ],
+  },
+  {
+    version: "0.13.0",
+    date: "10 décembre 2026",
+    points: [
+      "Le menu montre combien d’éléments attendent dans chaque écran.",
+      "Une case par catégorie dans le Nettoyage, et par dépôt dans Dépôts git.",
+      "Un fichier ouvert ou refusé est laissé de côté, et le reste part.",
+      "Mises à jour\u00a0: «\u00a0Tout cocher\u00a0», «\u00a0Tout décocher\u00a0» et «\u00a0Réinitialiser\u00a0».",
+    ],
+  },
+  {
+    version: "0.12.1",
+    date: "9 décembre 2026",
+    points: ["Les filtres et les badges ne se coupent plus au milieu d’un mot."],
+  },
+  {
+    version: "0.12.0",
+    date: "9 décembre 2026",
+    points: [
+      "Dépôts git et Démarrage\u00a0: l’aperçu s’affiche dans l’écran, sans fenêtre qui bloque.",
+      "Dépôts git\u00a0: une barre pour tout cocher, des filtres et une recherche\u00a0; vos choix sont retenus.",
+      "Sécurité\u00a0: un résumé en tête, «\u00a0Tout vérifier\u00a0», et «\u00a0Ne plus signaler\u00a0» pour un élément attendu.",
+      "Les boutons disent leur geste\u00a0: «\u00a0Lancer le nettoyage\u00a0», «\u00a0Retirer les doublons\u00a0».",
+    ],
+  },
+];

@@ -1,9 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { age, date, depuis, echapper, nombre, quand, taille } from "./format";
+import { accord, age, date, depuis, echapper, nombre, quand, taille } from "./format";
 
 describe("format", () => {
   it("donne les tailles comme le cœur", () => {
-    expect(taille(0)).toBe("0\u00a0octets");
+    expect(taille(0)).toBe("0\u00a0octet");
+    expect(taille(1)).toBe("1\u00a0octet");
+    expect(taille(2)).toBe("2\u00a0octets");
+    expect(`${taille(0)} ${accord(0, "occupé", "occupés")}`).toBe("0\u00a0octet occupé");
+    expect(accord(2048, "occupé", "occupés")).toBe("occupés");
     expect(taille(2048)).toBe("2\u00a0Ko");
     expect(taille(312 * 1024 * 1024)).toBe("312\u00a0Mo");
     expect(taille(Math.floor(39.1 * 1024 ** 3))).toBe("39,1\u00a0Go");

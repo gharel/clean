@@ -3,9 +3,11 @@
 // de la corbeille sont pris dans une liste fermée, vérifiée par le cœur.
 import { api } from "./api";
 import { $, $$ } from "./etat";
-import { echapper, taille } from "./format";
+import { accord, echapper, taille } from "./format";
 import { I } from "./icones";
 import { choisirTheme, surTheme, type Theme, themeCourant } from "./theme";
+import { ouvrirNotes } from "./notes";
+import { NOTES } from "./notes-version";
 import type { CorbeilleReglee, ListeDossiers, ReglagesVue } from "./types";
 
 let r: ReglagesVue | null = null;
@@ -51,10 +53,11 @@ function rendreCorbeille(c: CorbeilleReglee | null) {
   }
   $("#etiquette-taille").textContent = `Taille maximale de la corbeille de ${c.volume.replace(/\\$/, "")}`;
   const refus = c.choix.filter((x) => x.refus);
+  const occupes = `dont ${taille(c.occupee)} ${accord(c.occupee, "occupé", "occupés")}`;
   note.textContent = [
     c.par_defaut
-      ? `Réglée par Windows (valeur par défaut)\u00a0: ${taille(c.max)}, dont ${taille(c.occupee)} occupés.`
-      : `Réglée à ${taille(c.max)}, dont ${taille(c.occupee)} occupés.`,
+      ? `Réglée par Windows (valeur par défaut)\u00a0: ${taille(c.max)}, ${occupes}.`
+      : `Réglée à ${taille(c.max)}, ${occupes}.`,
     ...refus.map((x) => `${x.go}\u00a0Go indisponible\u00a0: ${x.refus}.`),
   ].join(" ");
   zone.innerHTML = c.choix
@@ -123,6 +126,7 @@ async function modifier(action: () => Promise<unknown>, titreErreur: string, mes
 export function brancherReglages(surChangement: () => void) {
   changement = surChangement;
   surTheme(rendreTheme);
+  $("#notes-de-version").addEventListener("click", () => ouvrirNotes("Clean", NOTES));
   $("#ecran-reglages").addEventListener("click", (ev) => {
     const b = (ev.target as HTMLElement).closest<HTMLButtonElement>("button");
     if (!b || b.disabled) return;
