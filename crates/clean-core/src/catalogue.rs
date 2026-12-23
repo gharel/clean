@@ -183,6 +183,10 @@ pub struct Regle {
     pub lien: Option<String>,
     #[serde(default)]
     pub lien_texte: Option<String>,
+    /// Outil partagé par les projets (navigateurs de Playwright) : tant qu'un projet est en cours,
+    /// il n'est jamais coché d'office ni en groupe (spec 042).
+    #[serde(default)]
+    pub sert_aux_projets: bool,
 }
 
 /// Les règles livrées avec Clean, intégrées à l'exécutable.
@@ -671,6 +675,14 @@ pub(crate) fn date_projet(projet: &Path, sans: &[String]) -> Option<u64> {
     date
 }
 
+/// Date d'activité d'un projet (spec 042) : la sienne, ou celle du dépôt git qui le contient si elle
+/// est plus récente. Un sous-dossier d'un dépôt où l'on travaille ne passe jamais pour dormant.
+fn date_activite(projet: &Path, sans: &[String]) -> Option<u64> {
+    let depot = projet.ancestors().find(|d| d.join(".git").exists());
+    let du_depot = depot.filter(|d| *d != projet).and_then(|d| date_projet(d, sans));
+    date_projet(projet, sans).max(du_depot)
+}
+
 fn gitignore_cite(projet: &Path, nom: &str) -> bool {
     let Ok(texte) = fs::read_to_string(projet.join(".gitignore")) else { return false };
     texte.lines().any(|ligne| {
@@ -749,7 +761,7 @@ fn explorer<'a>(
         let nom = nom_de(&entree);
         let cherche = recherche.noms.iter().any(|n| n.eq_ignore_ascii_case(&nom));
         if cherche && a_voisin && parent_ok && (!recherche.dans_gitignore || gitignore_cite(&dossier, &nom)) {
-            let projet = if recherche.projet { date_projet(&dossier, &recherche.noms) } else { None };
+            let projet = if recherche.projet { date_activite(&dossier, &recherche.noms) } else { None };
             let libelle = if recherche.projet {
                 dossier.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
             } else {

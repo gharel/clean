@@ -99,12 +99,11 @@ describe("relance d’un nettoyage (spec 031)", () => {
     fichiers: 0,
     elements: 0,
     programmes: [],
-    corbeille: null,
+    corbeilles: [],
     agrandir: null,
     blocages,
     bloquants: [],
     laisser: false,
-    avertissements: [],
   });
 
   it("un sous-ensemble repart seul ; un chemin nouveau, une taille plus grande ou un blocage rouvrent l’aperçu", () => {

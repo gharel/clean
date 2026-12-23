@@ -56,6 +56,8 @@ export interface Etat {
   coches: Set<string>;
   /** Emplacements décochés à la main : un projet dormant n’y est plus coché d’office. */
   decoches: Set<string>;
+  /** Projets en cours cochés un par un dans cette session : les seuls qui peuvent l’être (spec 042). */
+  unParUn: Set<string>;
   ouverts: Set<string>;
   /** Lignes et emplacements à 0 octet cachés (spec 026, retenu). */
   masquerVides: boolean;
@@ -78,6 +80,7 @@ export const etat: Etat = {
   niveau: null,
   coches: new Set(),
   decoches: new Set(),
+  unParUn: new Set(),
   ouverts: new Set(),
   masquerVides: lire("clean:masquer-vides", true),
   cocherRecree: lire("clean:cocher-recree", true),
@@ -96,7 +99,7 @@ export function reglerCocherRecree(oui: boolean) {
   for (const r of etat.regles) {
     if (r.niveau !== "se-recree") continue;
     for (const e of choisissables(r.id)) {
-      if (e.projet_modifie !== null && !e.dormant) continue;
+      if (projetEnCours(r.id, e)) continue;
       const cle = cleDe(r.id, e);
       if (oui) cocher(cle, true);
       else if (!e.dormant) etat.coches.delete(cle);
@@ -117,14 +120,38 @@ export function choisissables(id: string): EmplacementMesure[] {
 
 export const cleDe = (id: string, e: EmplacementMesure) => `${id}/${e.cle}`;
 
-/** Combien de cases cochées dans une règle, sur combien possibles. */
-export function cochesDe(id: string): { n: number; sur: number } {
-  const liste = choisissables(id);
-  return { n: liste.filter((e) => etat.coches.has(cleDe(id, e))).length, sur: liste.length };
+// ---------- Projets en cours (spec 042) ----------
+
+const enCours = (e: EmplacementMesure) => e.projet_modifie !== null && !e.dormant;
+
+/** Vrai si un projet de ce PC est en cours. Dans le doute (projets pas encore mesurés), vrai. */
+const unProjetEnCours = () =>
+  etat.regles.some((r) => r.projets && (etat.lignes.get(r.id)?.emplacements.some(enCours) ?? true));
+
+/** Le dossier d'un projet en cours, ou un outil que ces projets partagent (navigateurs de test) :
+ * jamais coché d'office ni en groupe, seulement un par un. */
+export function projetEnCours(id: string, e: EmplacementMesure): boolean {
+  return enCours(e) || (!!regle(id)?.sert_aux_projets && unProjetEnCours());
 }
 
+/** Comme [`projetEnCours`], pour une clé « regle/cle ». */
+function cleEnCours(cle: string): boolean {
+  const id = cle.slice(0, cle.indexOf("/"));
+  const e = etat.lignes.get(id)?.emplacements.find((x) => cleDe(id, x) === cle);
+  return !!e && projetEnCours(id, e);
+}
+
+/** Les cases cochées d'une règle (`n` sur `sur`), et celles qu'on peut cocher en groupe. */
+export function cochesDe(id: string): { n: number; sur: number; groupe: number; nGroupe: number } {
+  const coche = (e: EmplacementMesure) => etat.coches.has(cleDe(id, e));
+  const liste = choisissables(id);
+  const groupe = liste.filter((e) => !projetEnCours(id, e));
+  return { n: liste.filter(coche).length, sur: liste.length, groupe: groupe.length, nGroupe: groupe.filter(coche).length };
+}
+
+/** Coche ou décoche toute une règle : cocher en groupe laisse les projets en cours. */
 export function cocherRegle(id: string, oui: boolean) {
-  for (const e of choisissables(id)) cocher(cleDe(id, e), oui);
+  for (const e of choisissables(id)) if (!oui || !projetEnCours(id, e)) cocher(cleDe(id, e), oui);
 }
 
 /** Coche ou décoche un emplacement à la main. */
@@ -132,9 +159,11 @@ export function cocher(cle: string, oui: boolean) {
   if (oui) {
     etat.coches.add(cle);
     etat.decoches.delete(cle);
+    if (cleEnCours(cle)) etat.unParUn.add(cle);
   } else {
     etat.coches.delete(cle);
     etat.decoches.add(cle);
+    etat.unParUn.delete(cle);
   }
 }
 
@@ -179,6 +208,7 @@ export function reprendreOuverture() {
   retenues = new Set(ouverture.coches);
   etat.decoches = new Set(ouverture.decoches);
   etat.coches.clear();
+  etat.unParUn.clear();
   avecRetenues = true;
   appliquerSelection();
   sauverSelection();
@@ -189,7 +219,9 @@ export function reprendreOuverture() {
  * les éléments écartés ou laissés hors d'une relance restent cochés pour la prochaine fois (spec 031). */
 export function apresNettoyage(garder: string[] = []) {
   for (const c of [...etat.coches]) {
-    if (!garder.some((g) => c === g || c.startsWith(`${g}/`))) etat.coches.delete(c);
+    if (garder.some((g) => c === g || c.startsWith(`${g}/`))) continue;
+    etat.coches.delete(c);
+    etat.unParUn.delete(c);
   }
   avecRetenues = false;
 }
@@ -197,13 +229,17 @@ export function apresNettoyage(garder: string[] = []) {
 /**
  * Coche ce qui était retenu et, d'office, ce qui se recrée seul (spec 028) et les dossiers de build
  * des projets dormants (spec 007), sauf ce qu'on a décoché à la main. Rien n'est recoché après une
- * mise à la corbeille dans la même session.
+ * mise à la corbeille dans la même session. Un projet en cours n'est jamais recoché, même retenu ;
+ * un projet dormant qui a repris est décoché (spec 042).
  */
 export function appliquerSelection() {
   for (const r of etat.regles) {
     for (const e of choisissables(r.id)) {
       const cle = cleDe(r.id, e);
-      // Un dossier de build d'un projet actif n'est jamais coché d'office : seulement s'il dort.
+      if (projetEnCours(r.id, e)) {
+        if (!etat.unParUn.has(cle)) etat.coches.delete(cle);
+        continue;
+      }
       const recree = etat.cocherRecree && r.niveau === "se-recree" && e.projet_modifie === null;
       const office = e.dormant || (avecRetenues && (recree || retenues.has(cle)));
       if (office && !etat.decoches.has(cle)) etat.coches.add(cle);
@@ -224,12 +260,14 @@ export function tailleCochee(): number {
   );
 }
 
-/** Ce qu'on envoie au cœur : « regle » si tout est coché, sinon « regle/cle » emplacement par emplacement. */
+/** Ce qu'on envoie au cœur : « regle » si tout est coché, sinon « regle/cle » emplacement par
+ * emplacement. Avec un projet en cours, toujours un par un : le cœur l'écarte d'une règle entière. */
 export function choixPourLeCoeur(): string[] {
   return etat.regles.flatMap((r) => {
     const liste = choisissables(r.id);
     const cochees = liste.filter((e) => etat.coches.has(cleDe(r.id, e)));
     if (!cochees.length) return [];
-    return cochees.length === liste.length ? [r.id] : cochees.map((e) => cleDe(r.id, e));
+    const entiere = cochees.length === liste.length && !liste.some((e) => projetEnCours(r.id, e));
+    return entiere ? [r.id] : cochees.map((e) => cleDe(r.id, e));
   });
 }

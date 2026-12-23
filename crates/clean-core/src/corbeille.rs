@@ -31,8 +31,49 @@ pub struct EtatCorbeille {
     pub occupee: u64,
     /// Corbeille désactivée : Windows supprimerait définitivement.
     pub desactivee: bool,
-    /// `max` n'est pas réglé pour ce volume : valeur par défaut de Windows (5 % du disque).
+    /// Windows n'indique pas `max` pour ce volume : estimation de Clean, 5 % du disque (un peu moins
+    /// que la valeur par défaut de Windows, pour ne jamais promettre trop).
     pub max_par_defaut: bool,
+}
+
+/// Ce que la corbeille ferait d'un lot (spec 042), à dire avant de l'envoyer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Prevision {
+    Tient,
+    /// Le lot tient, mais Windows supprimerait définitivement au moins ces octets d'éléments déjà
+    /// dans la corbeille, les plus anciens d'abord.
+    Deborde(u64),
+    /// Le lot dépasse la taille maximale : Windows en supprimerait définitivement.
+    TropPetite,
+    /// Tout serait supprimé définitivement.
+    Desactivee,
+}
+
+impl EtatCorbeille {
+    /// `place` : la place que le lot demande (`Apercu::place`).
+    pub fn prevoir(&self, place: u64) -> Prevision {
+        if self.desactivee {
+            return Prevision::Desactivee;
+        }
+        if place > self.max {
+            return Prevision::TropPetite;
+        }
+        match self.occupee.saturating_add(place).saturating_sub(self.max) {
+            0 => Prevision::Tient,
+            _ if place == 0 => Prevision::Tient,
+            trop => Prevision::Deborde(trop),
+        }
+    }
+
+    /// L'avertissement d'un lot qui ferait déborder la corbeille ; `None` sinon.
+    pub fn alerte_debordement(&self, place: u64) -> Option<String> {
+        let Prevision::Deborde(trop) = self.prevoir(place) else { return None };
+        Some(format!(
+            "La corbeille de {} va déborder : pour garder ce lot, Windows supprimera définitivement ses éléments les plus anciens (environ {}). Videz-la ou agrandissez-la d’abord, ou cochez moins à la fois.",
+            self.volume.trim_end_matches('\\'),
+            format::taille(trop)
+        ))
+    }
 }
 
 /// Une corbeille : celle de Windows, ou une factice dans les tests.
@@ -90,6 +131,9 @@ pub fn espace_volume(volume: &str) -> io::Result<(u64, u64)> {
     win::espace_volume(volume)
 }
 
+/// Stratégie de Windows « Ne pas déplacer les fichiers supprimés vers la Corbeille ».
+const STRATEGIE: &str = r"Software\Microsoft\Windows\CurrentVersion\Policies\Explorer";
+
 /// La corbeille de Windows (IFileOperation).
 pub struct CorbeilleWindows;
 
@@ -97,8 +141,10 @@ impl Corbeille for CorbeilleWindows {
     fn etat(&self, volume: &str) -> io::Result<EtatCorbeille> {
         let guid = win::guid_volume(volume)?;
         let cle = format!(r"Software\Microsoft\Windows\CurrentVersion\Explorer\BitBucket\Volume\{guid}");
-        let desactivee = win::dword_utilisateur(&cle, "NukeOnDelete").unwrap_or(0) != 0;
-        let (max, max_par_defaut) = match win::dword_utilisateur(&cle, "MaxCapacity") {
+        // Une valeur absente a un sens connu ; une valeur illisible est une erreur, jamais « tout va bien ».
+        let desactivee = win::lire_dword_utilisateur(&cle, "NukeOnDelete")?.unwrap_or(0) != 0
+            || win::lire_dword_utilisateur(STRATEGIE, "NoRecycleFiles")?.unwrap_or(0) != 0;
+        let (max, max_par_defaut) = match win::lire_dword_utilisateur(&cle, "MaxCapacity")? {
             Some(mo) => (u64::from(mo) * 1024 * 1024, false),
             None => (win::taille_volume(volume)? / 20, true),
         };
@@ -255,10 +301,10 @@ pub fn executer(
     if etat.desactivee {
         return Err(ErreurNettoyage::CorbeilleDesactivee(volume));
     }
-    if apercu.taille > etat.max {
+    if apercu.place > etat.max {
         return Err(ErreurNettoyage::CorbeilleTropPetite {
             volume,
-            total: format::taille(apercu.taille),
+            total: format::taille(apercu.place),
             max: format::taille(etat.max),
         });
     }
@@ -410,6 +456,31 @@ mod tests_taille {
         for code in [0x8027_0027u32, 0x8027_0028, 0x8007_0020] {
             assert_eq!(raison(&Issue::Echec(code as i32)), RAISON_UTILISE, "{code:08X}");
         }
+    }
+
+    /// Spec 042 : ce que Windows supprimerait définitivement se dit avant l'envoi.
+    #[test]
+    fn prevoir_dit_ce_que_windows_supprimerait() {
+        let etat = |occupee, desactivee| EtatCorbeille {
+            volume: "D:\\".into(),
+            max: 48 * GO,
+            occupee,
+            desactivee,
+            max_par_defaut: false,
+        };
+        assert_eq!(etat(0, false).prevoir(48 * GO), Prevision::Tient);
+        assert_eq!(etat(40 * GO, false).prevoir(8 * GO), Prevision::Tient);
+        assert_eq!(etat(40 * GO, false).prevoir(20 * GO), Prevision::Deborde(12 * GO));
+        assert_eq!(etat(60 * GO, false).prevoir(0), Prevision::Tient, "rien ne part, rien ne sort");
+        // Un seul fichier plus gros que la limite suffit.
+        assert_eq!(etat(0, false).prevoir(48 * GO + 1), Prevision::TropPetite);
+        assert_eq!(etat(0, true).prevoir(1), Prevision::Desactivee);
+        let texte = etat(40 * GO, false).alerte_debordement(20 * GO).unwrap();
+        assert!(texte.starts_with("La corbeille de D: va déborder"), "{texte}");
+        assert!(texte.contains("supprimera définitivement") && texte.contains("12,0\u{a0}Go"), "{texte}");
+        assert_eq!(etat(0, false).alerte_debordement(GO), None);
+        // Sans taille maximale connue ni occupation bornée, aucun calcul ne déborde.
+        assert_eq!(EtatCorbeille { max: u64::MAX, ..etat(5, false) }.prevoir(u64::MAX), Prevision::Tient);
     }
 
     #[test]

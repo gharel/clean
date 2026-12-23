@@ -785,6 +785,94 @@ fn agrandir_la_corbeille_borne_et_propose() {
     }
 }
 
+/// Un projet Rust daté : `jours` depuis sa dernière modification.
+fn projet_rust(bac: &Bac, nom: &str, jours: u64) {
+    let racine = format!(r"Utilisateur\www\{nom}");
+    bac.fichier(&format!(r"{racine}\target\debug\app.exe"), &[7u8; 5000]);
+    bac.fichier(&format!(r"{racine}\Cargo.toml"), b"[package]");
+    vieillir_fichier(&bac.0.join(&racine).join("Cargo.toml"), jours);
+}
+
+fn vieillir_fichier(chemin: &Path, jours: u64) {
+    let date = std::time::SystemTime::now() - Duration::from_secs(jours * 86_400);
+    fs::OpenOptions::new().write(true).open(chemin).unwrap().set_modified(date).unwrap();
+}
+
+/// Spec 042 : une règle entière ne prend jamais un projet en cours ; sa clé seule le peut. Un projet
+/// coché quand il dormait, et qui a repris depuis, est écarté.
+#[test]
+fn un_projet_en_cours_ne_part_que_choisi_seul() {
+    let m = monde("projets-en-cours");
+    projet_rust(&m.bac, "actif", 0);
+    projet_rust(&m.bac, "ancien", 200);
+    let mesure = m.service.mesurer(&|_| {}).unwrap();
+    let ligne = mesure.lignes.iter().find(|l| l.id == "rust-target").unwrap();
+    let trouver = |nom: &str| ligne.emplacements.iter().find(|e| e.libelle.as_deref() == Some(nom)).unwrap().clone();
+    let (actif, ancien) = (trouver("actif"), trouver("ancien"));
+    assert!(!actif.dormant && ancien.dormant);
+
+    let entiere = m.service.preparer(&["rust-target".to_string()]).unwrap();
+    assert_eq!(entiere.groupes.len(), 1, "{:?}", entiere.groupes);
+    assert!(entiere.groupes[0].emplacement.contains("ancien"));
+    assert_eq!(entiere.ecartes.len(), 1);
+    assert_eq!(entiere.ecartes[0].cle.as_deref(), Some(actif.cle.as_str()));
+    assert!(entiere.ecartes[0].raison.contains("Projet en cours"));
+
+    let seul = m.service.preparer(&[format!("rust-target/{}", actif.cle)]).unwrap();
+    assert!(seul.groupes[0].emplacement.contains("actif"), "choisi un par un, il part");
+
+    // Le projet dormant reprend après l'analyse : sa case ne vaut plus.
+    vieillir_fichier(&m.bac.0.join(r"Utilisateur\www\ancien\Cargo.toml"), 0);
+    let refus = m.service.preparer(&[format!("rust-target/{}", ancien.cle)]).unwrap_err();
+    assert!(refus.contains("a repris depuis l’analyse"), "{refus}");
+    assert!(m.service.preparer(&["rust-target".to_string()]).unwrap_err().contains("Projet en cours"));
+    assert!(m.bac.0.join(r"Utilisateur\www\ancien\target").exists(), "préparer ne bouge rien");
+}
+
+/// Spec 042 : les navigateurs de Playwright servent à tous les projets ; ils ne partent en groupe
+/// que si aucun projet n'est en cours.
+#[test]
+fn les_navigateurs_de_test_suivent_les_projets() {
+    let m = monde("navigateurs-de-test");
+    m.bac.fichier(r"Utilisateur\AppData\Local\ms-playwright\chromium-1255\chrome.exe", &[1u8; 9000]);
+    projet_rust(&m.bac, "projet", 0);
+    let regle = m.service.catalogue().into_iter().find(|r| r.id == "playwright").unwrap();
+    assert!(regle.sert_aux_projets && !regle.projets);
+    let mesure = m.service.mesurer(&|_| {}).unwrap();
+    let cle = mesure.lignes.iter().find(|l| l.id == "playwright").unwrap().emplacements[0].cle.clone();
+    assert!(m.service.preparer(&["playwright".to_string()]).unwrap_err().contains("Sert à vos projets en cours"));
+    assert_eq!(m.service.preparer(&[format!("playwright/{cle}")]).unwrap().groupes.len(), 1);
+    // Plus aucun projet en cours : la règle entière se prépare.
+    vieillir_fichier(&m.bac.0.join(r"Utilisateur\www\projet\Cargo.toml"), 200);
+    m.service.mesurer(&|_| {}).unwrap();
+    assert_eq!(m.service.preparer(&["playwright".to_string()]).unwrap().groupes.len(), 1);
+}
+
+/// Spec 042 : la corbeille de chaque disque concerné, le débordement dit avant l'envoi, et une
+/// corbeille illisible qui bloque au lieu de rassurer.
+#[test]
+fn la_corbeille_qui_deborde_est_annoncee() {
+    let m = monde("deborde");
+    let lot = m.service.preparer(&["npm".to_string()]).unwrap().corbeilles[0].lot;
+    assert!(lot >= 30_000, "{lot}");
+    // La corbeille factice compte un octet par élément déjà dedans.
+    for i in 0..50 {
+        fs::write(m.corbeille.join(format!("ancien-{i}")), b"x").unwrap();
+    }
+    *m.max.lock().unwrap() = Some(lot + 10);
+    let apercu = m.service.preparer(&["npm".to_string()]).unwrap();
+    assert!(apercu.blocages.is_empty(), "{:?}", apercu.blocages);
+    let alerte = apercu.corbeilles[0].alerte.clone().unwrap();
+    assert!(alerte.contains("supprimera définitivement") && alerte.contains("40"), "{alerte}");
+    *m.max.lock().unwrap() = Some(lot + 50);
+    assert_eq!(m.service.preparer(&["npm".to_string()]).unwrap().corbeilles[0].alerte, None);
+
+    fs::remove_dir_all(&m.corbeille).unwrap();
+    let illisible = m.service.preparer(&["npm".to_string()]).unwrap();
+    assert!(illisible.corbeilles.is_empty());
+    assert!(illisible.blocages.iter().any(|b| b.contains("n’a pas pu être lue")), "{:?}", illisible.blocages);
+}
+
 /// Doublons (spec 009) : groupes, copie du cache en premier, copies protégées sans case, dernière
 /// copie jamais retirée, fichier changé refusé, et préparer ne bouge rien.
 #[test]

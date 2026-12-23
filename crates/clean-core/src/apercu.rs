@@ -37,8 +37,11 @@ pub struct Apercu {
     pub methode: Methode,
     pub elements: Vec<Element>,
     pub laisses: Vec<Laisse>,
-    /// Taille sur le disque de ce qui partirait (ce qu'il faut de place dans la corbeille).
+    /// Taille sur le disque de ce qui partirait.
     pub taille: u64,
+    /// La place qu'il faut dans la corbeille : la plus grande de la taille sur le disque et de la
+    /// taille logique de chaque élément (fichiers compressés ou creux, spec 042).
+    pub place: u64,
     /// Ce que le vidage de la corbeille libérerait ensuite.
     pub liberable: u64,
     pub fichiers: u64,
@@ -107,6 +110,7 @@ pub fn preparer_compte(
         elements,
         laisses,
         taille: 0,
+        place: 0,
         liberable: 0,
         fichiers: 0,
     };
@@ -118,6 +122,7 @@ impl Apercu {
     /// Recalcule les totaux après avoir retiré des éléments (laisser de côté, spec 031).
     pub fn totaliser(&mut self) {
         self.taille = self.elements.iter().map(|e| e.mesure.taille).sum();
+        self.place = self.elements.iter().map(|e| e.mesure.taille.max(e.mesure.logique)).sum();
         self.liberable = self.elements.iter().map(|e| e.mesure.liberable.unwrap_or(0)).sum();
         self.fichiers = self.elements.iter().map(|e| e.mesure.fichiers).sum();
     }
@@ -375,6 +380,7 @@ mod tests {
             elements,
             laisses: Vec::new(),
             taille: 0,
+            place: 0,
             liberable: 0,
             fichiers: 0,
         };

@@ -26,6 +26,10 @@ pub struct Mesure {
     /// Ce que la suppression libérerait : sans les fichiers dont un autre lien physique se
     /// trouve hors de ce qui est mesuré. `None` en mesure rapide (pas connu).
     pub liberable: Option<u64>,
+    /// Taille logique, chaque lien physique compté : c'est elle que la corbeille de Windows compte
+    /// (spec 042). Mesure exacte seulement ; zéro en mesure rapide.
+    #[serde(skip)]
+    pub logique: u64,
     pub fichiers: u64,
     pub dossiers: u64,
     /// Jonctions et liens symboliques rencontrés (ni suivis, ni comptés).
@@ -45,6 +49,7 @@ impl Mesure {
             (Some(a), Some(b)) => Some(a + b),
             _ => None,
         };
+        self.logique += autre.logique;
         self.fichiers += autre.fichiers;
         self.dossiers += autre.dossiers;
         self.liens += autre.liens;
@@ -197,6 +202,7 @@ fn compter_fichier(chemin: &Path, meta: &fs::Metadata, etat: &Etat<'_>, locale: 
         locale.en_ligne += 1;
         return;
     }
+    locale.logique += meta.len();
     match win::infos_fichier(chemin, attributs) {
         Ok(infos) => match infos.id {
             Some(id) if infos.liens > 1 => {

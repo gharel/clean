@@ -3,21 +3,23 @@
 
 #![forbid(unsafe_code)]
 
+use std::collections::BTreeMap;
 use std::io::Write;
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Instant, SystemTime};
 
 use rayon::prelude::*;
 
 use clean_core::apercu::{self, Apercu};
 use clean_core::catalogue::{self, Catalogue, Environnement, Methode, Niveau, Regle};
 use clean_core::chemins::Interdits;
-use clean_core::corbeille::{self, Corbeille, Rapport};
+use clean_core::corbeille::{self, Corbeille, Prevision, Rapport};
 use clean_core::disque::{self, Arbre, ErreurDisque, Genre, Progression};
 use clean_core::doublons::{self, Empreintes};
 use clean_core::format::{self, nombre, taille};
 use clean_core::journal::Journal;
 use clean_core::mesure::{Mesure, mesurer_emplacement_rapide};
+use clean_core::reglages::{DELAI_PAR_DEFAUT, Reglages};
 use clean_core::{anciennes, demarrage, logiciels, pilotes, programmes, vitesse};
 
 /// Tout ce dont la commande a besoin, injectable pour les tests.
@@ -44,7 +46,8 @@ const AIDE: &str = "Clean : analyse et nettoyage du disque, entretien du PC.
 
 Utilisation :
   clean caches [--json]          Mesure les emplacements connus du catalogue (lecture seule)
-  clean vider <cible>            Aperçu : la liste exacte des fichiers retirés (rien ne bouge)
+  clean vider <cible>            Aperçu : la liste exacte des fichiers retirés (rien ne bouge) ; les projets
+                                 en cours sont laissés, sauf si vous donnez leur clé
   clean vider <cible>/<clé>      Un seul emplacement de la cible (clé donnée par caches --json)
   clean vider <cible> --oui      Met à la corbeille ce que l’aperçu liste
   clean disque C: [--json] [--profondeur N] [--rapide]
@@ -260,6 +263,7 @@ fn vider(ctx: &Contexte<'_>, cible: &str, oui: bool, sortie: &mut dyn Write) -> 
         if nombre_elements > 1 { "s" } else { "" }
     )?;
     writeln!(sortie, "{} ({})", regle.consequence, libelle(regle.niveau))?;
+    afficher_corbeilles(&apercus, ctx, sortie)?;
 
     let mut ouverts = apercu::programmes_ouverts(&regle.programmes);
     // Ceux de la règle, et tout programme lancé depuis ce qui partirait.
@@ -307,6 +311,15 @@ fn vider(ctx: &Contexte<'_>, cible: &str, oui: bool, sortie: &mut dyn Write) -> 
     Ok(code)
 }
 
+/// Avant cette date (secondes depuis 1970), un projet dort : le délai des Réglages de Clean.
+fn limite_dormant(ctx: &Contexte<'_>) -> u64 {
+    let jours = (ctx.env)("LOCALAPPDATA").map_or(DELAI_PAR_DEFAUT, |l| {
+        Reglages::lire(&std::path::PathBuf::from(l).join("Clean").join("reglages.json")).dormant_jours
+    });
+    let maintenant = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+    maintenant.saturating_sub(u64::from(jours) * 86_400)
+}
+
 /// Les aperçus de la règle (ou du seul emplacement `cle`) ; `None` si la clé n'existe pas.
 fn preparer_tout(
     ctx: &Contexte<'_>,
@@ -315,6 +328,7 @@ fn preparer_tout(
     sortie: &mut dyn Write,
 ) -> std::io::Result<Option<Vec<Apercu>>> {
     let mut apercus = Vec::new();
+    let mut laisses = 0;
     let emplacements: Vec<_> = ctx
         .catalogue
         .emplacements(regle, ctx.env)
@@ -324,22 +338,35 @@ fn preparer_tout(
     if cle.is_some() && emplacements.is_empty() {
         return Ok(None);
     }
+    let limite = limite_dormant(ctx);
     for emplacement in emplacements {
+        // Une cible entière est un choix de groupe : un projet en cours se vide par sa clé (spec 042).
+        if cle.is_none() && emplacement.projet_modifie.is_some_and(|d| d >= limite) {
+            writeln!(
+                sortie,
+                "\n{} : projet en cours, laissé en place. Pour le vider quand même : clean vider {}/{}",
+                affichable(&emplacement.chemin),
+                regle.id,
+                emplacement.cle()
+            )?;
+            laisses += 1;
+            continue;
+        }
         match apercu::preparer(&emplacement, &regle.exclure, &ctx.interdits) {
             Ok(apercu) => {
-                afficher_apercu(&apercu, ctx, sortie)?;
+                afficher_apercu(&apercu, sortie)?;
                 apercus.push(apercu);
             }
             Err(refus) => writeln!(sortie, "\n{} : refusé ({refus}).", emplacement.chemin.display())?,
         }
     }
-    if apercus.is_empty() {
+    if apercus.is_empty() && laisses == 0 {
         writeln!(sortie, "Aucun emplacement trouvé pour {} sur ce PC.", regle.nom)?;
     }
     Ok(Some(apercus))
 }
 
-fn afficher_apercu(apercu: &Apercu, ctx: &Contexte<'_>, sortie: &mut dyn Write) -> std::io::Result<()> {
+fn afficher_apercu(apercu: &Apercu, sortie: &mut dyn Write) -> std::io::Result<()> {
     let quoi = match apercu.methode {
         Methode::Contenu => "contenu de",
         Methode::Dossier => "dossier",
@@ -354,29 +381,43 @@ fn afficher_apercu(apercu: &Apercu, ctx: &Contexte<'_>, sortie: &mut dyn Write) 
         writeln!(sortie, "  {:>10}  {} : laissé en place, {}", "", affichable(&laisse.chemin), laisse.raison)?;
     }
     writeln!(sortie, "  Total : {} ({} fichiers).", taille(apercu.taille), nombre(apercu.fichiers))?;
-    if let Ok(volume) = corbeille::volume_de(&apercu.emplacement)
-        && let Ok(etat) = ctx.corbeille.etat(&volume)
-    {
-        let defaut = if etat.max_par_defaut { ", valeur par défaut de Windows" } else { "" };
+    Ok(())
+}
+
+/// La corbeille de chaque disque concerné, et ce que tout le lot y ferait (spec 042) : dit avant
+/// tout envoi, y compris quand sa taille est illisible ou estimée.
+fn afficher_corbeilles(apercus: &[Apercu], ctx: &Contexte<'_>, sortie: &mut dyn Write) -> std::io::Result<()> {
+    let mut lots: BTreeMap<String, u64> = BTreeMap::new();
+    for apercu in apercus.iter().filter(|a| !a.elements.is_empty()) {
+        *lots.entry(corbeille::volume_de(&apercu.emplacement).unwrap_or_default()).or_default() += apercu.place;
+    }
+    for (volume, lot) in lots {
+        let Ok(etat) = ctx.corbeille.etat(&volume) else {
+            writeln!(
+                sortie,
+                "La corbeille de {} n’a pas pu être lue : rien ne dit que Windows y garderait ces fichiers.",
+                if volume.is_empty() { "ce disque" } else { volume.trim_end_matches('\\') }
+            )?;
+            continue;
+        };
+        let defaut = if etat.max_par_defaut { " (estimation : Windows n’indique pas sa taille)" } else { "" };
         writeln!(
             sortie,
-            "  Corbeille de {} : {} au plus{defaut}, {} déjà dedans.",
+            "Corbeille de {} : {} au plus{defaut}, {} déjà dedans.",
             etat.volume,
             taille(etat.max),
             taille(etat.occupee)
         )?;
-        if etat.desactivee {
-            writeln!(sortie, "  Cette corbeille est désactivée : Clean refusera d’agir.")?;
-        } else if apercu.taille > etat.max {
-            writeln!(
+        match etat.prevoir(lot) {
+            Prevision::Desactivee => writeln!(sortie, "Cette corbeille est désactivée : Clean refusera d’agir.")?,
+            Prevision::TropPetite => writeln!(
                 sortie,
-                "  Tout ne tient pas dans la corbeille : Clean refusera d’agir. Agrandissez-la ou videz moins à la fois."
-            )?;
-        } else if apercu.taille + etat.occupee > etat.max {
-            writeln!(
-                sortie,
-                "  Pour faire de la place, Windows retirera de la corbeille ses éléments les plus anciens."
-            )?;
+                "Tout ne tient pas dans la corbeille : Clean refusera d’agir. Agrandissez-la ou videz moins à la fois."
+            )?,
+            Prevision::Deborde(_) => {
+                writeln!(sortie, "ATTENTION : {}", etat.alerte_debordement(lot).unwrap_or_default())?;
+            }
+            Prevision::Tient => {}
         }
     }
     Ok(())

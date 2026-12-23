@@ -66,11 +66,14 @@ struct CorbeilleFactice {
     bac: PathBuf,
     dossier: PathBuf,
     n: AtomicU64,
+    /// (taille maximale, déjà dedans) ; `None` : la corbeille ne se lit pas.
+    etat: Option<(u64, u64)>,
 }
 
 impl Corbeille for CorbeilleFactice {
     fn etat(&self, volume: &str) -> io::Result<EtatCorbeille> {
-        Ok(EtatCorbeille { volume: volume.into(), max: u64::MAX, occupee: 0, desactivee: false, max_par_defaut: false })
+        let (max, occupee) = self.etat.ok_or_else(|| io::Error::other("illisible"))?;
+        Ok(EtatCorbeille { volume: volume.into(), max, occupee, desactivee: false, max_par_defaut: false })
     }
     fn recycler(&self, chemins: &[PathBuf], garde: Garde) -> io::Result<Vec<ResultatRecyclage>> {
         Ok(chemins
@@ -112,7 +115,12 @@ fn monde(nom: &str) -> Monde {
         ("LOCALAPPDATA".to_string(), bac.sans_prefixe(r"Utilisateur\AppData\Local")),
         ("TEMP".to_string(), bac.sans_prefixe(r"Utilisateur\AppData\Local\Temp")),
     ]);
-    let corbeille = CorbeilleFactice { bac: bac.0.clone(), dossier: bac.0.join("$corbeille"), n: AtomicU64::new(0) };
+    let corbeille = CorbeilleFactice {
+        bac: bac.0.clone(),
+        dossier: bac.0.join("$corbeille"),
+        n: AtomicU64::new(0),
+        etat: Some((u64::MAX, 0)),
+    };
     let journal = bac.0.join("journal").join("journal.jsonl");
     Monde { bac, env, corbeille, journal }
 }
@@ -132,6 +140,47 @@ fn executer(monde: &Monde, args: &[&str]) -> (i32, String) {
     let args: Vec<String> = args.iter().map(|a| (*a).to_string()).collect();
     let code = lancer(&args, &ctx, &mut sortie);
     (code, String::from_utf8(sortie).unwrap())
+}
+
+/// Spec 042 : une cible entière laisse les projets en cours ; leur clé les vide un par un.
+#[test]
+fn une_cible_entiere_laisse_les_projets_en_cours() {
+    let monde = monde("projets");
+    for (nom, jours) in [("actif", 0u64), ("ancien", 200)] {
+        monde.bac.fichier(&format!(r"Utilisateur\www\{nom}\dist\app.js"), &[1u8; 5000]);
+        monde.bac.fichier(&format!(r"Utilisateur\www\{nom}\package.json"), b"{}");
+        monde.bac.fichier(&format!(r"Utilisateur\www\{nom}\.gitignore"), b"dist\n");
+        let date = std::time::SystemTime::now() - std::time::Duration::from_secs(jours * 86_400);
+        for fichier in ["package.json", ".gitignore"] {
+            let chemin = monde.bac.0.join(format!(r"Utilisateur\www\{nom}\{fichier}"));
+            fs::OpenOptions::new().write(true).open(chemin).unwrap().set_modified(date).unwrap();
+        }
+    }
+    let (code, texte) = executer(&monde, &["vider", "builds-js", "--oui"]);
+    assert_eq!(code, OK, "{texte}");
+    assert!(texte.contains("projet en cours, laissé en place"), "{texte}");
+    assert!(monde.bac.0.join(r"Utilisateur\www\actif\dist").exists());
+    assert!(!monde.bac.0.join(r"Utilisateur\www\ancien\dist").exists());
+    let cle = texte.split("clean vider builds-js/").nth(1).unwrap().split_whitespace().next().unwrap().to_string();
+    let (code, texte) = executer(&monde, &["vider", &format!("builds-js/{cle}"), "--oui"]);
+    assert_eq!(code, OK, "{texte}");
+    assert!(!monde.bac.0.join(r"Utilisateur\www\actif\dist").exists(), "sa clé le vide");
+}
+
+/// Spec 042 : le débordement et l'état illisible de la corbeille se disent avant l'envoi.
+#[test]
+fn la_corbeille_qui_deborde_se_dit_avant() {
+    let mut monde = monde("deborde");
+    monde.corbeille.etat = Some((100_000, 90_000));
+    let (code, texte) = executer(&monde, &["vider", "npm"]);
+    assert_eq!(code, OK);
+    assert!(texte.contains("va déborder") && texte.contains("supprimera définitivement"), "{texte}");
+    monde.corbeille.etat = None;
+    let (_, texte) = executer(&monde, &["vider", "npm"]);
+    assert!(texte.contains("n’a pas pu être lue"), "{texte}");
+    let (code, _) = executer(&monde, &["vider", "npm", "--oui"]);
+    assert_eq!(code, REFUS, "rien ne part sans corbeille lisible");
+    assert!(monde.bac.0.join(r"Utilisateur\AppData\Local\npm-cache\_cacache").exists());
 }
 
 #[test]

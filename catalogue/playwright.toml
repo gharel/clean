@@ -5,6 +5,7 @@ nom = "Navigateurs de Playwright"
 explication = "Navigateurs (Chromium, Firefox, WebKit) téléchargés par Playwright pour ses tests automatiques : la version la plus récente de chacun."
 niveau = "a-verifier"
 consequence = "Les tests Playwright ne se lancent plus avant « npx playwright install »."
+sert_aux_projets = true
 methode = "dossier"
 source = "playwright"
 emplacements = ['%PLAYWRIGHT_BROWSERS_PATH%', '%LOCALAPPDATA%\ms-playwright']

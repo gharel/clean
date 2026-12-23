@@ -6,13 +6,14 @@
 //! corbeille (mêmes garde-fous que le nettoyage), puis `git worktree prune` ; une branche est
 //! notée au journal avec son SHA, puis retirée par `git branch -d`.
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
 use clean_core::apercu;
 use clean_core::catalogue::{Emplacement, Methode};
-use clean_core::corbeille;
+use clean_core::corbeille::{self, EtatCorbeille};
 use clean_core::git::{Depot, EtatBranche, EtatCopie, Git, chercher_depots};
 
 use crate::service::{Service, affichable};
@@ -78,6 +79,9 @@ pub struct DepotsVue {
     pub branches_proposees: usize,
     /// Branches retirées par Clean et pas encore remises.
     pub retirees: Vec<BrancheRetiree>,
+    /// La corbeille de chaque disque qui porte une copie proposée ; un disque dont la corbeille ne
+    /// se lit pas manque ici, et l'aperçu le dit (spec 042).
+    pub corbeilles: Vec<EtatCorbeille>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -162,6 +166,7 @@ impl Service {
                 copies_proposees: 0,
                 branches_proposees: 0,
                 retirees: self.branches_retirees(),
+                corbeilles: Vec::new(),
             };
         };
         let instant = maintenant();
@@ -223,6 +228,9 @@ impl Service {
         let proposees = || depots.iter().flat_map(|d: &DepotVue| d.copies.iter()).filter(|c| c.proposee);
         let place_proposee = proposees().map(|c| c.taille).sum();
         let copies_proposees = proposees().count();
+        let volumes: BTreeSet<String> =
+            proposees().filter_map(|c| corbeille::volume_de(Path::new(&c.chemin)).ok()).collect();
+        let corbeilles = volumes.iter().filter_map(|v| self.corbeille.etat(v).ok()).collect();
         let branches_proposees = depots.iter().flat_map(|d| d.branches.iter()).filter(|b| b.proposee).count();
         if let Ok(mut garde) = self.entretien.depots.lock() {
             *garde = elements;
@@ -238,6 +246,7 @@ impl Service {
             copies_proposees,
             branches_proposees,
             retirees: self.branches_retirees(),
+            corbeilles,
         }
     }
 

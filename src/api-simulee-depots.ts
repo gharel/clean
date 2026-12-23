@@ -88,6 +88,7 @@ export function depotsSimules(c: Contexte) {
       copies_proposees: copies.length,
       branches_proposees: depots.flatMap((d) => d.branches.filter((x) => x.proposee)).length,
       retirees: remises,
+      corbeilles: scenario === "corbeille-illisible" ? [] : [{ ...corbeille }],
     };
   }
 
@@ -104,7 +105,7 @@ export function depotsSimules(c: Contexte) {
     async depots(): Promise<DepotsVue> {
       noter("depots");
       await attendre(200);
-      if (scenario === "git-absent") return { git_absent: true, racines: [P], depots: [], place_proposee: 0, copies_proposees: 0, branches_proposees: 0, retirees: [] };
+      if (scenario === "git-absent") return { git_absent: true, racines: [P], depots: [], place_proposee: 0, copies_proposees: 0, branches_proposees: 0, retirees: [], corbeilles: [] };
       lu = vue();
       return lu;
     },

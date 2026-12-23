@@ -420,10 +420,135 @@ test("un seul emplacement : la fenêtre envoie une clé opaque, jamais un chemin
   expect(choix).toHaveLength(1);
   expect(choix[0]).toMatch(/^rust-target\/[0-9a-f]+$/);
   await page.keyboard.press("Escape");
-  // Cocher la règle entière coche ses deux projets, et l'envoie comme « rust-target ».
-  await caseRegle.check();
-  await expect(page.getByLabel("Cocher projet-rust")).toBeChecked();
+  // Spec 042 : la case de la règle décoche le projet dormant, puis le recoche ; jamais le projet en cours.
+  await caseRegle.click();
+  await expect(page.getByLabel("Cocher projet-b")).not.toBeChecked();
+  await caseRegle.click();
+  await expect(page.getByLabel("Cocher projet-b")).toBeChecked();
+  await expect(page.getByLabel("Cocher projet-rust")).not.toBeChecked();
   expect(erreurs).toEqual([]);
+});
+
+test.describe("Projets en cours et corbeille qui déborde (spec 042)", () => {
+  const actifs = ["Cocher projet-rust", "Cocher site", "Cocher chromium-1255", "Cocher chromium-1200"];
+  const deplier = async (page: Page) => {
+    for (const id of ["rust-target", "node-modules", "playwright", "playwright-anciennes"]) await page.locator(`[data-deplier="${id}"]`).click();
+  };
+  const aucunCoche = async (page: Page) => {
+    for (const nom of actifs) await expect(page.getByLabel(nom, { exact: true })).not.toBeChecked();
+  };
+
+  test("« Tout cocher », la case d’une catégorie, celle d’une règle et l’interrupteur laissent les projets en cours", async ({ page }) => {
+    const erreurs = erreursConsole(page);
+    await page.goto("/#vider");
+    await finDeMesure(page);
+    await deplier(page);
+    await expect(page.locator(".enfant", { hasText: "projet-rust" })).toContainText("Projet en cours");
+    await expect(page.locator(".enfant", { hasText: "chromium-1255" })).toContainText("Sert à vos projets en cours");
+    await expect(page.locator('.ligne[data-id="rust-target"] .ligne__meta')).toContainText("1 projet en cours, à cocher un par un");
+    await aucunCoche(page);
+    await page.getByRole("button", { name: "Tout cocher" }).click();
+    await aucunCoche(page);
+    await expect(page.getByLabel("Cocher Modèles Hugging Face")).toBeChecked();
+    await toutDecocher(page);
+    const dev = page.getByRole("checkbox", { name: "Cocher toute la catégorie Développement" });
+    await dev.click();
+    await expect(page.getByLabel("Cocher Cache npm")).toBeChecked();
+    await expect(page.getByLabel("Cocher projet-c")).toBeChecked();
+    await aucunCoche(page);
+    // La même case décoche tout au clic suivant.
+    await dev.click();
+    await expect(page.locator("#familles .case:checked")).toHaveCount(0);
+    await page.getByLabel("Cocher Dépendances des projets JavaScript").click();
+    await expect(page.getByLabel("Cocher projet-c")).toBeChecked();
+    await aucunCoche(page);
+    const recree = page.locator("#cocher-recree");
+    await recree.uncheck();
+    await recree.check();
+    await aucunCoche(page);
+    // Une règle qui n'a que des projets en cours ne se coche pas en groupe.
+    await expect(page.getByLabel("Cocher Navigateurs de Playwright")).toBeDisabled();
+    expect((await new AxeBuilder({ page }).include("#familles").analyze()).violations).toEqual([]);
+    expect(erreurs).toEqual([]);
+  });
+
+  test("un projet en cours se coche seul, part par sa clé, et n’est pas recoché au lancement suivant", async ({ page }) => {
+    await page.goto("/#vider");
+    await finDeMesure(page);
+    await toutDecocher(page);
+    await deplier(page);
+    await page.getByLabel("Cocher projet-rust").check();
+    await page.getByLabel("Cocher projet-b").check();
+    // Une nouvelle analyse garde ce choix fait à la main.
+    await page.getByRole("button", { name: "Relancer l’analyse" }).click();
+    await finDeMesure(page);
+    await expect(page.getByLabel("Cocher projet-rust")).toBeChecked();
+    await page.getByRole("button", { name: "Lancer le nettoyage" }).click();
+    await expect(page.locator("#apercu-groupes")).toContainText("projet-rust");
+    const preparer = (await appels(page)).find((a) => a.commande === "preparer");
+    const { regles } = preparer?.args as { regles: string[] };
+    expect(regles).toHaveLength(2);
+    for (const c of regles) expect(c).toMatch(/^rust-target\/[0-9a-f]+$/);
+    await page.reload();
+    await finDeMesure(page);
+    await deplier(page);
+    await expect(page.getByLabel("Cocher projet-b")).toBeChecked();
+    await expect(page.getByLabel("Cocher projet-rust")).not.toBeChecked();
+  });
+
+  test("une sélection retenue d’une ancienne version ne recoche aucun projet en cours", async ({ page }) => {
+    await page.goto("/#vider");
+    await finDeMesure(page);
+    // Ce que « Tout cocher » retenait avant la 0.17 : toutes les cases, projets en cours compris.
+    await deplier(page);
+    const cles = await page.locator("[data-cles]").evaluateAll((l) => l.flatMap((c) => ((c as HTMLElement).dataset.cles ?? "").split(" ")).filter(Boolean));
+    await page.evaluate((coches) => localStorage.setItem("clean:selection", JSON.stringify({ coches, decoches: [] })), cles);
+    await page.reload();
+    await finDeMesure(page);
+    await deplier(page);
+    await aucunCoche(page);
+    await expect(page.getByLabel("Cocher projet-c")).toBeChecked();
+    // « Réinitialiser » non plus.
+    await page.getByLabel("Cocher Cache npm").uncheck();
+    await page.getByRole("button", { name: "Réinitialiser" }).click();
+    await aucunCoche(page);
+  });
+
+  test("« Préparer le nettoyage » du Bilan laisse les projets en cours", async ({ page }) => {
+    await page.goto("/#vider");
+    await finDeMesure(page);
+    await page.locator("#cocher-recree").uncheck();
+    await toutDecocher(page);
+    await page.goto("/#bilan");
+    await page.locator('[data-action="voir-a-vider"]').first().click();
+    await expect(page.getByLabel("Cocher Cache npm")).toBeChecked();
+    await deplier(page);
+    await aucunCoche(page);
+  });
+
+  test("corbeille presque pleine : l’aperçu dit ce que Windows supprimerait définitivement", async ({ page }) => {
+    await page.goto("/?scenario=corbeille-deborde#vider");
+    await finDeMesure(page);
+    await toutDecocher(page);
+    await page.getByLabel("Cocher Cache npm").check();
+    await page.getByRole("button", { name: "Lancer le nettoyage" }).click();
+    const blocages = page.locator("#apercu-blocages");
+    await expect(blocages).toContainText("Suppression définitive à prévoir");
+    await expect(blocages).toContainText("Windows supprimera définitivement ses éléments les plus anciens (environ 619\u00a0Mo)");
+    await expect(page.locator("#apercu-alertes")).toContainText("une estimation");
+    await expect(page.locator("#apercu-valider")).toBeEnabled();
+    expect((await new AxeBuilder({ page }).include("#dlg-apercu").analyze()).violations).toEqual([]);
+    await page.getByRole("button", { name: "Agrandir la corbeille à 100 Go" }).click();
+    await expect(blocages).not.toContainText("Suppression définitive");
+  });
+
+  test("Dépôts git : corbeille qui déborde ou illisible, dit dans l’aperçu", async ({ page }) => {
+    for (const [scenario, texte] of [["corbeille-deborde", "va déborder"], ["corbeille-illisible", "n’a pas pu être lue"]]) {
+      await page.goto(`/?scenario=${scenario}#depots`);
+      await page.getByRole("button", { name: "Retirer les copies et branches" }).click();
+      await expect(page.locator("#apercu-depots .ui-alert--attention")).toContainText(texte);
+    }
+  });
 });
 
 test("jeux et couches partagées : montrés, jamais cochables ; le bouton ouvre le lanceur", async ({ page }) => {

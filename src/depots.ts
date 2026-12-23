@@ -283,6 +283,29 @@ function choisis(): Element[] {
   return vue ? proposes(vue).filter(coche) : [];
 }
 
+/** Avant l'envoi (spec 042) : la corbeille d'un disque qui déborderait, ou dont la taille est illisible. */
+function alertesCorbeille(v: DepotsVue, copies: Element[]): string {
+  const lots = new Map<string, number>();
+  for (const e of copies.filter((x) => x.taille > 0)) {
+    const chemin = e.identite.slice(2).toLowerCase();
+    const volume = v.corbeilles.find((c) => chemin.startsWith(c.volume.toLowerCase()))?.volume ?? "";
+    lots.set(volume, (lots.get(volume) ?? 0) + e.taille);
+  }
+  return [...lots]
+    .map(([volume, lot]) => {
+      const c = v.corbeilles.find((x) => x.volume === volume);
+      const texte = !c
+        ? "La taille de la corbeille n’a pas pu être lue\u00a0: Clean ne peut pas dire si Windows y gardera ces dossiers."
+        : c.desactivee
+          ? `La corbeille de ${volume.replace(/\\$/, "")} est désactivée\u00a0: Clean laissera ces dossiers en place.`
+          : c.occupee + lot > c.max
+            ? `La corbeille de ${volume.replace(/\\$/, "")} garde ${taille(c.max)} au plus et va déborder\u00a0: Windows supprimera définitivement ses éléments les plus anciens (environ ${taille(c.occupee + lot - c.max)}). Videz-la d’abord, ou cochez moins à la fois.`
+            : "";
+      return texte ? `<div class="ui-alert ui-alert--attention">${I.alerte}<p class="ui-alert__title">Suppression définitive possible</p><p class="ui-alert__description">${echapper(texte)}</p></div>` : "";
+    })
+    .join("");
+}
+
 function rendreApercu() {
   if (!panneau) return;
   if (panneau.etape === "fait" && panneau.resultat) {
@@ -321,7 +344,7 @@ function rendreApercu() {
     {
       titre: liste.length ? `Retirer ${nombre(liste.length)} ${pluriel(liste.length, "élément", "éléments")}${total ? `, ${taille(total)}` : ""}` : "Rien de coché",
       etape: 1,
-      corps: `<p>Les dossiers des copies de travail vont à la corbeille, puis git retire leur inscription (git worktree prune). Chaque branche est notée au journal avec son dernier commit, puis retirée par git branch -d, qui refuse une branche non fusionnée.</p>
+      corps: `${vue ? alertesCorbeille(vue, liste) : ""}<p>Les dossiers des copies de travail vont à la corbeille, puis git retire leur inscription (git worktree prune). Chaque branche est notée au journal avec son dernier commit, puis retirée par git branch -d, qui refuse une branche non fusionnée.</p>
         <ul class="depots__apercu">${liste.map((l) => `<li><span class="mono">${echapper(l.texte)}</span>${l.taille ? `<span class="chiffre">${taille(l.taille)}</span>` : ""}</li>`).join("")}</ul>
         <p class="ui-note">Juste avant, Clean relit chaque élément\u00a0: ce qui a changé est laissé de côté. Rien n’est envoyé sur Internet. Une case changée dans la liste met cet aperçu à jour.</p>`,
       pied: `<button type="button" class="ui-btn" data-apercu="valider"${liste.length ? "" : " disabled"}>Retirer les éléments cochés</button><button type="button" class="ui-btn ui-btn--outline" data-apercu="modifier">Modifier la sélection</button>`,

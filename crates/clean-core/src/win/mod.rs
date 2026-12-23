@@ -8,7 +8,9 @@ use std::os::windows::ffi::{OsStrExt, OsStringExt};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use windows::Win32::Foundation::{CloseHandle, E_ABORT, ERROR_SUCCESS, HANDLE, RPC_E_CHANGED_MODE};
+use windows::Win32::Foundation::{
+    CloseHandle, E_ABORT, ERROR_FILE_NOT_FOUND, ERROR_PATH_NOT_FOUND, ERROR_SUCCESS, HANDLE, RPC_E_CHANGED_MODE,
+};
 use windows::Win32::Storage::FileSystem::{
     CreateFileW, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT, FILE_ID_INFO, FILE_READ_ATTRIBUTES,
     FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE, FILE_STANDARD_INFO, FileIdInfo, FileStandardInfo,
@@ -471,8 +473,14 @@ pub(crate) fn corbeille_occupee(racine: &str) -> io::Result<u64> {
     Ok(info.i64Size.max(0) as u64)
 }
 
-/// Lit une valeur DWORD sous HKEY_CURRENT_USER ; `None` si elle n'existe pas.
+/// Lit une valeur DWORD sous HKEY_CURRENT_USER ; `None` si elle n'existe pas ou ne se lit pas.
 pub(crate) fn dword_utilisateur(cle: &str, valeur: &str) -> Option<u32> {
+    lire_dword_utilisateur(cle, valeur).ok().flatten()
+}
+
+/// Comme [`dword_utilisateur`], en distinguant une valeur absente (`Ok(None)`) d'une valeur
+/// illisible (`Err`) : ce qui protège une suppression ne se devine pas (spec 042).
+pub(crate) fn lire_dword_utilisateur(cle: &str, valeur: &str) -> io::Result<Option<u32>> {
     let cle = large(OsStr::new(cle));
     let valeur = large(OsStr::new(valeur));
     let mut donnee = 0u32;
@@ -489,7 +497,11 @@ pub(crate) fn dword_utilisateur(cle: &str, valeur: &str) -> Option<u32> {
             Some(&raw mut taille),
         )
     };
-    (resultat == ERROR_SUCCESS).then_some(donnee)
+    match resultat {
+        ERROR_SUCCESS => Ok(Some(donnee)),
+        ERROR_FILE_NOT_FOUND | ERROR_PATH_NOT_FOUND => Ok(None),
+        autre => Err(io::Error::from_raw_os_error(autre.0 as i32)),
+    }
 }
 
 /// Ruche du registre lue par Clean (lecture seule).

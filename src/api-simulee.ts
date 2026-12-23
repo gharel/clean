@@ -7,6 +7,8 @@
 // interdit en dossier de projets), rapide-ouverture (le scan rapide se lance à l'ouverture),
 // docker-ouvert (Docker Desktop tourne : compactage bloqué, retrait possible), creux-refuse (WSL
 // refuse le mode creux : compactage classique), rappel-refuse (la tâche du rappel est refusée),
+// corbeille-deborde (corbeille presque pleine : ce lot en ferait sortir d'autres, spec 042),
+// corbeille-illisible (taille de la corbeille illisible dans Dépôts git),
 // doublons-vide (aucun doublon), apercu-lent (préparation de l'aperçu ralentie, spec 023). Ceux
 // de l'entretien du PC : voir api-simulee-entretien.ts.
 import type {
@@ -14,6 +16,7 @@ import type {
   ApercuVue,
   BloquantVue,
   CompactageVue,
+  CorbeilleLot,
   CorbeilleReglee,
   EmplacementMesure,
   EntreeJournal,
@@ -26,6 +29,7 @@ import type {
   EcarteVue,
   ErreurNettoyage,
 } from "./types";
+import { taille as enClair } from "./format";
 import { disqueSimule, doublonsSimules } from "./api-simulee-disque";
 import { entretienSimule } from "./api-simulee-entretien";
 import { depotsSimules } from "./api-simulee-depots";
@@ -88,7 +92,18 @@ const r = (
   consequence: string,
   lien_texte: string | null = null,
   compacter = false,
-): RegleVue => ({ id, nom, famille, niveau, explication: EXPLICATIONS[id] ?? null, consequence, lien_texte, compacter });
+): RegleVue => ({
+  id,
+  nom,
+  famille,
+  niveau,
+  explication: EXPLICATIONS[id] ?? null,
+  consequence,
+  lien_texte,
+  compacter,
+  projets: id === "node-modules" || id === "rust-target",
+  sert_aux_projets: id.startsWith("playwright"),
+});
 
 /** Ce que c'est, en une phrase (spec 028) : repris du catalogue. */
 const EXPLICATIONS: Record<string, string> = {
@@ -303,7 +318,7 @@ let derniere: MesureSauvee | null =
 const corbeille: EtatCorbeille = {
   volume: "C:\\",
   max: scenario === "trop-gros" ? 1 * GO : 48.2 * GO,
-  occupee: scenario === "vidage-lent" || scenario === "vidage-partiel" ? 2.4 * GO : 0,
+  occupee: scenario === "vidage-lent" || scenario === "vidage-partiel" ? 2.4 * GO : scenario === "corbeille-deborde" ? 47.9 * GO : 0,
   desactivee: false,
   max_par_defaut: true,
 };
@@ -315,6 +330,15 @@ function refusTaille(go: number): string | null {
   if (go * GO > (TOTAL_DISQUE / 100) * 30) return `${go} Go dépasserait 30 % du disque`;
   if (go * GO < corbeille.occupee) return `la corbeille contient déjà plus de ${go} Go`;
   return null;
+}
+/** Comme le cœur (corbeille.rs : prevoir) : un lot qui tient, mais fait sortir les plus anciens éléments. */
+function lotCorbeille(lot: number): CorbeilleLot {
+  const deborde = corbeille.occupee + lot - corbeille.max;
+  const alerte =
+    lot <= corbeille.max && deborde > 0
+      ? `La corbeille de C: va déborder : pour garder ce lot, Windows supprimera définitivement ses éléments les plus anciens (environ ${enClair(deborde)}). Videz-la ou agrandissez-la d’abord, ou cochez moins à la fois.`
+      : null;
+  return { ...corbeille, lot, alerte };
 }
 const tailleSuffisante = (besoin: number) => [48, 100, 250].find((go) => go * GO >= besoin && !refusTaille(go)) ?? null;
 function corbeilleReglee(): CorbeilleReglee {
@@ -385,7 +409,8 @@ function choisir(choix: string[]): [RegleVue, EmplacementMesure[]][] {
     if (regle.niveau === "information") throw `${regle.nom} est en information seulement : Clean n’y touche pas.`;
     if (regle.compacter) throw `${regle.nom} ne passe jamais par la corbeille : il se compacte, par son bouton « Compacter… ».`;
     const tous = ligne(id).emplacements;
-    let choisis = tous.filter((e) => !e.information);
+    // Une règle entière laisse les projets en cours (spec 042).
+    let choisis = tous.filter((e) => !e.information && (e.projet_modifie === null || e.dormant));
     if (c !== undefined) {
       const e = tous.find((x) => x.cle === c);
       if (!e) throw `${regle.nom} : cet emplacement n’existe plus. Relancez l’analyse.`;
@@ -484,12 +509,11 @@ function construireApercu(choix: string[], laisser: boolean): ApercuVue {
     fichiers: groupes.reduce((s, g) => s + g.elements.reduce((t, e) => t + e.fichiers, 0), 0),
     elements: groupes.reduce((s, g) => s + g.elements.length, 0),
     programmes,
-    corbeille: { ...corbeille },
-    agrandir: taille > corbeille.max ? tailleSuffisante(taille) : null,
+    corbeilles: [lotCorbeille(taille)],
+    agrandir: taille + corbeille.occupee > corbeille.max ? tailleSuffisante(taille + corbeille.occupee) : null,
     blocages,
     bloquants,
     laisser,
-    avertissements: taille + corbeille.occupee > corbeille.max && !blocages.length ? ["Pour faire de la place, Windows retirera de la corbeille ses éléments les plus anciens."] : [],
   };
   if (bloquants.some((b) => b.fermable)) fermables.add(id);
   if (!laisser) choixDe.set(id, choix);
@@ -910,12 +934,11 @@ export const api: Api = {
       fichiers: groupes.length,
       elements: groupes.length,
       programmes: [],
-      corbeille: { ...corbeille },
-      agrandir: taille > corbeille.max ? tailleSuffisante(taille) : null,
+      corbeilles: [lotCorbeille(taille)],
+      agrandir: taille + corbeille.occupee > corbeille.max ? tailleSuffisante(taille + corbeille.occupee) : null,
       blocages,
       bloquants: [],
       laisser: false,
-      avertissements: taille + corbeille.occupee > corbeille.max && !blocages.length ? ["Pour faire de la place, Windows retirera de la corbeille ses éléments les plus anciens."] : [],
     };
   },
   async grosFichiers(generation, nombre) {

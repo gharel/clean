@@ -166,6 +166,26 @@ fn projets_dormants_et_dossiers_de_build() {
     assert_eq!(noms(&p.emplacements(&c, "python-venv")), [".venv"]);
 }
 
+/// Spec 042 : un sous-dossier d'un dépôt où l'on travaille n'est jamais dit dormant.
+#[test]
+fn un_paquet_d_un_depot_actif_n_est_pas_dormant() {
+    let p = Profil::nouveau();
+    vieillir(&p.f(r"Utilisateur\www\depot\paquets\a\package.json", 10), 200);
+    p.f(r"Utilisateur\www\depot\paquets\a\node_modules\x\index.js", 100);
+    p.f(r"Utilisateur\www\depot\.git\HEAD", 10);
+    vieillir(&p.f(r"Utilisateur\www\seul\package.json", 10), 200);
+    p.f(r"Utilisateur\www\seul\node_modules\x\index.js", 100);
+    let maintenant = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).unwrap().as_secs();
+    let c = p.catalogue();
+    let trouves = p.emplacements(&c, "node-modules");
+    let age = |nom: &str| {
+        let e = trouves.iter().find(|e| e.libelle.as_deref() == Some(nom)).unwrap();
+        (maintenant - e.projet_modifie.unwrap()) / 86_400
+    };
+    assert!(age("a") < 2, "le dépôt vient d’être touché");
+    assert!(age("seul") >= 199);
+}
+
 /// Spec 007 : un dossier de projets ajouté est cherché comme le profil ; un dossier exclu n'est
 /// jamais parcouru ni proposé, même s'il contient une cible du catalogue ou un build dormant.
 #[test]

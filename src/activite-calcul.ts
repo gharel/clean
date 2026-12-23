@@ -128,6 +128,8 @@ export function sousEnsemble(nouveau: ApercuVue, valide: ApercuVue): boolean {
   const montres = new Set(valide.groupes.flatMap((g) => g.elements.map((e) => e.chemin)));
   return (
     nouveau.blocages.length === 0 &&
+    // La corbeille s'est remplie entre-temps : le débordement se valide (spec 042).
+    (!nouveau.corbeilles.some((c) => c.alerte) || valide.corbeilles.some((c) => c.alerte)) &&
     nouveau.taille <= valide.taille &&
     nouveau.groupes.every((g) => g.elements.every((e) => montres.has(e.chemin)))
   );

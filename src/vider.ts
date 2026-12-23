@@ -16,6 +16,7 @@ import {
   FAMILLES,
   NIVEAUX,
   nettoyerCoches,
+  projetEnCours,
   regle,
   reglerCocherRecree,
   reglerMasquerVides,
@@ -245,6 +246,9 @@ function emplacementHTML(r: RegleVue, groupe: EmplacementMesure[]): string {
         : "",
     e.projet_modifie ? `<span>Projet modifié le ${date(e.projet_modifie)}</span>` : "",
     e.dormant ? `<span class="ui-badge ui-badge--warning">Projet dormant, coché d’office</span>` : "",
+    peut && projetEnCours(r.id, e)
+      ? `<span class="ui-badge ui-badge--outline" title="Jamais coché d’office ni par « Tout cocher »">${e.projet_modifie ? "Projet en cours" : "Sert à vos projets en cours"}</span>`
+      : "",
     e.date ? `<span>Dernière partie le ${date(e.date)}</span>` : "",
     e.utilise_le ? `<span>Dernière utilisation le ${date(e.utilise_le)}</span>` : "",
     e.utilise_le && Date.now() / 1000 - e.utilise_le > 90 * 86400
@@ -286,6 +290,18 @@ function emplacementHTML(r: RegleVue, groupe: EmplacementMesure[]): string {
   </li>`;
 }
 
+/** Une case de groupe (règle, catégorie) : ce que le prochain clic fait. Elle décoche quand tout ce
+ * qui se coche en groupe l'est déjà ; elle est inerte s'il n'y a que des projets en cours (spec 042). */
+const attributsGroupe = (n: number, groupe: number, nGroupe: number) =>
+  `${n > 0 && nGroupe === groupe ? "data-decocher" : ""} ${groupe === 0 && n === 0 ? "disabled" : ""}`;
+
+/** Les projets en cours d'une règle : à cocher un par un. */
+function mentionEnCours(n: number, outil: boolean): string {
+  if (!n) return "";
+  if (outil) return "<span>Sert à vos projets en cours\u00a0: à cocher un par un</span>";
+  return `<span>${n} ${pluriel(n, "projet en cours, à cocher un par un", "projets en cours, à cocher un par un")}</span>`;
+}
+
 /** La plus grosse taille affichée : chaque ligne s'y compare (barre fine à la couleur de sa famille). */
 let plusGros = 0;
 
@@ -294,12 +310,12 @@ function ligneHTML(r: RegleVue): string {
   const attente = etat.enAttente.has(r.id);
   const info = r.niveau === "information";
   const n = NIVEAUX[r.niveau];
-  const { n: cochees, sur } = cochesDe(r.id);
+  const { n: cochees, sur, groupe, nGroupe } = cochesDe(r.id);
   const caseHTML = info
     ? `<span class="ligne__case ligne__case--info" title="Information seulement">${I.info}</span>`
     : r.compacter
     ? `<span class="ligne__case ligne__case--info" title="Se compacte, ne passe pas par la corbeille">${I.info}</span>`
-    : `<label class="ligne__case"><input type="checkbox" class="case" data-regle="${r.id}" ${cochees > 0 && cochees === sur ? "checked" : ""} ${cochees > 0 && cochees < sur ? "data-partiel" : ""} ${sur === 0 ? "disabled" : ""} aria-label="Cocher ${echapper(r.nom)}"></label>`;
+    : `<label class="ligne__case"><input type="checkbox" class="case" data-regle="${r.id}" ${cochees > 0 && cochees === sur ? "checked" : ""} ${cochees > 0 && cochees < sur ? "data-partiel" : ""} ${attributsGroupe(cochees, groupe, nGroupe)} aria-label="Cocher ${echapper(r.nom)}"></label>`;
   const emplacements = mesure?.emplacements ?? [];
   const ouvert = etat.ouverts.has(r.id);
   const vieux = mesure?.modifie ? age(mesure.modifie) : null;
@@ -311,6 +327,7 @@ function ligneHTML(r: RegleVue): string {
     dormants
       ? `<span class="ancien">${dormants} ${pluriel(dormants, "projet dormant, coché d’office", "projets dormants, cochés d’office")}</span>`
       : "",
+    info ? "" : mentionEnCours(sur - groupe, !!r.sert_aux_projets),
     cochees > 0 && cochees < sur ? `<span>${cochees} sur ${sur} cochés</span>` : "",
     mesure && emplacements.length === 0 ? "<span>Absent de ce PC</span>" : "",
     r.compacter && emplacements.length ? "<span>Se compacte\u00a0: aucune donnée retirée</span>" : "",
@@ -357,8 +374,10 @@ function rendreFamilles() {
       const comptes = regles.map((r) => cochesDe(r.id));
       const sur = comptes.reduce((s, c) => s + c.sur, 0);
       const n = comptes.reduce((s, c) => s + c.n, 0);
+      const groupe = comptes.reduce((s, c) => s + c.groupe, 0);
+      const nGroupe = comptes.reduce((s, c) => s + c.nGroupe, 0);
       const caseFamille = sur
-        ? `<label class="ligne__case famille__case"><input type="checkbox" class="case" data-famille-case="${f.id}" ${n === sur ? "checked" : ""} ${n > 0 && n < sur ? "data-partiel" : ""} aria-label="Cocher toute la catégorie ${echapper(f.nom)}"></label>`
+        ? `<label class="ligne__case famille__case"><input type="checkbox" class="case" data-famille-case="${f.id}" ${n === sur ? "checked" : ""} ${n > 0 && n < sur ? "data-partiel" : ""} ${attributsGroupe(n, groupe, nGroupe)} aria-label="Cocher toute la catégorie ${echapper(f.nom)}"></label>`
         : `<span class="ligne__case famille__case" aria-hidden="true"></span>`;
       return `<section class="famille" aria-labelledby="fam-${f.id}">
       <div class="famille__tete">${caseFamille}<span class="famille__icone" style="--c:var(--f-${f.id})">${I[f.id]}</span><h2 id="fam-${f.id}">${f.nom}</h2>${n ? `<span class="famille__coches">${n} sur ${sur} cochés</span>` : ""}<span class="chiffre famille__total">${taille(total)}</span></div>
@@ -413,7 +432,7 @@ export function rendreAction() {
     icone: ICONE_BALAI,
     principalInactif: n === 0,
     reinitialisable: selectionChangee(),
-    portee: "Agit sur les emplacements affichés (famille, niveau et interrupteurs en cours)",
+    portee: "Agit sur les emplacements affichés (famille, niveau et interrupteurs en cours). Les projets en cours se cochent un par un.",
   });
 }
 
@@ -565,6 +584,7 @@ function rendreApercu(a: ApercuVue) {
   const blocages = [
     ...(bloque ? [carteBloquants(a)] : []),
     ...autres.map((b) => alerte("Clean ne peut pas agir maintenant", echapper(b))),
+    ...a.corbeilles.flatMap((c) => (c.alerte ? [alerte("Suppression définitive à prévoir", echapper(c.alerte))] : [])),
     ...(a.agrandir
       ? [
           `<div class="agrandir"><button type="button" class="ui-btn ui-btn--outline" data-agrandir="${a.agrandir}">Agrandir la corbeille à ${a.agrandir}\u00a0Go</button><p class="ui-note">Une corbeille plus grande ne réserve aucune place\u00a0: elle fixe seulement ce qu’elle peut garder. L’aperçu sera refait.</p></div>`,
@@ -573,21 +593,20 @@ function rendreApercu(a: ApercuVue) {
   ];
   $("#apercu-blocages").innerHTML = blocages.join("") + noteEcartes(a);
   raison(a.blocages[0] ?? null);
-  const alertes = [...a.avertissements.map((t) => alerte(echapper(t), "", "info"))];
-  if (a.corbeille && !a.blocages.length) {
-    const c = a.corbeille;
+  const alertes: string[] = [];
+  for (const c of a.blocages.length ? [] : a.corbeilles) {
     const volume = c.volume.replace(/\\$/, "");
-    const lot: keyof typeof TONS = c.occupee + a.taille > c.max ? "attention" : "marque";
+    const lot: keyof typeof TONS = c.alerte ? "attention" : "marque";
     alertes.push(
-      `<div class="apercu-corbeille"><p class="ui-note">La corbeille de ${echapper(volume)} garde ${taille(c.max)} au plus${c.max_par_defaut ? " (valeur par défaut de Windows)" : ""}.</p>${jauge({
+      `<div class="apercu-corbeille"><p class="ui-note">La corbeille de ${echapper(volume)} garde ${taille(c.max)} au plus${c.max_par_defaut ? "\u00a0: une estimation, 5\u00a0% du disque, car Windows n’indique pas sa taille maximale" : ""}.</p>${jauge({
         parts: [
           { part: c.max ? c.occupee / c.max : 0, ton: "doux" },
-          { part: c.max ? a.taille / c.max : 0, ton: lot },
+          { part: c.max ? c.lot / c.max : 0, ton: lot },
         ],
-        nom: `Corbeille de ${volume}\u00a0: ${taille(c.occupee)} déjà dedans, ${taille(a.taille)} de ce lot, ${taille(c.max)} au plus`,
+        nom: `Corbeille de ${volume}\u00a0: ${taille(c.occupee)} déjà dedans, ${taille(c.lot)} de ce lot, ${taille(c.max)} au plus`,
       })}${legende([
         { nom: "Déjà dedans", couleur: TONS.doux, texte: taille(c.occupee) },
-        { nom: "Ce lot", couleur: TONS[lot], texte: taille(a.taille) },
+        { nom: "Ce lot", couleur: TONS[lot], texte: taille(c.lot) },
       ])}</div>`,
     );
   }
@@ -1010,8 +1029,8 @@ export function brancherVider(apresAction: () => Promise<void>) {
       return;
     }
     if (c.dataset.familleCase) {
-      for (const r of affichees().filter((x) => x.famille === c.dataset.familleCase)) cocherRegle(r.id, c.checked);
-    } else if (c.dataset.regle) cocherRegle(c.dataset.regle, c.checked);
+      for (const r of affichees().filter((x) => x.famille === c.dataset.familleCase)) cocherRegle(r.id, c.dataset.decocher === undefined);
+    } else if (c.dataset.regle) cocherRegle(c.dataset.regle, c.dataset.decocher === undefined);
     else if (c.dataset.cles !== undefined) {
       for (const cle of c.dataset.cles.split(" ").filter(Boolean)) cocher(cle, c.checked);
     } else return;

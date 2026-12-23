@@ -834,12 +834,11 @@ export function entretienSimule(c: Contexte): Entretien & { restes: (programmeId
         fichiers: 40 * groupes.length,
         elements: groupes.length,
         programmes: [],
-        corbeille: { ...c.corbeille },
+        corbeilles: [{ ...c.corbeille, lot: taille, alerte: null }],
         agrandir: null,
         blocages: [],
         bloquants: [],
         laisser: false,
-        avertissements: [],
       };
       return vue;
     },

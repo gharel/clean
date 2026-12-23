@@ -4,7 +4,7 @@
 //! Règle d'or : la fenêtre ne transmet jamais un chemin. Elle nomme des règles, reçoit un
 //! aperçu identifié, et ne peut faire exécuter que cet aperçu, une seule fois.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::io;
 use std::path::PathBuf;
@@ -18,7 +18,7 @@ use serde::{Deserialize, Serialize};
 use clean_core::apercu::{self, Apercu};
 use clean_core::catalogue::{self, Catalogue, Famille, Niveau, Perimetre};
 use clean_core::chemins::Interdits;
-use clean_core::corbeille::{self, Corbeille, EtatCorbeille};
+use clean_core::corbeille::{self, Corbeille, EtatCorbeille, Prevision};
 use clean_core::fermeture::{self, Cible, Fermeture};
 use clean_core::journal::Journal;
 use clean_core::mesure::mesurer_emplacement_rapide;
@@ -54,6 +54,10 @@ pub struct RegleVue {
     pub lien_texte: Option<String>,
     /// Disques virtuels (spec 008) : pas de case, un bouton « Compacter… » par disque.
     pub compacter: bool,
+    /// Ses emplacements sont des dossiers de projets, en cours ou dormants (spec 042).
+    pub projets: bool,
+    /// Outil partagé par les projets : traité comme eux tant que l'un d'eux est en cours (spec 042).
+    pub sert_aux_projets: bool,
 }
 
 /// Ce qu'on sait d'un disque virtuel au moment de la mesure.
@@ -217,8 +221,10 @@ pub struct ApercuVue {
     pub fichiers: u64,
     pub elements: usize,
     pub programmes: Vec<String>,
-    pub corbeille: Option<EtatCorbeille>,
-    /// Quand tout ne tient pas : la plus petite taille proposée (en Go) qui suffirait (spec 007).
+    /// Une corbeille par disque concerné (spec 042).
+    pub corbeilles: Vec<CorbeilleVue>,
+    /// Quand tout ne tient pas ou déborderait : la plus petite taille proposée (en Go) qui suffirait
+    /// (specs 007 et 042).
     pub agrandir: Option<u32>,
     /// Ce qui empêche d'agir (programme ouvert, corbeille trop petite ou désactivée).
     pub blocages: Vec<String>,
@@ -226,8 +232,17 @@ pub struct ApercuVue {
     pub bloquants: Vec<BloquantVue>,
     /// Préparé en laissant de côté ce que retiennent les programmes ouverts.
     pub laisser: bool,
-    /// Ce qui mérite d'être su sans empêcher d'agir.
-    pub avertissements: Vec<String>,
+}
+
+/// La corbeille d'un disque concerné par l'aperçu, et ce que le lot y ferait (spec 042).
+#[derive(Debug, Clone, Serialize)]
+pub struct CorbeilleVue {
+    #[serde(flatten)]
+    pub etat: EtatCorbeille,
+    /// La place que ce lot y prendrait.
+    pub lot: u64,
+    /// Ce lot la ferait déborder : ce que Windows supprimerait définitivement, en clair.
+    pub alerte: Option<String>,
 }
 
 /// Un programme ouvert qui bloque l'aperçu (spec 023).
@@ -482,6 +497,8 @@ impl Service {
                 consequence: r.consequence.clone(),
                 lien_texte: r.lien_texte.clone(),
                 compacter: r.methode == catalogue::Methode::Compacter,
+                projets: r.recherche.as_ref().is_some_and(|x| x.projet),
+                sert_aux_projets: r.sert_aux_projets,
             })
             .collect()
     }
@@ -489,6 +506,11 @@ impl Service {
     pub fn derniere_mesure(&self) -> Option<MesureSauvee> {
         let texte = fs::read_to_string(&self.fichier_mesure).ok()?;
         serde_json::from_str(&texte).ok()
+    }
+
+    /// Un projet modifié avant cette date (secondes depuis 1970) dort ; après, il est en cours.
+    fn limite_dormant(&self) -> u64 {
+        maintenant().saturating_sub(u64::from(self.dormant_jours.load(Ordering::SeqCst)) * 86_400)
     }
 
     /// Mesure tout le catalogue ; `rappel` reçoit chaque règle dès qu'elle est mesurée.
@@ -499,7 +521,7 @@ impl Service {
         }
         let debut = Instant::now();
         let env: &(dyn Fn(&str) -> Option<String> + Sync) = &*self.env;
-        let limite = maintenant().saturating_sub(u64::from(self.dormant_jours.load(Ordering::SeqCst)) * 86_400);
+        let limite = self.limite_dormant();
         let perimetre = self.perimetre();
         let mut lignes: Vec<LigneMesure> = self
             .catalogue
@@ -574,6 +596,14 @@ impl Service {
         let mut retenus: Vec<(&catalogue::Regle, Vec<catalogue::Emplacement>)> = Vec::new();
         let mut ecartes: Vec<EcarteVue> = Vec::new();
         let perimetre = self.perimetre();
+        let limite = self.limite_dormant();
+        let en_cours = |e: &catalogue::Emplacement| e.projet_modifie.is_some_and(|d| d >= limite);
+        // Ce que la dernière analyse montrait : sur quoi les cases ont été cochées (spec 042).
+        let montres: Vec<EmplacementMesure> = self
+            .derniere_mesure()
+            .map(|m| m.lignes.into_iter().flat_map(|l| l.emplacements).collect())
+            .unwrap_or_default();
+        let un_projet_en_cours = montres.iter().any(|e| e.projet_modifie.is_some() && !e.dormant);
         for texte in choix {
             let (id, cle) = match texte.split_once('/') {
                 Some((id, cle)) => (id, Some(cle)),
@@ -604,7 +634,31 @@ impl Service {
             }
             let tous = self.catalogue.emplacements_dans(regle, &*self.env, &perimetre);
             let choisis: Vec<catalogue::Emplacement> = match cle {
-                None => tous.into_iter().filter(|e| !e.information).collect(),
+                // Une règle entière est un choix de groupe : les projets en cours n'en font jamais
+                // partie, ils se cochent un par un (spec 042).
+                None => {
+                    let (laisses, choisis): (Vec<_>, Vec<_>) = tous
+                        .into_iter()
+                        .filter(|e| !e.information)
+                        .partition(|e| en_cours(e) || (regle.sert_aux_projets && un_projet_en_cours));
+                    ecartes.extend(laisses.iter().map(|e| EcarteVue {
+                        regle: id.to_string(),
+                        nom: match &e.libelle {
+                            Some(l) => format!("{} : {l}", regle.nom),
+                            None => regle.nom.clone(),
+                        },
+                        cle: Some(e.cle()),
+                        raison: if regle.sert_aux_projets {
+                            "Sert à vos projets en cours : à cocher à part.".into()
+                        } else {
+                            "Projet en cours : à cocher à part.".into()
+                        },
+                    }));
+                    if choisis.is_empty() && !laisses.is_empty() {
+                        continue;
+                    }
+                    choisis
+                }
                 Some(cle) => match tous.into_iter().find(|e| e.cle() == cle) {
                     None => {
                         ecarter(&regle.nom, "Cet emplacement n’existe plus depuis l’analyse : relancez-la.".into());
@@ -612,6 +666,14 @@ impl Service {
                     }
                     Some(e) if e.information => {
                         ecarter(&regle.nom, "Cet emplacement est montré seulement.".into());
+                        continue;
+                    }
+                    // Coché alors qu'il dormait, et le projet a repris depuis (spec 042).
+                    Some(e) if en_cours(&e) && montres.iter().any(|m| m.cle == cle && m.dormant) => {
+                        ecarter(
+                            e.libelle.as_deref().unwrap_or(&regle.nom),
+                            "Ce projet a repris depuis l’analyse : relancez-la.".into(),
+                        );
                         continue;
                     }
                     Some(e) => vec![e],
@@ -925,29 +987,50 @@ impl Service {
             origine.iter().zip(apercus).map(|(&i, a)| (choix[i].regle.clone(), a)).collect();
 
         let mut blocages = Vec::new();
-        let mut avertissements = Vec::new();
         if !noms_programmes.is_empty() {
             blocages.push(format!("Fermez d’abord : {}.", noms_programmes.join(", ")));
         }
-        let corbeille = self.corbeille.etat(&self.volume).ok();
+        // La corbeille de chaque disque concerné : chacune a sa propre taille (spec 042).
+        let mut lots: BTreeMap<String, u64> = BTreeMap::new();
+        for (_, a) in gardes.iter().filter(|(_, a)| !a.elements.is_empty()) {
+            // Disque inconnu : chaîne vide, dont l'état ne se lit pas ; l'aperçu bloque.
+            *lots.entry(corbeille::volume_de(&a.emplacement).unwrap_or_default()).or_default() += a.place;
+        }
+        let mut corbeilles = Vec::new();
         let mut agrandir = None;
-        match &corbeille {
-            Some(etat) if etat.desactivee => {
-                blocages.push("La corbeille de ce disque est désactivée : Windows supprimerait définitivement.".into());
-            }
-            Some(etat) if taille > etat.max => {
+        for (volume, lot) in lots {
+            let nom = volume.trim_end_matches('\\').to_string();
+            let Ok(etat) = self.corbeille.etat(&volume) else {
                 blocages.push(format!(
-                    "Tout ne tient pas dans la corbeille : {} au plus pour {} à déplacer. Agrandissez-la ou cochez moins à la fois.",
-                    clean_core::format::taille(etat.max),
-                    clean_core::format::taille(taille)
+                    "La corbeille de {} n’a pas pu être lue : Clean ne peut pas dire si Windows y garderait ces fichiers ou les supprimerait définitivement.",
+                    if nom.is_empty() { "ce disque" } else { &nom }
                 ));
-                let total = corbeille::espace_volume(&self.volume).map(|(_, t)| t).unwrap_or(0);
-                agrandir = corbeille::taille_suffisante(taille, total, etat.occupee);
+                continue;
+            };
+            let prevision = etat.prevoir(lot);
+            match prevision {
+                Prevision::Desactivee => blocages.push(format!(
+                    "La corbeille de {nom} est désactivée : Windows supprimerait définitivement."
+                )),
+                Prevision::TropPetite => blocages.push(format!(
+                    "Tout ne tient pas dans la corbeille de {nom} : {} au plus pour {} à déplacer. Agrandissez-la ou cochez moins à la fois.",
+                    clean_core::format::taille(etat.max),
+                    clean_core::format::taille(lot)
+                )),
+                Prevision::Deborde(_) | Prevision::Tient => {}
             }
-            Some(etat) if taille + etat.occupee > etat.max => avertissements
-                .push("Pour faire de la place, Windows retirera de la corbeille ses éléments les plus anciens.".into()),
-            Some(_) => {}
-            None => blocages.push("L’état de la corbeille n’a pas pu être lu.".into()),
+            // Clean ne règle que la corbeille du disque du catalogue.
+            if matches!(prevision, Prevision::TropPetite | Prevision::Deborde(_))
+                && volume.eq_ignore_ascii_case(&self.volume)
+            {
+                let total = corbeille::espace_volume(&volume).map(|(_, t)| t).unwrap_or(0);
+                let suffisante = |besoin| corbeille::taille_suffisante(besoin, total, etat.occupee);
+                agrandir = suffisante(etat.occupee.saturating_add(lot));
+                if agrandir.is_none() && prevision == Prevision::TropPetite {
+                    agrandir = suffisante(lot);
+                }
+            }
+            corbeilles.push(CorbeilleVue { alerte: etat.alerte_debordement(lot), etat, lot });
         }
         if elements == 0 {
             blocages.push("Rien à mettre à la corbeille.".into());
@@ -969,12 +1052,11 @@ impl Service {
             fichiers,
             elements,
             programmes: noms_programmes,
-            corbeille,
+            corbeilles,
             agrandir,
             blocages,
             bloquants,
             laisser,
-            avertissements,
         })
     }
 

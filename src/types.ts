@@ -15,6 +15,10 @@ export interface RegleVue {
   lien_texte: string | null;
   /** Disques virtuels (WSL, Docker) : pas de case, un bouton « Compacter… » par disque. */
   compacter: boolean;
+  /** Ses emplacements sont des dossiers de projets (node_modules, target…) : chacun est en cours ou dormant. */
+  projets: boolean;
+  /** Outil partagé par vos projets (navigateurs de test) : traité comme eux tant que l’un d’eux est en cours. */
+  sert_aux_projets: boolean;
 }
 
 /** Un disque virtuel au moment de la mesure. */
@@ -80,6 +84,14 @@ export interface EtatCorbeille {
   max_par_defaut: boolean;
 }
 
+/** La corbeille d’un disque concerné par l’aperçu (spec 042). */
+export interface CorbeilleLot extends EtatCorbeille {
+  /** La place que ce lot y prendrait, comme Windows la compte. */
+  lot: number;
+  /** Ce lot la ferait déborder : ce que Windows supprimerait définitivement, en clair. */
+  alerte: string | null;
+}
+
 export interface ElementVue {
   chemin: string;
   taille: number;
@@ -128,15 +140,15 @@ export interface ApercuVue {
   fichiers: number;
   elements: number;
   programmes: string[];
-  corbeille: EtatCorbeille | null;
-  /** Quand tout ne tient pas : la plus petite taille proposée (en Go) qui suffirait. */
+  /** Une corbeille par disque concerné. */
+  corbeilles: CorbeilleLot[];
+  /** Quand tout ne tient pas ou déborderait : la plus petite taille proposée (en Go) qui suffirait. */
   agrandir: number | null;
   blocages: string[];
   /** Les programmes ouverts qui bloquent, décrits (spec 023). */
   bloquants: BloquantVue[];
   /** Préparé en laissant de côté ce que retiennent les programmes ouverts. */
   laisser: boolean;
-  avertissements: string[];
 }
 
 /** Un programme ouvert qui bloque l'aperçu (spec 023). */
@@ -784,6 +796,8 @@ export interface DepotsVue {
   copies_proposees: number;
   branches_proposees: number;
   retirees: BrancheRetiree[];
+  /** La corbeille de chaque disque qui porte une copie proposée (absente : illisible, spec 042). */
+  corbeilles: EtatCorbeille[];
 }
 
 export interface ResultatDepots {
