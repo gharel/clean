@@ -19,5 +19,5 @@ export default defineConfig(({ mode }) => ({
         ? [{ find: /^\.\/api$/, replacement: fileURLToPath(new URL("./src/api-simulee.ts", import.meta.url)) }]
         : [],
   },
-  test: { include: ["src/**/*.test.ts"] },
+  test: { include: ["src/**/*.test.ts", "scripts/**/*.test.mjs"] },
 }));
