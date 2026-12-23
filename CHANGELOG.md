@@ -2,6 +2,17 @@
 
 Ce qui change pour vous, version par version. Les versions sont publiées sur la page [Releases](https://github.com/gharel/clean/releases) du dépôt.
 
+## 0.18.0 (24 décembre 2026)
+
+- **L'aperçu suit toujours vos cases** : dès qu'une case change, dans le Nettoyage comme dans les Doublons, l'aperçu ouvert se referme. Clean ne peut plus mettre à la corbeille un élément que vous venez de décocher.
+- **Boutons toujours visibles** : pendant l'aperçu, « Modifier la sélection » et « Mettre à la corbeille » restent au bas de l'écran, à la place de la barre de sélection.
+- **Après le nettoyage** : le résultat rappelle que la place sera libérée quand vous viderez la corbeille, avec un bouton « Vider la corbeille » qui ouvre la confirmation habituelle.
+- **Sécurité** : « Tout vérifier » compte aussi les secrets à surveiller ; « Rien à signaler » n'apparaît que s'il n'y en a aucun.
+- **Gestes définitifs** : la confirmation de la corbeille dit que deux gestes de Clean ne s'annulent pas, celui-ci et le retrait des données inutilisées de Docker.
+- **Fenêtre étroite** : les textes du Démarrage gardent toute la largeur, et les plus gros fichiers montrent leur nom et leur chemin en entier. À la taille d'ouverture, le menu de gauche tient sans défiler.
+- **Notes de version** : une fenêtre dans les Réglages, les dernières nouveautés en premier. « 0 octet » s'écrit au singulier.
+- **Venu de la 0.17.1, jamais publiée** : vos projets en cours ne sont plus cochés en groupe, l'aperçu prévient quand la corbeille déborderait, et le module de mise à jour ne contient plus un composant qui avait une faille (détail ci-dessous).
+
 ## 0.17.1 (23 décembre 2026)
 
 - **Vos projets en cours ne sont plus jamais cochés en groupe** : « Tout cocher », la case d'une catégorie ou d'une règle, « Préparer le nettoyage » et la sélection retenue laissent leurs dossiers (`node_modules`, `target`…) et les navigateurs de test qu'ils utilisent. Vous pouvez toujours les cocher un par un ; la mention « Projet en cours » les signale. Même règle pour `clean vider`.
