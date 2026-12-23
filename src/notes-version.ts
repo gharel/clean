@@ -5,6 +5,14 @@ import type { NoteVersion } from "./notes";
 
 export const NOTES: NoteVersion[] = [
   {
+    version: "0.18.1",
+    date: "24 décembre 2026",
+    points: [
+      "Mises à jour\u00a0: dès que vous changez une case, l’aperçu ouvert se referme. Clean ne lance plus la mise à jour d’un programme que vous venez de décocher.",
+      "Démarrage\u00a0: l’aperçu qui règle plusieurs entrées se referme quand vous changez un interrupteur, pour ne régler que les entrées affichées.",
+    ],
+  },
+  {
     version: "0.18.0",
     date: "24 décembre 2026",
     points: [
@@ -74,15 +82,5 @@ export const NOTES: NoteVersion[] = [
     version: "0.12.1",
     date: "9 décembre 2026",
     points: ["Les filtres et les badges ne se coupent plus au milieu d’un mot."],
-  },
-  {
-    version: "0.12.0",
-    date: "9 décembre 2026",
-    points: [
-      "Dépôts git et Démarrage\u00a0: l’aperçu s’affiche dans l’écran, sans fenêtre qui bloque.",
-      "Dépôts git\u00a0: une barre pour tout cocher, des filtres et une recherche\u00a0; vos choix sont retenus.",
-      "Sécurité\u00a0: un résumé en tête, «\u00a0Tout vérifier\u00a0», et «\u00a0Ne plus signaler\u00a0» pour un élément attendu.",
-      "Les boutons disent leur geste\u00a0: «\u00a0Lancer le nettoyage\u00a0», «\u00a0Retirer les doublons\u00a0».",
-    ],
   },
 ];

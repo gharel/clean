@@ -2,6 +2,15 @@
 
 Ce qui change pour vous, version par version. Les versions sont publiées sur la page [Releases](https://github.com/gharel/clean/releases) du dépôt.
 
+## 0.18.1 (24 décembre 2026)
+
+Remplace la 0.18.0, jamais publiée, et en reprend toutes les nouveautés.
+
+- **Mises à jour** : l'aperçu se referme lui aussi dès que la sélection change (une case, « Tout cocher », « Ne plus proposer »). Clean ne lance plus la mise à jour d'un programme que vous venez de décocher.
+- **Démarrage** : l'aperçu de « Désactiver les entrées conseillées » et de « Tout réactiver » se referme quand vous changez un interrupteur. Le lot ne règle plus une entrée absente de la liste affichée.
+- **Venu de la 0.18.0** : même règle dans le Nettoyage et les Doublons, boutons de l'aperçu toujours visibles, rappel de vider la corbeille, notes de version dans les Réglages.
+- **Venu de la 0.17.1** : vos projets en cours ne sont plus cochés en groupe, l'aperçu prévient quand la corbeille déborderait, et le module de mise à jour ne contient plus un composant qui avait une faille.
+
 ## 0.18.0 (24 décembre 2026)
 
 - **L'aperçu suit toujours vos cases** : dès qu'une case change, dans le Nettoyage comme dans les Doublons, l'aperçu ouvert se referme. Clean ne peut plus mettre à la corbeille un élément que vous venez de décocher.
