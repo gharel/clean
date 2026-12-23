@@ -105,6 +105,80 @@ test.describe("aperçu accordé à la sélection", () => {
   });
 });
 
+test.describe("aperçu accordé aux cases, autres écrans (0.18.1)", () => {
+  const LICENCES = "J’accepte les conditions de licence de ces programmes";
+
+  test("Mises à jour : une case change, l’aperçu se referme ; le nouveau ne lance que la sélection", async ({ page }) => {
+    await page.goto("/#maj");
+    await page.getByRole("button", { name: "Chercher les mises à jour des logiciels" }).click();
+    await page.getByRole("button", { name: "Mettre à jour 4 programmes" }).click();
+    const apercu = page.locator("#dlg-maj");
+    await expect(apercu).toBeVisible();
+    await apercu.getByLabel(LICENCES).check();
+    // Accepter les licences n'est pas un choix de programme : l'aperçu reste.
+    await expect(apercu).toBeVisible();
+    const cases = page.locator("#liste-logiciels [data-logiciel]:checked");
+    const retire = await cases.first().getAttribute("data-logiciel");
+    const premiere = page.locator(`[data-logiciel="${retire}"]`);
+    await premiere.uncheck();
+    await expect(apercu).toBeHidden();
+    await expect(premiere).toBeFocused();
+    expect((await appels(page)).filter((a) => a.commande === "mettre_a_jour_logiciels")).toEqual([]);
+
+    await page.getByRole("button", { name: "Mettre à jour 3 programmes" }).click();
+    await expect(apercu.locator(".maj-confirmation li")).toHaveCount(3);
+    await apercu.getByLabel(LICENCES).check();
+    await apercu.locator("#maj-lancer").click();
+    await expect(page.locator('[data-activite="maj"] .activite__titre strong')).toHaveText("Mises à jour terminées", { timeout: 15_000 });
+    const lancees = JSON.stringify((await appels(page)).filter((a) => a.commande === "mettre_a_jour_logiciels").map((a) => a.args));
+    expect(lancees).not.toBe("[]");
+    expect(lancees).not.toContain(retire);
+  });
+
+  test("Mises à jour : la barre et « Ne plus proposer » referment aussi l’aperçu", async ({ page }) => {
+    await page.goto("/#maj");
+    await page.getByRole("button", { name: "Chercher les mises à jour des logiciels" }).click();
+    const apercu = page.locator("#dlg-maj");
+    await page.getByRole("button", { name: "Mettre à jour 4 programmes" }).click();
+    await expect(apercu).toBeVisible();
+    await page.locator("#action-logiciels").getByRole("button", { name: "Tout cocher" }).click();
+    await expect(apercu).toBeHidden();
+    await page.locator("#action-logiciels").getByRole("button", { name: "Réinitialiser" }).click();
+    await page.getByRole("button", { name: "Mettre à jour 4 programmes" }).click();
+    await expect(apercu).toBeVisible();
+    const id = await page.locator("#liste-logiciels [data-logiciel]:checked").first().getAttribute("data-logiciel");
+    await page.locator(`[data-ecarter="${id}"]`).click();
+    await expect(apercu).toBeHidden();
+    await expect(page.getByRole("button", { name: "Mettre à jour 3 programmes" })).toBeVisible();
+  });
+
+  test("Démarrage : un interrupteur change, l’aperçu du lot se referme sans rien régler d’autre", async ({ page }) => {
+    await page.goto("/?scenario=demarrage-tout#demarrage");
+    await page.getByRole("button", { name: "Désactiver les entrées conseillées (5)" }).click();
+    const apercu = page.locator("#apercu-demarrage");
+    await expect(apercu).toBeVisible();
+    // Une entrée de votre compte : l'interrupteur agit tout de suite, sans invite.
+    await page.locator(".entree--reglable:not(:has(.demarrage__droits)) [data-entree]").first().click();
+    await expect(apercu).toBeHidden();
+    await expect(page.locator(".entree__retour .entree__fait")).toHaveCount(1);
+    expect((await appels(page)).filter((a) => a.commande === "lot_demarrage")).toEqual([]);
+  });
+
+  test("Dépôts git : une case change, l’aperçu se met à jour, et le retrait ne prend que les cases cochées", async ({ page }) => {
+    await page.goto("/?scenario=depots#depots");
+    await page.locator("#depots-barre").getByRole("button", { name: /^Retirer/ }).click();
+    const lignes = page.locator("#apercu-depots .depots__apercu li");
+    const avant = await lignes.count();
+    expect(avant).toBeGreaterThan(1);
+    await page.locator("#liste-depots [data-identite]:checked").first().click();
+    await expect(lignes).toHaveCount(avant - 1);
+    await page.locator("#apercu-depots").getByRole("button", { name: "Retirer les éléments cochés" }).click();
+    await expect(page.locator('#activites [data-activite="depots"]')).toContainText("Fait");
+    const envoi = (await appels(page)).find((a) => a.commande === "nettoyer_depots")?.args as { cles: string[] };
+    expect(envoi.cles).toHaveLength(avant - 1);
+  });
+});
+
 for (const [largeur, hauteur] of [[320, 640], [390, 844], [1280, 800]]) {
   test(`aperçu, ${largeur} px : les deux boutons restent en vue du haut au bas de la page`, async ({ page }) => {
     await page.setViewportSize({ width: largeur, height: hauteur });

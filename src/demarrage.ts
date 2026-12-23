@@ -5,7 +5,7 @@
 // quoi la remettre gardé) ou par la commande affichée (spec 032, ADR 0013).
 import { Activite } from "./activite";
 import { suivre } from "./analyses";
-import { cacherApercu, montrerApercu } from "./apercu-ecran";
+import { cacherApercu, montrerApercu, sansSaut } from "./apercu-ecran";
 import { api } from "./api";
 import { $ } from "./etat";
 import { date, echapper, pluriel } from "./format";
@@ -197,6 +197,8 @@ export function chargerDemarrage(): Promise<void> {
 async function regler(c: HTMLInputElement) {
   const id = c.dataset.entree ?? "";
   const activer = c.checked;
+  // Un lot préparé ne correspond plus aux interrupteurs : son aperçu se referme (spec 043).
+  if (aRegler && (aRegler.lot || aRegler.entrees.some((e) => e.id === id))) sansSaut(c, fermerReglage);
   c.disabled = true;
   statut("");
   try {

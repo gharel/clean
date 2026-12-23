@@ -1,6 +1,6 @@
 # 043 : aperçu accordé à la sélection, gestes toujours en vue, notes de version
 
-- Statut : codée le 24 décembre 2026 (version 0.18.0)
+- Statut : codée le 24 décembre 2026 (version 0.18.0, complétée par la 0.18.1)
 - Étape : 4 (docs/PLAN.md § 6)
 - Contexte : specs 008 (Docker), 025 (Activités), 039 (« Tout vérifier »), 041 (aperçu dans l'écran), audit UX du 23 décembre 2026, dont l'utilisateur a accepté tous les points
 
@@ -11,6 +11,7 @@ Depuis que l'aperçu s'ouvre dans l'écran (spec 041), les cases restent accessi
 ## Critères d'acceptation
 
 - [x] Une case change dans le Nettoyage ou les Doublons : l'aperçu ouvert se referme, et la ligne cliquée ne bouge pas à l'écran. Changer d'écran ou de filtre le laisse ouvert.
+- [x] Même règle dans Mises à jour (case, barre, « Ne plus proposer », nouvelle recherche) et, au Démarrage, pour un lot quand un interrupteur change (0.18.1). Dépôts git met son aperçu à jour à chaque case ; les fichiers laissés par un programme se choisissent dans une fenêtre fermée avant l'aperçu ; Sécurité n'a pas d'aperçu.
 - [x] Une réponse du cœur arrivée après la fermeture est ignorée.
 - [x] Un aperçu resté ouvert dans un autre écran laisse la place au nouveau.
 - [x] Pendant l'aperçu, son pied reste en vue et remplace la barre de sélection.

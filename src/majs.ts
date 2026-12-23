@@ -11,7 +11,7 @@ import { flux, version } from "./graphiques";
 import { I } from "./icones";
 import { chargerIcones, iconeConnue } from "./icones-programmes";
 import { badge, chiffres, iconeClasse, vignette, vignetteIcone } from "./reperes";
-import { apercuDans, signalerApercu } from "./apercu-ecran";
+import { apercuDans, sansSaut, signalerApercu } from "./apercu-ecran";
 import { brancherBarre, rendreBarre } from "./selection";
 import type { EtapeMiseAJour, LogicielVue, LogicielsVue, Pilote, RecherchePilotes, ResumeMisesAJour } from "./types";
 
@@ -72,6 +72,7 @@ function ligneLogiciel(l: LogicielVue, ecarte: boolean): string {
 }
 
 function rendreLogiciels() {
+  accorderApercu();
   // Une fois la liste là, « Mettre à jour » est le bouton principal ; chercher passe en secondaire (spec 022).
   $("#ecran-maj [data-action='chercher-logiciels']").classList.toggle("ui-btn--outline", !!logiciels?.logiciels.length);
   libelleRecherche("chercher-logiciels", !!logiciels && !logiciels.conditions && !logiciels.winget_absent);
@@ -123,6 +124,7 @@ const cochesDOffice = () => new Set((logiciels?.logiciels ?? []).filter((l) => l
 
 /** La barre de sélection commune (spec 040), comme Dépôts git et Sécurité. */
 function rendreAction() {
+  accorderApercu();
   const liste = logiciels?.logiciels ?? [];
   const n = liste.filter((l) => coches.has(l.id)).length;
   const action = $("#action-logiciels");
@@ -248,6 +250,26 @@ function dialogue(corps: string, pied: string) {
   $("#maj-pied").innerHTML = pied;
 }
 
+/** La sélection quand l'aperçu a été ouvert : les cases cochées, avec la version proposée. */
+let selectionApercu = "";
+const selection = () =>
+  (logiciels?.logiciels ?? [])
+    .filter((l) => coches.has(l.id))
+    .map((l) => `${l.id} ${l.disponible}`)
+    .sort()
+    .join("\n");
+
+function fermerApercu() {
+  $("#dlg-maj").hidden = true;
+  signalerApercu();
+}
+
+/** Une case a changé depuis l'aperçu : il se referme, pour ne jamais lancer autre chose que la
+ * sélection affichée (spec 043, comme le Nettoyage et les Doublons). */
+function accorderApercu() {
+  if (!$("#dlg-maj").hidden && selection() !== selectionApercu) fermerApercu();
+}
+
 function ouvrirApercu(ids: string[]) {
   if (!logiciels || fileEnCours()) return;
   const choisis = logiciels.logiciels.filter((l) => ids.includes(l.id));
@@ -263,6 +285,7 @@ function ouvrirApercu(ids: string[]) {
     `<button type="button" class="ui-btn ui-btn--outline" data-fermer-maj>Modifier la sélection</button><button type="button" class="ui-btn" id="maj-lancer" disabled>Mettre à jour ${choisis.length} ${pluriel(choisis.length, "programme", "programmes")}</button>`,
   );
   d.dataset.ids = choisis.map((l) => l.id).join("\n");
+  selectionApercu = selection();
   d.hidden = false;
   d.scrollIntoView({ block: "nearest" });
   $("#maj-titre").focus();
@@ -273,8 +296,7 @@ function lancerFile() {
   const d = $("#dlg-maj");
   const ids = (d.dataset.ids ?? "").split("\n").filter(Boolean);
   const licence = $<HTMLInputElement>("#accepter-licences").checked;
-  d.hidden = true;
-  signalerApercu();
+  fermerApercu();
   void executerFile(ids, licence);
 }
 
@@ -592,10 +614,7 @@ export function brancherMisesAJour(surChangement: () => void) {
     else if (b.dataset.ecarter) void ecarter(b.dataset.ecarter, true);
     else if (b.dataset.reproposer) void ecarter(b.dataset.reproposer, false);
     else if (b.id === "maj-lancer") lancerFile();
-    else if (b.dataset.fermerMaj !== undefined) {
-      $("#dlg-maj").hidden = true;
-      signalerApercu();
-    }
+    else if (b.dataset.fermerMaj !== undefined) fermerApercu();
     else if (b.id === "maj-arreter") {
       void api.arreterMisesAJour();
       if (file) file.arretDemande = true;
@@ -618,7 +637,7 @@ export function brancherMisesAJour(surChangement: () => void) {
     if (c.dataset.logiciel) {
       if (c.checked) coches.add(c.dataset.logiciel);
       else coches.delete(c.dataset.logiciel);
-      rendreAction();
+      sansSaut(c, rendreAction);
     } else if (c.id === "accepter-sources") {
       accepterSources = c.checked;
       $<HTMLButtonElement>("#relancer-sources").disabled = !c.checked;
