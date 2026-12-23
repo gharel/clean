@@ -114,6 +114,14 @@
   .refus p { margin: var(--s-1) 0 0; }
   /* Le nom en très grand : Geist dépasse sa ligne de 0,22 em en haut, la ligne lui laisse la place. */
   .close__word { line-height: 1.3; }
+  /* Le bas de page grandit avec son contenu : le mot géant reste au-dessus des liens, même sur un écran peu haut. */
+  footer.closing { height: auto; min-height: 100vh; min-height: 100svh; display: grid; }
+  footer.closing > .wrap { height: auto; grid-template-rows: minmax(max-content, 1fr) auto; }
+  /* Dépôts git et secrets : deux écrans côte à côte ; la section suit aussi son contenu. */
+  #projets { height: auto; min-height: 100vh; min-height: 100svh; }
+  #projets > .wrap { height: auto; }
+  #projets .ecran { aspect-ratio: 16 / 10; }
+  @media (max-width: 1023px) { #projets { min-height: 0; } }
 </style>
 </head>
 <body>
@@ -130,6 +138,8 @@
      6 décembre 2026 (version 0.9) : écran Programmes repris (vue d’ensemble, spec 029), mention 0.9.
      5 décembre 2026 (version 0.5) : écrans repris sur l'appli 0.5.0 (icônes, visuels, anciennes versions,
      19 points de vitesse, file des mises à jour), programmes qui bloquent dans l'aperçu, avertissement antivirus.
+     24 décembre 2026 : #projets (Dépôts git et Sécurité), numéro de version retiré du bas de page (il prenait
+     du retard), bas de page qui suit son contenu.
      Pas d'effet ni de scène : les vrais écrans de Clean portent la page. -->
 <header class="nav">
   <div class="wrap nav__bar">
@@ -151,12 +161,14 @@
               <a href="#apercu">L’aperçu<span>Les fichiers listés avant de partir</span></a>
               <a href="#plus">WSL et Docker<span>L’espace libre rendu à Windows</span></a>
               <a href="#plus">Le rappel<span>Une alerte au-delà de 90&nbsp;%</span></a>
+              <a href="#projets">Dépôts git<span>Copies et branches fusionnées</span></a>
             </div>
             <div class="menu-col span-3">
               <p class="t-label">Entretenir</p>
               <a href="#entretien">Le bilan<span>L’état du PC en une page</span></a>
               <a href="#entretien">Programmes<span>L’assistant, puis les fichiers laissés</span></a>
               <a href="#entretien">Vitesse, démarrage, mises à jour<span>Par les outils de Windows</span></a>
+              <a href="#projets">Sécurité<span>Mots de passe et clés en clair</span></a>
             </div>
             <a class="menu-card span-3 start-10" href="#entretien">
               <div class="panel"><img class="frame__img" src="img/bilan.webp" alt="Le Bilan de Clean : les disques, la place à récupérer, les mises à jour et la vitesse" loading="lazy"></div>
@@ -370,6 +382,27 @@
     </div>
   </section>
 
+  <section class="section" id="projets" aria-labelledby="projets-h">
+    <div class="wrap">
+      <div class="grid grid--top">
+        <h2 id="projets-h" class="span-5">Dépôts git et mots de passe oubliés</h2>
+        <p class="span-6 start-7">Deux écrans pour vos dossiers de projets. Clean les lit sur ce PC, sans réseau&nbsp;; rien n’est envoyé.</p>
+      </div>
+      <div class="grid entretien">
+        <article class="span-6">
+          <h3>Faire le ménage dans les dépôts git</h3>
+          <p>Clean propose les copies de travail et les branches déjà fusionnées, sans fichier modifié ni travail récent. Le dossier d’une copie va à la corbeille, et une branche retirée se remet en un clic.</p>
+          <div class="ecran"><img src="img/depots.webp" alt="L’écran Dépôts git de Clean : 3 dépôts, 3 copies de travail fusionnées et 2 branches fusionnées à retirer" width="2000" height="1344" loading="lazy" data-source="client" data-subject="l’écran Dépôts git de Clean"></div>
+        </article>
+        <article class="span-6">
+          <h3>Repérer les mots de passe et les clés en clair</h3>
+          <p>Le type, le fichier et la ligne, jamais la valeur, avec la commande à lancer vous-même. L’écran Sécurité montre aussi l’état de Microsoft Defender et les programmes qui écoutent le réseau, sans rien changer.</p>
+          <div class="ecran"><img src="img/securite.webp" alt="L’écran Sécurité de Clean : 3 secrets en clair à protéger et 2 programmes à vérifier parmi les ports en écoute" width="2000" height="1344" loading="lazy" data-source="client" data-subject="l’écran Sécurité de Clean"></div>
+        </article>
+      </div>
+    </div>
+  </section>
+
   <section class="section" id="jamais" aria-labelledby="jamais-h">
     <div class="wrap grid grid--top">
       <div class="span-6">
@@ -448,7 +481,7 @@
   <div class="wrap">
     <div class="closing__cta close--word">
       <div class="section-head--split">
-        <div><h2 id="close-h">Télécharger Clean pour Windows&nbsp;11</h2><p class="t-lead">Clean 0.9&nbsp;: l’installateur ou la version portable, gratuits, sans compte ni télémétrie.</p></div>
+        <div><h2 id="close-h">Télécharger Clean pour Windows&nbsp;11</h2><p class="t-lead">L’installateur ou la version portable, gratuits, sans compte ni télémétrie.</p></div>
         <a class="btn btn--primary" href="https://github.com/gharel/clean/releases/latest">Télécharger Clean<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a>
       </div>
       <p class="close__word" aria-hidden="true">Clean</p>
@@ -458,7 +491,7 @@
         <div class="span-4 stack-4">
           <p class="footer__lede">Un nettoyeur de disque libre pour Windows, qui entretient aussi le PC.</p>
         </div>
-        <div class="span-2 footer__col"><h3>Fonctions</h3><ul><li><a href="#outils">Nettoyage</a></li><li><a href="#disque">Espace disque</a></li><li><a href="#plus">Doublons et WSL</a></li><li><a href="#entretien">Entretien du PC</a></li></ul></div>
+        <div class="span-2 footer__col"><h3>Fonctions</h3><ul><li><a href="#outils">Nettoyage</a></li><li><a href="#disque">Espace disque</a></li><li><a href="#plus">Doublons et WSL</a></li><li><a href="#entretien">Entretien du PC</a></li><li><a href="#projets">Dépôts git et sécurité</a></li></ul></div>
         <div class="span-2 footer__col"><h3>Sécurité</h3><ul><li><a href="#apercu">L’aperçu</a></li><li><a href="#jamais">Les limites</a></li><li><a href="#refus">Pratiques refusées</a></li></ul></div>
         <div class="span-2 footer__col"><h3>Questions</h3><ul><li><a href="#questions">Installation</a></li><li><a href="#questions">Corbeille</a></li></ul></div>
         <div class="span-2 footer__col"><h3>Projet</h3><ul><li><a href="https://github.com/gharel/clean">Code source</a></li><li><a href="https://github.com/gharel/clean/releases">Versions</a></li></ul></div>

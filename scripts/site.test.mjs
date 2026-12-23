@@ -12,6 +12,13 @@ describe("page de présentation", () => {
     const annonces = [...page.matchAll(/(\d+) emplacements/g)].map((m) => Number(m[1]));
     expect(annonces.length).toBeGreaterThan(0);
     expect(new Set(annonces)).toEqual(new Set([regles]));
+    const readme = readFileSync("README.md", "utf8");
+    expect(/\*\*Nettoyage\*\* : (\d+) emplacements/.exec(readme)?.[1]).toBe(String(regles));
+  });
+
+  it("ne porte aucun numéro de version visible, qui prendrait du retard", () => {
+    const visible = page.replace(/<!--[\s\S]*?-->/g, "");
+    expect(visible).not.toMatch(/Clean \d+\.\d+/);
   });
 
   it("n’autorise que ses propres scripts en ligne", () => {
