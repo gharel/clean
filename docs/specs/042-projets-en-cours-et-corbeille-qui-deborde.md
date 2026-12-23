@@ -1,6 +1,6 @@
 # 042 : projets en cours jamais cochés en groupe, corbeille qui déborde annoncée
 
-- Statut : codée le 23 décembre 2026 (version 0.17.0)
+- Statut : codée le 23 décembre 2026 (version 0.17.1)
 - Étape : 4 (docs/PLAN.md § 6)
 - Contexte : specs 007 (projets dormants, corbeille à agrandir), 026 (sélection retenue), 028 (« Se recrée seul » coché d'office), 040 et 041 (cases par famille, barre commune), audit du 23 décembre 2026
 
