@@ -2,6 +2,12 @@
 
 Ce qui change pour vous, version par version. Les versions sont publiées sur la page [Releases](https://github.com/gharel/clean/releases) du dépôt.
 
+## À venir
+
+Déjà dans le code, pas encore publié. À reprendre dans la section de la prochaine version, puis à retirer d'ici.
+
+- **Socle à jour** : Clean passe à Tauri 2.13, qui remplace une bibliothèque où une faille avait été trouvée (`glib`, utilisée sous Linux seulement : Clean sous Windows n'était pas touché).
+
 ## 0.18.2 (24 décembre 2026)
 
 Remplace la 0.18.1, jamais publiée, et en reprend toutes les nouveautés.
