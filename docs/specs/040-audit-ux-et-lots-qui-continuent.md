@@ -1,6 +1,6 @@
 # 040 : audit UX, cases par catégorie, lots qui continuent après un refus
 
-- Statut : codée le 10 décembre 2026, versions 0.13.0 et 0.14.0 (première passe ; le reste de l'audit est listé sous « Suite »)
+- Statut : codée le 10 décembre 2026, versions 0.13.0 et 0.14.0 ; le reste de l'audit (« Suite ») est codé dans la spec 041 (version 0.15.0)
 - Étape : 4 (docs/PLAN.md § 6)
 - Contexte : specs 022 (audit UX), 026 (sélection retenue), 031 (relances), 038 (barre commune, aperçu dans l'écran)
 

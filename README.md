@@ -30,7 +30,7 @@ Windows 11 x64. Licence MIT. Présentation : [gharel.github.io/clean](https://gh
 - **Toucher aux jeux, au système ou à vos documents** : un jeu se désinstalle avec son lanceur (Clean ouvre Steam pour vous) ; `Windows`, `Program Files` et vos dossiers personnels sont interdits, vérifiés juste avant chaque déplacement.
 - **Envoyer vos données** : **Clean n'envoie aucune donnée.** Pour chercher les mises à jour de vos logiciels, il demande à Windows (winget, Windows Update), qui se connecte à Internet, seulement quand vous cliquez. Si vous l'avez accepté au premier lancement, il demande aussi à GitHub, à l'ouverture, s'il existe une nouvelle version de Clean. Aucune télémétrie ; le journal reste dans `%LOCALAPPDATA%\Clean`.
 - **Fermer un programme de force** : les fichiers en cours d'utilisation sont laissés en place, et comptés ; un programme ouvert n'est pas mis à jour.
-- **Supprimer une entrée de démarrage ou une clé du registre** : désactiver se fait comme le Gestionnaire des tâches, et se défait.
+- **Supprimer une entrée de démarrage ou une clé du registre** : désactiver se fait comme le Gestionnaire des tâches, et se défait. Une seule exception : une entrée de votre compte dont le programme a disparu se retire à votre demande, après vérification, et peut se remettre (ADR 0013).
 
 ## Pratiques refusées, et pourquoi
 
@@ -86,6 +86,8 @@ clean doublons C: [--seuil Mo] [--json] # fichiers de plus de 100 Mo en plusieur
 clean programmes [--json]           # programmes installés (registre et applis du Store)
 clean programmes --stats            # vue d'ensemble : catégories, dernière utilisation, conseils
 clean demarrage [--json]            # programmes lancés à l'ouverture de session, avec un conseil
+clean depots [dossier] [--json]     # copies de travail et branches git, avec leur état (sans réseau)
+clean secrets [--json]              # clés, jetons et mots de passe en clair : type, fichier et ligne, jamais la valeur
 clean vitesse [--json]              # points qui ralentissent le PC, mesurés (lecture seule, une dizaine de secondes)
 clean logiciels [--json]            # mises à jour proposées par winget (winget se connecte à Internet)
 clean pilotes [--json]              # pilotes proposés par Windows Update (il se connecte à Internet)
@@ -93,8 +95,8 @@ clean pilotes [--json]              # pilotes proposés par Windows Update (il s
 
 Seule `clean vider … --oui` modifie quelque chose ; tout le reste ne fait que lire. Désinstaller, régler le démarrage et mettre à jour se font dans la fenêtre, après un aperçu. Pour un script :
 
-- **Codes de sortie** : `0` fait, `1` commande mal écrite (rien n'a été fait), `2` refusé (cible interdite ou introuvable, programme ouvert, droits manquants), `3` alerte (Windows a supprimé un fichier sans passer par la corbeille), `4` outil de Windows absent ou trop ancien (winget).
-- **JSON** : `--json` écrit un seul objet sur la sortie standard ; celui de `gros`, `doublons`, `programmes`, `demarrage`, `vitesse`, `logiciels` et `pilotes` porte un champ `format` (aujourd'hui `1`), qui ne change qu'en cas de rupture. Tailles en octets, dates en secondes depuis 1970.
+- **Codes de sortie** : `0` fait, `1` commande mal écrite (rien n'a été fait), `2` refusé (cible interdite ou introuvable, programme ouvert, droits manquants), `3` alerte (Windows a supprimé un fichier sans passer par la corbeille), `4` outil absent ou trop ancien (winget, git), `5` au moins un secret « À protéger » (`clean secrets`).
+- **JSON** : `--json` écrit un seul objet sur la sortie standard ; celui de `gros`, `doublons`, `programmes`, `demarrage`, `vitesse`, `logiciels`, `pilotes`, `depots` et `secrets` porte un champ `format` (aujourd'hui `1`), qui ne change qu'en cas de rupture. Tailles en octets, dates en secondes depuis 1970.
 
 ## Pour contribuer
 

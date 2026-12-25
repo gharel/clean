@@ -22,6 +22,7 @@ Résultat visé : une sélection par défaut sûre, des refus qui disent pourquo
 
 ### 1. Cocher d'office « Se recrée seul » (`src/etat.ts`)
 - Dans `appliquerSelection()`, cocher aussi tout emplacement dont la règle est au niveau `se-recree`, **sauf** ce qui a été décoché à la main (`etat.decoches`, retenu depuis la spec 026). « À vérifier » n'est jamais coché d'office.
+- (Amendée par la spec 042 : aucun choix, d'office ou en groupe, ne coche un projet en cours, ni les navigateurs qui servent aux projets.)
 - Après une mise à la corbeille, rien n'est recoché pendant la session (`avecRetenues`, inchangé).
 - « Réinitialiser » reprend cette règle.
 - Tests Playwright : cases cochées au premier lancement ; une case décochée reste décochée au lancement suivant.
@@ -67,6 +68,8 @@ Les règles sont génériques et publiques : aucun nom ni chemin propre à ce PC
 
 - Programmes à fermer (`programmes = [...]`) renseignés pour chacune : `Antigravity.exe`, `ChatGPT.exe`, `Codex.exe`, `opencode*.exe`, `Open Design.exe`, `steam.exe`, etc.
 - Test : chaque nouvelle règle mesure son arborescence factice et ne voit jamais les dossiers exclus (`.tauri`, `opencode.db`, `data`, `userdata`…).
+
+Écart constaté le 26 décembre 2026, non codé à ce jour : `catalogue/unsloth.toml` n'a ni `%LOCALAPPDATA%\ai.unsloth.studio\EBWebView` ni les anciens environnements `.venv_*` ; `catalogue/opencode.toml` ne prend que `%USERPROFILE%\.cache\opencode\packages`, et non tout `.cache\opencode`.
 
 ### 7. Icône dossier dans le Nettoyage
 - Bouton icône « Ouvrir le dossier » (Lucide `folder-open`, nom accessible « Ouvrir le dossier de X ») sur chaque emplacement d'une ligne dépliée.

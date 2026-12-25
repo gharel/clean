@@ -25,6 +25,7 @@ La 002 a aussi renvoyé à plus tard l'agrandissement de la corbeille depuis l'a
 - [x] **Thème** : clair, sombre ou celui du système. Le bouton de l'en-tête et ce réglage restent d'accord.
 - [x] Un dossier s'ajoute par le **sélecteur de dossiers de Windows**, que le cœur ouvre lui-même. La fenêtre n'envoie jamais de chemin : seulement « ajouter » ou « retirer l'élément n ».
 - [x] « À propos » affiche la version, la licence, le lien du dépôt (sans l'ouvrir d'office) et la phrase « Clean ne se connecte jamais à Internet ».
+  (Amendé par l'ADR 0012 et la spec 024 : avec votre accord, Clean demande à GitHub s'il existe une nouvelle version ; la phrase est devenue « Clean n'envoie aucune donnée ».)
 
 ### Taille maximale de la corbeille
 

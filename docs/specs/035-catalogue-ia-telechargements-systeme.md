@@ -87,4 +87,5 @@ Huit nouvelles règles, demandées le 8 décembre 2026. Les conversations des ou
 - Les commandes des distributions WSL sont écrites pour PowerShell (`$env:USERPROFILE`, pas `%USERPROFILE%`). Elles sont construites dans `montrees.rs`, module qui ne lance rien (test qui lit la source), et copiées par le bouton commun « Copier » (`src/copier.ts`).
 - Le lien de `windows-old` et `vidages-systeme` est `ms-settings:storagesense` (« Ouvrir Stockage »), déjà permis par `lien_permis` : `outils.rs` n'a pas changé.
 - Le badge « Contient un secret » des conversations vient avec la spec 034.
+  (26 décembre 2026 : non codé à ce jour, voir la spec 034.)
 - Restent avec l'utilisateur : l'aperçu des conversations relu avant tout vidage, la liste des distributions comparée à `wsl -l -v`, et `chrono_catalogue` sur ce PC.

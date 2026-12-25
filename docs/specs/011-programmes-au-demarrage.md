@@ -37,6 +37,7 @@ Cette spec ajoute l'écran « Démarrage » : la liste du Gestionnaire des tâch
 - [ ] Un interrupteur pour chaque entrée **de l'utilisateur** (clé `Run` de HKCU, dossier Démarrage de l'utilisateur), sans droits. Désactiver écrit la valeur `StartupApproved` comme le Gestionnaire des tâches (`03 00 00 00` puis l'heure de la désactivation) ; réactiver écrit `02 00 00 00` puis des zéros. **L'entrée elle-même n'est jamais retirée ni modifiée.** Les octets d'avant sont gardés au journal.
 - [ ] L'état est relu juste avant d'écrire ; un état inconnu n'est jamais écrasé.
 - [ ] Les entrées de la machine ont un bouton « Régler dans le Gestionnaire des tâches » (`taskmgr.exe /0 /startup`), les tâches « Ouvrir le Planificateur de tâches », les stratégies aucun bouton. **Clean n'écrit jamais avec les droits administrateur** (ADR 0007).
+  (Amendée par la spec 036 et l'ADR 0016 : les entrées de tout le PC et les tâches planifiées se règlent aussi dans Clean, avec l'autorisation de Windows. Amendée par la spec 032 et l'ADR 0013 : une entrée orpheline peut être retirée.)
 - [ ] Pas d'interrupteur pour un composant de Windows (ce qui est vraiment lancé est dans `C:\Windows`), ni pour un état inconnu.
 - [ ] Le changement prend effet à la prochaine ouverture de session : le texte le dit, Clean ne ferme pas le programme qui tourne déjà.
 - [ ] Une entrée que Clean a désactivée et qui est de nouveau active (le programme s'est réactivé lui-même) est signalée : « s'est réactivé tout seul ».

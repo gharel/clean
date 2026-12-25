@@ -1,6 +1,7 @@
 # ADR 0006 : les mises à jour passent par winget et Windows Update, jamais par Clean
 
-- Statut : **proposé** le 4 décembre 2026 (specs 012 et 013), révisé après la relecture du même jour
+- Statut : **accepté**, appliqué (specs 012 et 013) ; proposé le 4 décembre 2026, révisé après la relecture du même jour ; amendé par l'ADR 0012
+- Modifié le 26 décembre 2026 (constat) : le seul code réseau de Clean est sa mise à jour par GitHub (ADR 0012) ; `essais-reseau.yml` ne fait que la recherche des pilotes, la mise à jour réelle par winget n'y est pas codée à ce jour
 - Contexte : `docs/PLAN.md` § 4, règle 7 (« Rien ne sort du PC ») ; ADR 0003 (droits au clic)
 
 ## Contexte

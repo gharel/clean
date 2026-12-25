@@ -1,6 +1,6 @@
 # 029 : usage des logiciels (statistiques, dernière utilisation, conseils)
 
-- Statut : codée le 6 décembre 2026 (rédigée le même jour, à votre demande). Écart : BAM n'est pas lu (droits et durée trop courte) ; la dernière utilisation vient de UserAssist, et pour une appli du Store de la date de son dossier, dite approximative ; `securite.rs` passe par un script PowerShell constant en lecture seule, pas par `win/`.
+- Statut : codée le 6 décembre 2026 (rédigée le même jour, à votre demande). Écart : BAM n'est pas lu (droits et durée trop courte) ; la dernière utilisation vient de UserAssist, et pour une appli du Store de la date de son dossier, dite approximative ; `securite.rs` passe par un script PowerShell constant en lecture seule, pas par `win/`. Autres écarts (26 décembre 2026) : la dernière partie des lanceurs de jeux et la date d'accès de l'exécutable ne sont pas lues ; la carte des inscriptions orphelines est dans Programmes seulement, pas dans Vitesse.
 - Étape : 4 (docs/PLAN.md § 6)
 - Contexte : spec 010 (programmes installés et leurs restes), spec 014 (Bilan), spec 019 (catégories et icônes), spec 021 (anciennes versions), spec 023 (dossier d'un programme), ADR 0006 (Clean n'envoie rien).
 

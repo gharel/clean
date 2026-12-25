@@ -71,12 +71,12 @@ Un logiciel pas à jour garde ses failles. Windows 11 fournit winget, qui sait q
 | Une licence ou des conditions acceptées à la place de l'utilisateur | Le service refuse l'acceptation sans la case de l'aperçu ; test des arguments construits |
 | Une commande winget construite à partir d'un texte de la fenêtre | La fenêtre ne renvoie que des clés opaques ; l'identifiant et la source viennent du tableau analysé par le cœur et sont vérifiés (lettres, chiffres, `.`, `-`, `_`, `+`) |
 | Deux installateurs en même temps | File d'attente unique dans le service ; test |
-| Une mise à jour réelle pendant les tests ordinaires | La mise à jour réelle ne tourne que dans le flux `essais-reseau.yml` (manuel et hebdomadaire, hors chaîne de version) : un petit paquet installé en ancienne version puis mis à jour |
+| Une mise à jour réelle pendant les tests ordinaires | La mise à jour réelle ne tourne que dans le flux `essais-reseau.yml` (manuel et hebdomadaire, hors chaîne de version) : un petit paquet installé en ancienne version puis mis à jour (non codé à ce jour : le flux ne fait que la recherche des pilotes) |
 
 ## Vérification
 
 1. Tests du cœur : analyse des tableaux d'essai, codes de winget, construction des commandes.
-2. Flux `essais-reseau.yml` : recherche réelle sur le runner, puis mise à jour réelle d'un petit paquet.
+2. Flux `essais-reseau.yml` : recherche réelle sur le runner, puis mise à jour réelle d'un petit paquet. (26 décembre 2026 : non codé à ce jour ; le flux ne fait que la recherche des pilotes.)
 3. Playwright : partie logiciels de l'écran Mises à jour (recherche, conditions, aperçu, progression, échecs, résumé), 4 largeurs, 2 thèmes, axe-core, clavier.
 4. **Sur ce PC, avec vous** : la recherche réelle (lecture seule ; faite le 4 décembre 2026 : 25 mises à jour lues, aucune ligne illisible), puis la mise à jour d'un programme de votre choix.
 

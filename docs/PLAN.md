@@ -6,7 +6,7 @@ Version du 3 décembre 2026, complétée le 4 décembre 2026 par l'entretien du 
 
 Clean répond en quelques secondes à « qu'est-ce qui remplit mon disque, et qu'est-ce que je peux vider sans rien casser ? », puis vide ce que vous choisissez. Depuis la version 0.4, il entretient aussi le PC : programmes installés, vitesse du PC, programmes lancés au démarrage, mises à jour des logiciels et des pilotes.
 
-Neuf écrans, rangés en sections dans la barre latérale :
+Douze écrans, rangés en sections dans la barre latérale :
 
 1. **Bilan** (l'écran d'accueil) : l'état du PC en une page, d'après des mesures et les rapports de Windows (disques, place à récupérer, vitesse, mises à jour, démarrage, programmes). Ni note globale ni pourcentage de « santé ».
 2. **Nettoyer** :
@@ -17,6 +17,8 @@ Neuf écrans, rangés en sections dans la barre latérale :
 4. **Mettre à jour** : **Mises à jour**, les logiciels que winget sait mettre à jour (une à une, après un aperçu) et les pilotes que Windows Update propose (montrés et comparés ; l'installation se fait dans Windows Update).
 5. **Journal et corbeille** : les fichiers vidés, les programmes désinstallés, les réglages et les mises à jour, avec leur date et la place récupérée.
 6. **Réglages**, avec la section « Pratiques refusées » (§ 4).
+
+Ajoutés ensuite : **Doublons** (écran à part, sous Nettoyer), **Dépôts git** (spec 033) et **Sécurité** (spec 034).
 
 ## 2. Le catalogue : ce que Clean sait reconnaître
 
@@ -71,7 +73,7 @@ Tenue en mémoire : un arbre compact (tableau de nœuds indexés, noms dans un s
 5. **Garde-fous** : liste d'interdits codée en dur (racine d'un disque, `C:\Windows` hors cibles connues, `Program Files`, le profil lui-même) ; la suppression ne traverse jamais une jonction ; les fichiers verrouillés sont sautés et comptés (« 312 Mo non vidés : fichiers en cours d'utilisation »).
 6. **Journal local** : chaque nettoyage est noté (date, cible, place récupérée) dans `%LOCALAPPDATA%\Clean\journal.jsonl`.
 7. **Clean n'envoie aucune donnée** (ADR 0006, ADR 0012) : aucune télémétrie. Pour chercher les mises à jour des logiciels, il demande à Windows (winget, Windows Update), qui se connecte à Internet, seulement quand vous cliquez ; les versions sont comparées par des règles fixes, sans IA ni service en ligne. Seul code réseau de Clean : le greffon de mise à jour, qui demande à GitHub, à l'ouverture et seulement si vous l'avez accepté, s'il existe une nouvelle version de Clean (spec 024).
-8. **Agir sur le système, toujours par le geste officiel** (ADR 0007) : l'assistant de l'éditeur pour désinstaller, `StartupApproved` (comme le Gestionnaire des tâches) pour le démarrage, winget pour les logiciels. Clean ne supprime jamais une entrée de démarrage ni une clé du registre. Pour la vitesse, il ouvre l'outil de Windows, pris dans une liste fermée (spec 015), et ne fait que trois gestes, proposés par la mesure et confirmés : revenir au plan Équilibré, réactiver TRIM, lancer une analyse rapide de Defender (spec 020, ADR 0010).
+8. **Agir sur le système, toujours par le geste officiel** (ADR 0007) : l'assistant de l'éditeur pour désinstaller, `StartupApproved` (comme le Gestionnaire des tâches) pour le démarrage, winget pour les logiciels. Clean ne supprime jamais une entrée de démarrage ni une clé du registre, à une exception près : une entrée de votre compte dont le programme a disparu se retire à votre demande, après vérification, et peut se remettre (ADR 0013). Pour la vitesse, il ouvre l'outil de Windows, pris dans une liste fermée (spec 015), et ne fait que trois gestes, proposés par la mesure et confirmés : revenir au plan Équilibré, réactiver TRIM, lancer une analyse rapide de Defender (spec 020, ADR 0010).
 
 ### Pratiques refusées
 
@@ -113,6 +115,8 @@ clean/
 
 Bonnes pratiques retenues : `cargo clippy` et `cargo fmt` sans avertissement, tests unitaires du catalogue et des garde-fous, tests de suppression sur un dossier temporaire avec jonctions et liens piégés, bancs de vitesse (`criterion`) comparés à WizTree, intégration continue GitHub Actions (actions épinglées par SHA), français prêt à traduire (Fluent, comme Horizon).
 
+Note du 26 décembre 2026 : ni `criterion` ni Fluent ne sont utilisés ; les chronométrages sont des exemples (`crates/clean-core/examples/`) et les textes sont écrits en français dans le code.
+
 ## 6. Étapes
 
 | Étape | Contenu | Livrable |
@@ -122,6 +126,8 @@ Bonnes pratiques retenues : `cargo clippy` et `cargo fmt` sans avertissement, te
 | **2. Espace disque** | Scan MFT et scan standard, carte de l'espace, arborescence, plus gros fichiers, projets dormants | Version 0.2 |
 | **3. Finitions** | Compactage des disques virtuels WSL et Docker (ils grossissent sans jamais rétrécir), doublons Hugging Face, ligne de commande publiée, rappel quand le disque dépasse 90 % | Version 0.3 |
 | **4. Entretien du PC** | Programmes installés et fichiers laissés (spec 010), programmes au démarrage (011), mises à jour des logiciels par winget (012) et des pilotes par Windows Update (013), bilan et navigation en sections (014), vitesse du PC (015), vocabulaire de l'interface (016), visuels (017), icônes et repères (018), icônes de catégorie (019), vitesse : toutes les solutions (020), anciennes versions (021), UX et UI (022), retours d'usage (023), mise à jour de Clean par GitHub (024) | Version 0.4 |
+
+Depuis la version 0.4 : specs 025 à 044 (`docs/specs/`), versions dans `CHANGELOG.md`.
 
 Windows 11 seulement (x64). Pas de signature de code au départ : Windows SmartScreen avertira au premier lancement, comme pour Horizon, et Microsoft Defender peut prendre une nouvelle version pour un cheval de Troie (faux positif). Le README, la page de présentation et les notes de version disent comment vérifier l'empreinte, autoriser le fichier et signaler le faux positif, sans jamais couper l'antivirus (spec 023).
 

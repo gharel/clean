@@ -1,6 +1,6 @@
 # 036 : régler toutes les entrées de démarrage
 
-- Statut : codée le 8 décembre 2026 (version 0.11.0)
+- Statut : codée le 8 décembre 2026 (version 0.11.0) ; amendée par la spec 038 : les confirmations ne s'ouvrent plus dans une fenêtre, mais dans l'écran
 - Étape : 4 (docs/PLAN.md § 6)
 - Contexte : spec 011 (Démarrage), spec 032 (entrées orphelines), ADR 0016
 
