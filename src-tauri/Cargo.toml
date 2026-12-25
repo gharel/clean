@@ -16,14 +16,14 @@ name = "clean-app"
 path = "src/main.rs"
 
 [build-dependencies]
-tauri-build = { version = "2.6", features = [] }
+tauri-build = { version = "2.8", features = [] }
 
 [dependencies]
 clean-core.workspace = true
 rayon.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-tauri = { version = "2.11", features = [] }
+tauri = { version = "2.13", features = [] }
 # Mise à jour de Clean par GitHub, avec votre accord (ADR 0012) : seul code réseau de l'application.
 # Sans la fonction « zip » : l’installateur .exe est téléchargé tel quel, jamais une archive.
 tauri-plugin-updater = { version = "2", default-features = false, features = ["rustls-tls", "system-proxy"] }

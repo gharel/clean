@@ -7,7 +7,7 @@ version = "0.18.2"
 edition = "2024"
 license = "MIT"
 repository = "https://github.com/gharel/clean"
-rust-version = "1.88"
+rust-version = "1.92"
 
 [workspace.dependencies]
 clean-core = { path = "crates/clean-core" }

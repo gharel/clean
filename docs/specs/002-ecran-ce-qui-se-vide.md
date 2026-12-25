@@ -76,5 +76,5 @@ Codée le 4 décembre 2026. Vérifications 1 à 3 faites ; la 4 (à la main, ave
 - **Écart 1** : la vérification prévoyait `@tauri-apps/api/mocks` ; les tests utilisent plutôt un faux cœur complet (`src/api-simulee.ts`, mode Vite `essai`), qui joue aussi les scénarios de refus et enregistre ce que la fenêtre envoie.
 - **Écart 2** : la progression avance par emplacement (groupe), pas par élément.
 - « Tout le disque » et « Réglages » figurent dans la navigation, désactivés et marqués « Bientôt ».
-- `@tauri-apps/api` est fixé à 2.11.1 : `tauri build` refuse un paquet npm d'une autre version mineure que la crate (2.11.6, dernière version stable).
+- `@tauri-apps/api` est fixé à la version mineure de la crate `tauri` (2.11.1 à l'époque, 2.13 depuis le 25 décembre 2026) : `tauri build` refuse un paquet npm d'une autre version mineure que la crate.
 - Sur ce PC : `tauri build` produit `Clean_0.1.0_x64-setup.exe` (2,2 Mo) ; la vraie fenêtre mesure les 12 emplacements en 6,5 s et enregistre la mesure dans `%LOCALAPPDATA%\Clean`.
