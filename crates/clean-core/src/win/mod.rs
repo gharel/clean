@@ -282,7 +282,7 @@ pub(crate) fn lire_dossier(dossier: &Path, rappel: &mut dyn FnMut(EntreeDossier)
             }
             if nom_large != [u16::from(b'.')] && nom_large != [u16::from(b'.'), u16::from(b'.')] {
                 let modifie = (info.LastWriteTime > FILETIME_1970)
-                    .then(|| ((info.LastWriteTime - FILETIME_1970) / 10_000_000) as u64);
+                    .then_some((info.LastWriteTime.saturating_sub(FILETIME_1970) / 10_000_000) as u64);
                 rappel(EntreeDossier {
                     nom: OsString::from_wide(&nom_large),
                     attributs: info.FileAttributes,
