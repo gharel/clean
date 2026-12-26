@@ -647,7 +647,7 @@ impl Geste {
     /// Le nom de la ligne du journal.
     pub fn nom(self) -> &'static str {
         match self {
-            Geste::PlanEquilibre => "Plan d'alimentation",
+            Geste::PlanEquilibre => "Plan d’alimentation",
             Geste::ReactiverTrim => "TRIM du SSD",
             Geste::AnalyseDefender => "Analyse de Microsoft Defender",
         }
@@ -667,11 +667,11 @@ impl Geste {
         match self {
             Geste::PlanEquilibre => {
                 "Clean active le plan Équilibré, livré avec Windows. Votre plan actuel reste installé\u{a0}: \
-                 vous pouvez le reprendre dans les options d'alimentation."
+                 vous pouvez le reprendre dans les options d’alimentation."
             }
             Geste::ReactiverTrim => {
-                "Windows signale de nouveau au SSD les blocs libérés, ce qui l'aide à garder sa vitesse. \
-                 Rien n'est effacé, et TRIM peut être coupé de nouveau (la même commande, avec 1 au lieu de 0)."
+                "Windows signale de nouveau au SSD les blocs libérés, ce qui l’aide à garder sa vitesse. \
+                 Rien n’est effacé, et TRIM peut être coupé de nouveau (la même commande, avec 1 au lieu de 0)."
             }
             Geste::AnalyseDefender => {
                 "Microsoft Defender analyse les emplacements où se cachent le plus souvent les logiciels malveillants, \
@@ -814,7 +814,7 @@ fn pourcent(part: u64, total: u64) -> u64 {
 
 fn anciennete(secondes: u64) -> String {
     match secondes {
-        s if s < 3600 => "moins d'une heure".to_string(),
+        s if s < 3600 => "moins d’une heure".to_string(),
         s if s < 2 * JOUR => pluriel(s / 3600, "heure", "heures"),
         s => pluriel(s / JOUR, "jour", "jours"),
     }
@@ -835,7 +835,7 @@ fn redemarrage(r: &Releve) -> Constat {
     c.valeur = format!("Dernier démarrage il y a {}.", anciennete(depuis));
     let mut phrases = Vec::new();
     if attendu {
-        phrases.push("Des mises à jour de Windows s'appliqueront au prochain redémarrage.");
+        phrases.push("Des mises à jour de Windows s’appliqueront au prochain redémarrage.");
         c.action = Some(Action { libelle: "Ouvrir Windows Update", outil: "windows-update-accueil" });
     } else if ancien {
         phrases.push("Un redémarrage remet Windows à zéro et applique les changements en attente.");
@@ -878,7 +878,7 @@ fn memoire(r: &Releve) -> Constat {
     if part >= MEMOIRE_PLEINE && libre < MEMOIRE_DISPONIBLE {
         c.verdict = Verdict::ARegler;
         c.phrase = "Quand la mémoire est pleine, Windows déplace des données sur le disque et tout ralentit\u{a0}: \
-                    fermez les programmes dont vous n'avez pas besoin."
+                    fermez les programmes dont vous n’avez pas besoin."
             .into();
         if totale <= MEMOIRE_MODESTE {
             c.phrase.push_str(" Si votre modèle le permet, ajouter de la mémoire est le gain le plus net.");
@@ -889,14 +889,14 @@ fn memoire(r: &Releve) -> Constat {
     let mut phrases = vec![std::mem::take(&mut c.phrase)];
     if let Some((charge, limite)) = r.validee {
         c.valeur.push_str(&format!(
-            " Mémoire réservée par les programmes, fichier d'échange compris\u{a0}: {} sur {}.",
+            " Mémoire réservée par les programmes, fichier d’échange compris\u{a0}: {} sur {}.",
             format::taille(charge),
             format::taille(limite)
         ));
         if pourcent(charge, limite) >= VALIDEE_PLEINE {
             c.verdict = Verdict::ARegler;
             phrases.push(
-                "Les programmes ont réservé presque toute la mémoire que Windows peut donner\u{a0}: au-delà, des programmes se ferment. Fermez ceux dont vous n'avez pas besoin\u{a0}; laissez Windows gérer la taille du fichier d'échange."
+                "Les programmes ont réservé presque toute la mémoire que Windows peut donner\u{a0}: au-delà, des programmes se ferment. Fermez ceux dont vous n’avez pas besoin\u{a0}; laissez Windows gérer la taille du fichier d’échange."
                     .into(),
             );
         }
@@ -961,7 +961,7 @@ fn processeur(r: &Releve) -> Constat {
             "Analyse ou mise à jour de Windows en cours\u{a0}: laissez-la finir.".to_string()
         } else {
             format!(
-                "{} occupait {}\u{a0}% du processeur pendant la mesure\u{a0}; s'il continue, regardez-le dans le Gestionnaire des tâches.",
+                "{} occupait {}\u{a0}% du processeur pendant la mesure\u{a0}; s’il continue, regardez-le dans le Gestionnaire des tâches.",
                 premier.nom,
                 premier.processeur.round() as u64
             )
@@ -1006,7 +1006,7 @@ fn disque(r: &Releve, x: &Externes) -> Constat {
     });
     if *libre < PLACE_MINIMUM || (part < PLACE_POURCENT && *libre < PLACE_PLAFOND) {
         c.verdict = Verdict::ARegler;
-        c.phrase = "Windows a besoin de place pour ses mises à jour et son fichier d'échange.".into();
+        c.phrase = "Windows a besoin de place pour ses mises à jour et son fichier d’échange.".into();
         c.action = Some(Action { libelle: "Ouvrir le nettoyage", outil: "ecran:vider" });
     } else if ssd(r) == Some(false) {
         c.verdict = Verdict::AVousDeVoir;
@@ -1040,7 +1040,7 @@ fn optimisation_planifiee(r: &Releve, x: &Externes) -> Constat {
     );
     c.action = Some(Action { libelle: "Ouvrir Optimiser les lecteurs", outil: "optimiser-lecteurs" });
     let Some((etat, derniere)) = &r.optimisation else {
-        c.valeur = "État de l'optimisation planifiée non communiqué par Windows.".into();
+        c.valeur = "État de l’optimisation planifiée non communiqué par Windows.".into();
         return c;
     };
     let date = match derniere {
@@ -1049,21 +1049,21 @@ fn optimisation_planifiee(r: &Releve, x: &Externes) -> Constat {
     };
     match etat.as_str() {
         "disabled" | "1" => {
-            c.valeur = format!("L'optimisation planifiée de Windows est arrêtée.{date}");
+            c.valeur = format!("L’optimisation planifiée de Windows est arrêtée.{date}");
             if ssd(r) == Some(false) {
                 c.verdict = Verdict::ARegler;
                 c.phrase = "Sur un disque dur, les fichiers se fragmentent avec le temps.".into();
             } else {
                 c.verdict = Verdict::AVousDeVoir;
                 c.phrase =
-                    "Sur un SSD, l'effet est faible\u{a0}: Windows envoie déjà le TRIM à chaque suppression.".into();
+                    "Sur un SSD, l’effet est faible\u{a0}: Windows envoie déjà le TRIM à chaque suppression.".into();
             }
         }
         "ready" | "running" | "queued" | "2" | "3" | "4" => {
             c.verdict = Verdict::EnOrdre;
-            c.valeur = format!("L'optimisation planifiée de Windows est active.{date}");
+            c.valeur = format!("L’optimisation planifiée de Windows est active.{date}");
         }
-        _ => c.valeur = "État de l'optimisation planifiée non reconnu.".into(),
+        _ => c.valeur = "État de l’optimisation planifiée non reconnu.".into(),
     }
     c
 }
@@ -1083,12 +1083,12 @@ const PLAN_OPTIMALES: &str = "e9a42b02-d5df-448d-aa00-03f14749eb61";
 fn mode(a: &Alimentation, branche: bool) -> Option<(&'static str, bool)> {
     match a.plan.as_deref()? {
         PLAN_PERFORMANCES | PLAN_OPTIMALES => Some(("Performances", false)),
-        PLAN_ECONOMIE => Some(("Économie d'énergie", true)),
+        PLAN_ECONOMIE => Some(("Économie d’énergie", true)),
         PLAN_EQUILIBRE => {
             let curseur = if branche { a.secteur.as_deref() } else { a.batterie.as_deref() };
             match curseur {
                 None | Some(MODE_EQUILIBRE | MODE_PERFORMANCES_ACCRUES) => Some(("Équilibré", false)),
-                Some(MODE_EFFICACITE) => Some(("Économie d'énergie", true)),
+                Some(MODE_EFFICACITE) => Some(("Économie d’énergie", true)),
                 Some(MODE_PERFORMANCES) => Some(("Performances", false)),
                 Some(_) => None,
             }
@@ -1105,16 +1105,16 @@ fn bride(p: (u32, u32)) -> bool {
 fn alimentation(r: &Releve) -> Constat {
     let mut c = constat(
         "alimentation",
-        "Mode d'alimentation",
-        "À régler quand le plan actif bride le processeur sur secteur (état maximal sous 100\u{a0}%, ou boost coupé)\u{a0}; à vous de voir quand le PC est branché en mode d'économie ou avec l'économiseur d'énergie.",
+        "Mode d’alimentation",
+        "À régler quand le plan actif bride le processeur sur secteur (état maximal sous 100\u{a0}%, ou boost coupé)\u{a0}; à vous de voir quand le PC est branché en mode d’économie ou avec l’économiseur d’énergie.",
     );
     c.action = Some(Action { libelle: "Ouvrir Alimentation", outil: "alimentation" });
     let (Some(a), Some(branche)) = (&r.alimentation, r.branche) else {
-        c.valeur = "Mode d'alimentation non communiqué par Windows.".into();
+        c.valeur = "Mode d’alimentation non communiqué par Windows.".into();
         return c;
     };
     if a.plan.is_none() {
-        c.valeur = "Mode d'alimentation non communiqué par Windows.".into();
+        c.valeur = "Mode d’alimentation non communiqué par Windows.".into();
         return c;
     }
     let source = if branche { "sur secteur" } else { "sur batterie" };
@@ -1132,7 +1132,7 @@ fn alimentation(r: &Releve) -> Constat {
             _ => "boost coupé".to_string(),
         };
         phrases.push(format!(
-            "Le plan actif limite le processeur sur secteur ({detail})\u{a0}: c'est souvent un reste d'un «\u{a0}optimiseur\u{a0}» de batterie."
+            "Le plan actif limite le processeur sur secteur ({detail})\u{a0}: c’est souvent un reste d’un «\u{a0}optimiseur\u{a0}» de batterie."
         ));
         let deja_equilibre = a.plan.as_deref() == Some(PLAN_EQUILIBRE);
         if !deja_equilibre && r.equilibre_processeur.is_some_and(|e| !bride(e)) {
@@ -1140,20 +1140,20 @@ fn alimentation(r: &Releve) -> Constat {
             c.geste = Some(Geste::PlanEquilibre.into());
         } else {
             phrases.push(
-                "Dans les options d'alimentation, «\u{a0}Modifier les paramètres du mode\u{a0}» puis «\u{a0}Rétablir les paramètres par défaut de ce mode\u{a0}»."
+                "Dans les options d’alimentation, «\u{a0}Modifier les paramètres du mode\u{a0}» puis «\u{a0}Rétablir les paramètres par défaut de ce mode\u{a0}»."
                     .into(),
             );
-            c.action = Some(Action { libelle: "Ouvrir les options d'alimentation", outil: "options-alimentation" });
+            c.action = Some(Action { libelle: "Ouvrir les options d’alimentation", outil: "options-alimentation" });
         }
     } else if mode.is_none() {
         c.valeur.push_str(" Il ne bride pas le processeur sur secteur.");
         if r.plan_processeur.is_none() {
-            c.valeur = "Mode d'alimentation du fabricant ou personnalisé\u{a0}: Clean ne sait pas le juger.".into();
+            c.valeur = "Mode d’alimentation du fabricant ou personnalisé\u{a0}: Clean ne sait pas le juger.".into();
         }
     }
     if let Some((_, true)) = mode.filter(|_| branche) {
         c.verdict = pire(c.verdict, Verdict::AVousDeVoir);
-        phrases.push("Branché, ce mode bride le processeur pour économiser l'énergie.".into());
+        phrases.push("Branché, ce mode bride le processeur pour économiser l’énergie.".into());
         if a.plan.as_deref() == Some(PLAN_ECONOMIE) && r.equilibre_processeur.is_some_and(|e| !bride(e)) {
             c.geste = Some(Geste::PlanEquilibre.into());
         }
@@ -1161,7 +1161,7 @@ fn alimentation(r: &Releve) -> Constat {
     if branche && r.economiseur == Some(true) {
         c.verdict = pire(c.verdict, Verdict::AVousDeVoir);
         phrases.push(
-            "L'économiseur d'énergie est actif sur secteur\u{a0}: il réduit le travail en arrière-plan et la luminosité."
+            "L’économiseur d’énergie est actif sur secteur\u{a0}: il réduit le travail en arrière-plan et la luminosité."
                 .into(),
         );
     }
@@ -1176,7 +1176,7 @@ fn bridage(r: &Releve) -> Constat {
     let mut c = constat(
         "bridage",
         "Bridage du processeur",
-        "À vous de voir à partir de 5\u{a0}signalements en 7\u{a0}jours, PC branché. Clean n'affirme jamais une surchauffe\u{a0}: Windows ne donne pas la température de façon fiable.",
+        "À vous de voir à partir de 5\u{a0}signalements en 7\u{a0}jours, PC branché. Clean n’affirme jamais une surchauffe\u{a0}: Windows ne donne pas la température de façon fiable.",
     );
     let Some(n) = r.bridages else {
         c.valeur = "Bridages du processeur non communiqués par Windows.".into();
@@ -1192,7 +1192,7 @@ fn bridage(r: &Releve) -> Constat {
     };
     if n >= BRIDAGES && r.branche != Some(false) {
         c.verdict = Verdict::AVousDeVoir;
-        c.phrase = "Le micrologiciel limite la vitesse du processeur, souvent à cause de la chaleur ou d'un chargeur trop faible\u{a0}: dégagez les aérations, choisissez le mode de refroidissement «\u{a0}performances\u{a0}» de l'outil du fabricant, branchez le chargeur d'origine."
+        c.phrase = "Le micrologiciel limite la vitesse du processeur, souvent à cause de la chaleur ou d’un chargeur trop faible\u{a0}: dégagez les aérations, choisissez le mode de refroidissement «\u{a0}performances\u{a0}» de l’outil du fabricant, branchez le chargeur d’origine."
             .into();
     } else {
         c.verdict = Verdict::EnOrdre;
@@ -1203,12 +1203,12 @@ fn bridage(r: &Releve) -> Constat {
 fn echange(r: &Releve) -> Constat {
     let mut c = constat(
         "echange",
-        "Fichier d'échange",
-        "À régler sans fichier d'échange (à vous de voir avec 32\u{a0}Go de mémoire ou plus), ou quand le pic atteint 90\u{a0}% d'une taille fixe.",
+        "Fichier d’échange",
+        "À régler sans fichier d’échange (à vous de voir avec 32\u{a0}Go de mémoire ou plus), ou quand le pic atteint 90\u{a0}% d’une taille fixe.",
     );
     c.action = Some(Action { libelle: "Ouvrir les options de performances", outil: "options-performances" });
     let Some(fichiers) = &r.echanges else {
-        c.valeur = "Fichier d'échange non communiqué par Windows.".into();
+        c.valeur = "Fichier d’échange non communiqué par Windows.".into();
         return c;
     };
     let taille: u64 = fichiers.iter().map(|f| f.0).sum();
@@ -1219,20 +1219,20 @@ fn echange(r: &Releve) -> Constat {
         && r.echanges_fixes.as_ref().is_some_and(|f| !f.is_empty() && f.iter().all(|&(i, m)| i > 0 && i == m));
     if r.echange_auto == Some(true) || (!fichiers.is_empty() && !fixe) {
         c.verdict = Verdict::EnOrdre;
-        c.valeur = "Géré par Windows, qui l'agrandit au besoin.".into();
+        c.valeur = "Géré par Windows, qui l’agrandit au besoin.".into();
     } else if fichiers.is_empty() {
         // Aucun fichier en service : on ne le dit que si la déclaration est vide aussi.
         if r.echanges_declares.as_ref().is_some_and(Vec::is_empty) {
-            c.valeur = "Aucun fichier d'échange.".into();
+            c.valeur = "Aucun fichier d’échange.".into();
             c.phrase =
-                "Sans fichier d'échange, un programme peut se fermer d'un coup quand la mémoire est pleine.".into();
+                "Sans fichier d’échange, un programme peut se fermer d’un coup quand la mémoire est pleine.".into();
             c.verdict = if r.memoire_totale.is_some_and(|t| t >= MEMOIRE_GRANDE) {
                 Verdict::AVousDeVoir
             } else {
                 Verdict::ARegler
             };
         } else {
-            c.valeur = "Fichier d'échange déclaré mais pas en service\u{a0}: Clean ne sait pas le juger.".into();
+            c.valeur = "Fichier d’échange déclaré mais pas en service\u{a0}: Clean ne sait pas le juger.".into();
         }
     } else {
         c.valeur = format!("Taille fixe de {}, pic à {}.", format::taille(taille), format::taille(pic));
@@ -1240,7 +1240,7 @@ fn echange(r: &Releve) -> Constat {
         if pourcent(pic, taille) >= ECHANGE_PLEIN {
             c.verdict = Verdict::ARegler;
             c.phrase =
-                "Le fichier d'échange est presque plein à son pic\u{a0}: laissez Windows gérer sa taille.".into();
+                "Le fichier d’échange est presque plein à son pic\u{a0}: laissez Windows gérer sa taille.".into();
         } else {
             c.verdict = Verdict::EnOrdre;
         }
@@ -1261,7 +1261,7 @@ fn antivirus(r: &Releve, x: &Externes) -> Constat {
     let mut c = constat(
         "antivirus",
         "Antivirus",
-        "À régler sans antivirus actif, avec plusieurs antivirus actifs, ou avec des définitions de Microsoft Defender de plus de 7\u{a0}jours\u{a0}; à vous de voir si l'un d'eux n'a plus donné signe de vie depuis 30\u{a0}jours, ou sans analyse rapide de Defender depuis 14\u{a0}jours.",
+        "À régler sans antivirus actif, avec plusieurs antivirus actifs, ou avec des définitions de Microsoft Defender de plus de 7\u{a0}jours\u{a0}; à vous de voir si l’un d’eux n’a plus donné signe de vie depuis 30\u{a0}jours, ou sans analyse rapide de Defender depuis 14\u{a0}jours.",
     );
     c.action = Some(Action { libelle: "Ouvrir Sécurité Windows", outil: "securite" });
     let Some(liste) = &r.antivirus else {
@@ -1295,14 +1295,14 @@ fn antivirus(r: &Releve, x: &Externes) -> Constat {
                 c.verdict = Verdict::AVousDeVoir;
                 let date = m.vu.map(|vu| format::date(vu, x.decalage)).unwrap_or_default();
                 c.phrase = format!(
-                    "{} n'a plus donné signe de vie depuis le {date}\u{a0}: c'est peut-être un reste de désinstallation. \
-                     Vérifiez dans Programmes, ou avec l'outil de retrait de son éditeur.",
+                    "{} n’a plus donné signe de vie depuis le {date}\u{a0}: c’est peut-être un reste de désinstallation. \
+                     Vérifiez dans Programmes, ou avec l’outil de retrait de son éditeur.",
                     m.nom
                 );
             } else {
                 c.verdict = Verdict::ARegler;
-                c.phrase = "Deux antivirus qui surveillent en même temps se gênent. Si l'un ne vous sert plus, \
-                            désinstallez-le dans Programmes ou avec l'outil de retrait de son éditeur."
+                c.phrase = "Deux antivirus qui surveillent en même temps se gênent. Si l’un ne vous sert plus, \
+                            désinstallez-le dans Programmes ou avec l’outil de retrait de son éditeur."
                     .into();
             }
         }
@@ -1321,7 +1321,7 @@ fn antivirus(r: &Releve, x: &Externes) -> Constat {
         } else if let Some(j) = r.defender_analyse.filter(|&j| j >= ANALYSE_ANCIENNE) {
             c.verdict = pire(c.verdict, Verdict::AVousDeVoir);
             c.phrase = if j >= JAMAIS {
-                "Microsoft Defender n'a jamais fait d'analyse rapide.".into()
+                "Microsoft Defender n’a jamais fait d’analyse rapide.".into()
             } else {
                 format!("Dernière analyse rapide de Microsoft Defender il y a {}.", pluriel(j, "jour", "jours"))
             };
@@ -1335,7 +1335,7 @@ fn demarrage(r: &Releve, x: &Externes) -> Constat {
     let mut c = constat(
         "demarrage",
         "Démarrage",
-        "À vous de voir dès qu'un programme désactivable se lance à l'ouverture de session.",
+        "À vous de voir dès qu’un programme désactivable se lance à l’ouverture de session.",
     );
     c.action = Some(Action { libelle: "Ouvrir Démarrage", outil: "ecran:demarrage" });
     let Some(n) = x.desactivables else {
@@ -1345,18 +1345,18 @@ fn demarrage(r: &Releve, x: &Externes) -> Constat {
     if n > 0 {
         c.verdict = Verdict::AVousDeVoir;
         c.valeur = format!(
-            "{} {} à l'ouverture de session.",
+            "{} {} à l’ouverture de session.",
             pluriel(n as u64, "programme désactivable", "programmes désactivables"),
             if n > 1 { "se lancent" } else { "se lance" }
         );
-        c.phrase = "Ils peuvent retarder l'affichage du bureau et occuper de la mémoire toute la journée.".into();
+        c.phrase = "Ils peuvent retarder l’affichage du bureau et occuper de la mémoire toute la journée.".into();
     } else {
         c.verdict = Verdict::EnOrdre;
-        c.valeur = "Aucun programme désactivable ne se lance à l'ouverture de session.".into();
+        c.valeur = "Aucun programme désactivable ne se lance à l’ouverture de session.".into();
     }
     if let Some(s) = r.services_tiers.filter(|&s| s > 0) {
         let services = format!(
-            "{} d'autres éditeurs {} aussi avec Windows\u{a0}; Clean ne coupe jamais un service.",
+            "{} d’autres éditeurs {} aussi avec Windows\u{a0}; Clean ne coupe jamais un service.",
             pluriel(s, "service", "services"),
             if s > 1 { "démarrent" } else { "démarre" }
         );
@@ -1369,7 +1369,7 @@ fn plantages(r: &Releve) -> Constat {
     let mut c = constat(
         "plantages",
         "Plantages et blocages",
-        "À vous de voir dès qu'un programme plante ou se fige 3\u{a0}fois en 30\u{a0}jours, dès qu'un écran bleu est noté, ou à partir de 3\u{a0}arrêts inattendus.",
+        "À vous de voir dès qu’un programme plante ou se fige 3\u{a0}fois en 30\u{a0}jours, dès qu’un écran bleu est noté, ou à partir de 3\u{a0}arrêts inattendus.",
     );
     c.action = Some(Action { libelle: "Ouvrir le Moniteur de fiabilité", outil: "fiabilite" });
     let Some(p) = &r.plantages else {
@@ -1398,12 +1398,12 @@ fn plantages(r: &Releve) -> Constat {
     let mut phrases = Vec::new();
     if bleus > 0 {
         phrases.push(
-            "Un écran bleu vient le plus souvent d'un pilote ou du matériel\u{a0}: le Moniteur de fiabilité dit lequel\u{a0}; les pilotes se mettent à jour par Windows Update.".to_string(),
+            "Un écran bleu vient le plus souvent d’un pilote ou du matériel\u{a0}: le Moniteur de fiabilité dit lequel\u{a0}; les pilotes se mettent à jour par Windows Update.".to_string(),
         );
     }
     if arrets >= ARRETS_INATTENDUS {
         phrases.push(
-            "Un arrêt inattendu vient d'une coupure de courant, du bouton d'alimentation maintenu, d'une batterie vide ou d'un plantage.".to_string(),
+            "Un arrêt inattendu vient d’une coupure de courant, du bouton d’alimentation maintenu, d’une batterie vide ou d’un plantage.".to_string(),
         );
     }
     let frequents: Vec<String> = p
@@ -1427,7 +1427,7 @@ fn materiel(r: &Releve) -> Constat {
     let mut c = constat(
         "materiel",
         "Mémoire installée et BIOS",
-        "À vous de voir quand plus de 25\u{a0}% de la mémoire installée échappe à Windows. Vitesse de la mémoire et date du BIOS montrées sans verdict\u{a0}: Windows ne permet pas d'en juger.",
+        "À vous de voir quand plus de 25\u{a0}% de la mémoire installée échappe à Windows. Vitesse de la mémoire et date du BIOS montrées sans verdict\u{a0}: Windows ne permet pas d’en juger.",
     );
     let Some(installee) = r.memoire_installee else {
         c.valeur = "Mémoire installée non communiquée par Windows.".into();
@@ -1457,7 +1457,7 @@ fn materiel(r: &Releve) -> Constat {
     if pourcent(cachee, installee) >= MEMOIRE_CACHEE {
         c.verdict = Verdict::AVousDeVoir;
         c.phrase = format!(
-            "{} de mémoire échappent à Windows\u{a0}: l'option «\u{a0}Mémoire maximale\u{a0}» de msconfig (onglet Démarrage, Options avancées) ou le BIOS la réserve. Si ce n'est pas voulu, décochez cette option.",
+            "{} de mémoire échappent à Windows\u{a0}: l’option «\u{a0}Mémoire maximale\u{a0}» de msconfig (onglet Démarrage, Options avancées) ou le BIOS la réserve. Si ce n’est pas voulu, décochez cette option.",
             format::taille(cachee)
         );
         c.action = Some(Action { libelle: "Ouvrir la configuration du système", outil: "msconfig" });
@@ -1479,7 +1479,7 @@ fn affichage(r: &Releve) -> Constat {
     let mut c = constat(
         "affichage",
         "Carte graphique et écran",
-        "À régler avec le pilote d'affichage de base de Microsoft\u{a0}; à vous de voir quand un écran qui accepte 75\u{a0}Hz ou plus tourne en dessous.",
+        "À régler avec le pilote d’affichage de base de Microsoft\u{a0}; à vous de voir quand un écran qui accepte 75\u{a0}Hz ou plus tourne en dessous.",
     );
     let Some(cartes) = r.affichage.as_ref().filter(|c| !c.is_empty()) else {
         c.valeur = "Cartes graphiques non communiquées par Windows.".into();
@@ -1487,7 +1487,7 @@ fn affichage(r: &Releve) -> Constat {
     };
     if let Some(base) = cartes.iter().find(|a| a.base) {
         c.verdict = Verdict::ARegler;
-        c.valeur = format!("{}\u{a0}: pilote d'affichage de base de Microsoft.", base.nom);
+        c.valeur = format!("{}\u{a0}: pilote d’affichage de base de Microsoft.", base.nom);
         c.phrase = "Sans le pilote de la carte graphique, Windows dessine tout au processeur\u{a0}: installez-le par les mises à jour facultatives de Windows Update, ou depuis le site du fabricant du PC."
             .into();
         c.action =
@@ -1511,10 +1511,10 @@ fn affichage(r: &Releve) -> Constat {
     if let Some(lent) = ecrans.iter().find(|a| a.maximale >= FREQUENCE_RAPIDE && a.frequence < a.maximale) {
         c.verdict = Verdict::AVousDeVoir;
         c.phrase = format!(
-            "L'écran relié à {} tourne à {}\u{a0}Hz alors que la carte annonce {}\u{a0}Hz\u{a0}: si votre écran l'accepte, choisissez la fréquence la plus haute dans les paramètres d'affichage avancés.",
+            "L’écran relié à {} tourne à {}\u{a0}Hz alors que la carte annonce {}\u{a0}Hz\u{a0}: si votre écran l’accepte, choisissez la fréquence la plus haute dans les paramètres d’affichage avancés.",
             lent.nom, lent.frequence, lent.maximale
         );
-        c.action = Some(Action { libelle: "Ouvrir l'affichage avancé", outil: "affichage-avance" });
+        c.action = Some(Action { libelle: "Ouvrir l’affichage avancé", outil: "affichage-avance" });
     }
     c
 }
@@ -1539,7 +1539,7 @@ fn peripheriques(r: &Releve) -> Constat {
     let mut c = constat(
         "peripheriques",
         "Périphériques",
-        "À vous de voir dès qu'un périphérique branché signale une erreur à Windows (sauf un périphérique désactivé par vous).",
+        "À vous de voir dès qu’un périphérique branché signale une erreur à Windows (sauf un périphérique désactivé par vous).",
     );
     c.action =
         Some(Action { libelle: "Ouvrir le Gestionnaire de périphériques", outil: "gestionnaire-peripheriques" });
@@ -1564,7 +1564,7 @@ fn peripheriques(r: &Releve) -> Constat {
             .collect::<Vec<_>>()
             .join(", ")
     );
-    c.phrase = "Une mise à jour du pilote par Windows Update corrige souvent l'erreur\u{a0}; le Gestionnaire de périphériques en dit plus."
+    c.phrase = "Une mise à jour du pilote par Windows Update corrige souvent l’erreur\u{a0}; le Gestionnaire de périphériques en dit plus."
         .into();
     c
 }
@@ -1573,7 +1573,7 @@ fn erreurs_disque(r: &Releve) -> Constat {
     let mut c = constat(
         "erreurs-disque",
         "Erreurs des disques",
-        "À vous de voir dès qu'une erreur ou un réessai de disque est noté par Windows en 30\u{a0}jours.",
+        "À vous de voir dès qu’une erreur ou un réessai de disque est noté par Windows en 30\u{a0}jours.",
     );
     let Some(n) = r.erreurs_disque else {
         c.valeur = "Journal des disques non lu.".into();
@@ -1588,7 +1588,7 @@ fn erreurs_disque(r: &Releve) -> Constat {
             "{} en 30\u{a0}jours.",
             pluriel(n, "erreur ou réessai de disque noté", "erreurs ou réessais de disque notés")
         );
-        c.phrase = "Sauvegardez vos fichiers\u{a0}: des erreurs répétées annoncent souvent un disque qui faiblit, et chaque réessai fige le PC quelques secondes. L'état de chaque disque est dans les Paramètres."
+        c.phrase = "Sauvegardez vos fichiers\u{a0}: des erreurs répétées annoncent souvent un disque qui faiblit, et chaque réessai fige le PC quelques secondes. L’état de chaque disque est dans les Paramètres."
             .into();
         c.action = Some(Action { libelle: "Ouvrir Disques et volumes", outil: "disques-volumes" });
     }
@@ -1599,7 +1599,7 @@ fn demarrage_windows(r: &Releve) -> Constat {
     let mut c = constat(
         "demarrage-windows",
         "Démarrage et arrêt de Windows",
-        "À régler quand le fichier d'échange est effacé à chaque arrêt\u{a0}; à vous de voir à partir de 15\u{a0}s passées dans le BIOS, ou avec un lecteur réseau injoignable.",
+        "À régler quand le fichier d’échange est effacé à chaque arrêt\u{a0}; à vous de voir à partir de 15\u{a0}s passées dans le BIOS, ou avec un lecteur réseau injoignable.",
     );
     if r.temps_bios.is_none() && r.type_demarrage.is_none() && r.efface_echange.is_none() {
         c.valeur = "Démarrage de Windows non communiqué.".into();
@@ -1620,19 +1620,19 @@ fn demarrage_windows(r: &Releve) -> Constat {
     let mut phrases = Vec::new();
     if r.efface_echange == Some(true) {
         c.verdict = Verdict::ARegler;
-        phrases.push("Windows efface le fichier d'échange à chaque arrêt, ce qui allonge l'arrêt de plusieurs minutes\u{a0}: c'est souvent un reste d'un «\u{a0}optimiseur\u{a0}». Le réglage est dans la stratégie de sécurité locale («\u{a0}Arrêt\u{a0}: effacer le fichier d'échange de mémoire virtuelle\u{a0}»).".to_string());
+        phrases.push("Windows efface le fichier d’échange à chaque arrêt, ce qui allonge l’arrêt de plusieurs minutes\u{a0}: c’est souvent un reste d’un «\u{a0}optimiseur\u{a0}». Le réglage est dans la stratégie de sécurité locale («\u{a0}Arrêt\u{a0}: effacer le fichier d’échange de mémoire virtuelle\u{a0}»).".to_string());
     }
     if let Some(ms) = r.temps_bios.filter(|&ms| ms >= TEMPS_BIOS) {
         c.verdict = pire(c.verdict, Verdict::AVousDeVoir);
         phrases.push(format!(
-            "Le BIOS met {}\u{a0}s avant de lancer Windows\u{a0}: l'option «\u{a0}Fast Boot\u{a0}» du BIOS et des périphériques USB débranchés le raccourcissent.",
+            "Le BIOS met {}\u{a0}s avant de lancer Windows\u{a0}: l’option «\u{a0}Fast Boot\u{a0}» du BIOS et des périphériques USB débranchés le raccourcissent.",
             ms / 1000
         ));
     }
     if let Some(n) = r.lecteurs_injoignables.filter(|&n| n > 0) {
         c.verdict = pire(c.verdict, Verdict::AVousDeVoir);
         phrases.push(format!(
-            "{}\u{a0}: l'Explorateur les attend à l'ouverture. Déconnectez ceux qui ne servent plus (clic droit, Déconnecter).",
+            "{}\u{a0}: l’Explorateur les attend à l’ouverture. Déconnectez ceux qui ne servent plus (clic droit, Déconnecter).",
             pluriel(n, "lecteur réseau injoignable", "lecteurs réseau injoignables")
         ));
     }
@@ -1644,7 +1644,7 @@ fn activite(r: &Releve) -> Constat {
     let mut c = constat(
         "activite",
         "Pilotes, disques et graphismes",
-        "Mesuré pendant 3\u{a0}secondes\u{a0}: jamais «\u{a0}À régler\u{a0}»\u{a0}; à vous de voir à partir de 5\u{a0}% du processeur en DPC ou en interruptions, 90\u{a0}% d'activité pour un disque, 50\u{a0}% du processeur graphique pour un programme.",
+        "Mesuré pendant 3\u{a0}secondes\u{a0}: jamais «\u{a0}À régler\u{a0}»\u{a0}; à vous de voir à partir de 5\u{a0}% du processeur en DPC ou en interruptions, 90\u{a0}% d’activité pour un disque, 50\u{a0}% du processeur graphique pour un programme.",
     );
     if r.dpc.is_none() && r.disque_occupe.is_none() && r.gpu.is_none() {
         c.valeur = "Activité des pilotes, des disques et du processeur graphique non communiquée.".into();
@@ -1657,14 +1657,14 @@ fn activite(r: &Releve) -> Constat {
         morceaux.push(format!("Pilotes (DPC et interruptions)\u{a0}: {} du processeur", part(dpc + int)));
         if dpc >= DPC_ELEVES || int >= DPC_ELEVES {
             c.verdict = Verdict::AVousDeVoir;
-            phrases.push("Autant de temps passé dans les pilotes vient souvent d'un pilote réseau, son ou de stockage\u{a0}: saccades, son qui grésille. Mettez les pilotes à jour par Windows Update.".to_string());
+            phrases.push("Autant de temps passé dans les pilotes vient souvent d’un pilote réseau, son ou de stockage\u{a0}: saccades, son qui grésille. Mettez les pilotes à jour par Windows Update.".to_string());
         }
     }
     if let Some((nom, occupe)) = &r.disque_occupe {
         morceaux.push(format!("disque le plus actif ({nom})\u{a0}: {}", part(*occupe)));
         if *occupe >= DISQUE_OCCUPE {
             c.verdict = Verdict::AVousDeVoir;
-            phrases.push("Le disque était presque toujours occupé\u{a0}: l'onglet Disque du Moniteur de ressources dit quel programme le lit ou l'écrit.".to_string());
+            phrases.push("Le disque était presque toujours occupé\u{a0}: l’onglet Disque du Moniteur de ressources dit quel programme le lit ou l’écrit.".to_string());
             c.action = Some(Action { libelle: "Ouvrir le Moniteur de ressources", outil: "moniteur-ressources" });
         }
     }
@@ -1673,7 +1673,7 @@ fn activite(r: &Releve) -> Constat {
         if *gpu >= GPU_OCCUPE {
             c.verdict = Verdict::AVousDeVoir;
             phrases.push(format!(
-                "{nom} occupait le processeur graphique\u{a0}: normal pour un jeu ou un montage vidéo, pas pour un fond d'écran animé."
+                "{nom} occupait le processeur graphique\u{a0}: normal pour un jeu ou un montage vidéo, pas pour un fond d’écran animé."
             ));
         }
     }
@@ -1702,7 +1702,7 @@ fn jeux(r: &Releve) -> Constat {
         morceaux.push(if m { "Mode Jeu actif" } else { "Mode Jeu coupé" });
     }
     if let Some(e) = r.capture {
-        morceaux.push(if e { "enregistrement en continu actif" } else { "pas d'enregistrement en continu" });
+        morceaux.push(if e { "enregistrement en continu actif" } else { "pas d’enregistrement en continu" });
     }
     c.valeur = format!("{}.", morceaux.join(", "));
     c.verdict = Verdict::EnOrdre;
@@ -1761,13 +1761,13 @@ fn reseau(r: &Releve) -> Constat {
     if let Some(l) = liens.iter().find(|l| l.filaire && l.debit > 0 && l.debit <= LIEN_LENT) {
         c.verdict = Verdict::AVousDeVoir;
         phrases.push(format!(
-            "Le câble Ethernet n'est relié qu'à {}\u{a0}: un câble abîmé ou ancien, ou une prise limitée, bride la connexion.",
+            "Le câble Ethernet n’est relié qu’à {}\u{a0}: un câble abîmé ou ancien, ou une prise limitée, bride la connexion.",
             debit(l.debit)
         ));
     }
     if r.proxy == Some(true) {
         c.verdict = Verdict::AVousDeVoir;
-        phrases.push("Un proxy fait passer la navigation par un autre ordinateur\u{a0}: si vous ne l'avez pas réglé vous-même, un logiciel indésirable l'a peut-être fait.".to_string());
+        phrases.push("Un proxy fait passer la navigation par un autre ordinateur\u{a0}: si vous ne l’avez pas réglé vous-même, un logiciel indésirable l’a peut-être fait.".to_string());
         c.action = Some(Action { libelle: "Ouvrir Proxy", outil: "proxy" });
     }
     c.phrase = phrases.join(" ");
@@ -1917,7 +1917,7 @@ mod tests {
         assert_eq!(par_id(&c, "antivirus").valeur, "Antivirus actif\u{a0}: Antivirus Exemple.");
         assert_eq!(par_id(&c, "disque").valeur, "120,0\u{a0}Go libres sur C: (24\u{a0}%), sur un SSD.");
         // Fichier géré par Windows sans `AutomaticManagedPagefile` (taille 0, 0) : pas une taille fixe.
-        assert_eq!(par_id(&c, "echange").valeur, "Géré par Windows, qui l'agrandit au besoin.");
+        assert_eq!(par_id(&c, "echange").valeur, "Géré par Windows, qui l’agrandit au besoin.");
         // Jauges (spec 017) : mémoire et disque mesurés ; rien pour un fichier géré par Windows.
         let jauge = |id: &str| par_id(&c, id).jauge;
         assert_eq!(jauge("disque").map(|j| (j.part, j.seuil)), Some((380.0 / 500.0, Some(1.0 - 50.0 / 500.0))));
@@ -2056,7 +2056,7 @@ mod tests {
         let c = cas(PLAN_EQUILIBRE, MODE_EFFICACITE, "Online");
         assert_eq!(
             (c.verdict, c.valeur.as_str()),
-            (Verdict::AVousDeVoir, "Mode\u{a0}: Économie d'énergie, sur secteur.")
+            (Verdict::AVousDeVoir, "Mode\u{a0}: Économie d’énergie, sur secteur.")
         );
         // Sur batterie en économie : l'usage prévu, en ordre.
         assert_eq!(cas(PLAN_EQUILIBRE, MODE_EQUILIBRE, "Offline").verdict, Verdict::EnOrdre);
@@ -2092,7 +2092,7 @@ mod tests {
             {"nom": "Antivirus B", "etat": 0x41000, "vu": MAINTENANT - 40 * JOUR}
         ]));
         assert_eq!(reste.verdict, Verdict::AVousDeVoir);
-        assert!(reste.phrase.starts_with("Antivirus B n'a plus donné signe de vie"), "{}", reste.phrase);
+        assert!(reste.phrase.starts_with("Antivirus B n’a plus donné signe de vie"), "{}", reste.phrase);
         // Aucun actif : à régler, sauf si Defender dit protéger lui-même.
         assert_eq!(cas(json!([])).verdict, Verdict::EnOrdre, "Defender en temps réel");
         let mut j = avec("antivirus", json!([]));
@@ -2132,7 +2132,7 @@ mod tests {
         assert!(c.action.is_none(), "pas de bouton sans mise à jour en attente, jamais de bouton Redémarrer");
         j["redemarrage_attendu"] = json!(true);
         assert_eq!(redemarrage(&depuis_json(&j)).action.unwrap().outil, "windows-update-accueil");
-        assert_eq!(anciennete(1800), "moins d'une heure");
+        assert_eq!(anciennete(1800), "moins d’une heure");
         assert_eq!(anciennete(5 * 3600), "5\u{a0}heures");
         assert_eq!(anciennete(JOUR * 2), "2\u{a0}jours");
     }
@@ -2151,14 +2151,14 @@ mod tests {
         );
         assert_eq!(valeur("affichage"), "Carte Exemple, écran à 144\u{a0}Hz ; Carte Seconde.");
         assert_eq!(valeur("reseau"), "Wi-Fi relié à 866,7\u{a0}Mb/s.");
-        assert_eq!(valeur("jeux"), "Mode Jeu actif, pas d'enregistrement en continu.");
+        assert_eq!(valeur("jeux"), "Mode Jeu actif, pas d’enregistrement en continu.");
         assert_eq!(valeur("demarrage-windows"), "Dernier démarrage à froid, 4,2\u{a0}s dans le BIOS.");
         assert_eq!(
             valeur("activite"),
             "Pilotes (DPC et interruptions)\u{a0}: 0,7\u{a0}% du processeur, disque le plus actif (0 C:)\u{a0}: 4,0\u{a0}%, processeur graphique\u{a0}: programme-a à 3,5\u{a0}%."
         );
-        assert!(valeur("memoire").contains("fichier d'échange compris\u{a0}: 8,0\u{a0}Go sur 20,0\u{a0}Go."));
-        assert!(par_id(&c, "demarrage").phrase.starts_with("12\u{a0}services d'autres éditeurs démarrent aussi"));
+        assert!(valeur("memoire").contains("fichier d’échange compris\u{a0}: 8,0\u{a0}Go sur 20,0\u{a0}Go."));
+        assert!(par_id(&c, "demarrage").phrase.starts_with("12\u{a0}services d’autres éditeurs démarrent aussi"));
         assert_eq!(
             (part(0.04), part(9.94), part(12.4)),
             ("0,0\u{a0}%".into(), "9,9\u{a0}%".into(), "12\u{a0}%".into())
@@ -2303,7 +2303,7 @@ mod tests {
         let c = defender(14, 0);
         assert_eq!((c.verdict, c.geste.map(|g| g.id)), (Verdict::AVousDeVoir, Some(Geste::AnalyseDefender)));
         assert!(c.phrase.contains("il y a 14\u{a0}jours"));
-        assert_eq!(defender(u32::MAX as u64, 0).phrase, "Microsoft Defender n'a jamais fait d'analyse rapide.");
+        assert_eq!(defender(u32::MAX as u64, 0).phrase, "Microsoft Defender n’a jamais fait d’analyse rapide.");
         let c = defender(2, 7);
         assert_eq!((c.verdict, c.geste.is_none()), (Verdict::ARegler, true));
         assert_eq!(c.action.unwrap().outil, "windows-update-accueil");

@@ -91,7 +91,7 @@ pub enum ErreurLogiciels {
     WingetAbsent,
     #[error("winget {0} est trop ancien : il faut la version 1.6 ou plus")]
     WingetTropAncien(String),
-    #[error("les sources de winget demandent d'accepter leurs conditions")]
+    #[error("les sources de winget demandent d’accepter leurs conditions")]
     ConditionsSources,
     #[error("winget ne répond pas")]
     Delai,
@@ -413,19 +413,19 @@ pub fn ordonner(mut file: Vec<MiseAJour>) -> Vec<MiseAJour> {
 pub fn raison(code: u32) -> Option<&'static str> {
     Some(match code {
         0x8A15_0101 | 0x8A15_0111 | 0x8A15_0103 => "le programme est ouvert : fermez-le puis réessayez",
-        0x8A15_010C => "annulé dans l'installateur ou à l'invite de Windows",
+        0x8A15_010C => "annulé dans l’installateur ou à l’invite de Windows",
         0x8A15_0077 => "authentification annulée",
         0x8A15_0109 | 0x8A15_010A => "redémarrez le PC pour terminer",
-        0x8A15_010B => "l'installateur redémarre le PC",
+        0x8A15_010B => "l’installateur redémarre le PC",
         0x8A15_002B | 0x8A15_004F => "plus de mise à jour applicable",
         0x8A15_0107 => "pas de connexion réseau",
         0x8A15_0105 => "disque plein",
-        0x8A15_0041 => "la licence du programme n'a pas été acceptée",
-        0x8A15_0046 => "les conditions des sources de winget n'ont pas été acceptées",
-        0x8A15_010F | 0x8A15_003A => "bloqué par une stratégie de l'organisation",
-        0x8A15_0068 => "version épinglée dans winget : rien n'est changé",
+        0x8A15_0041 => "la licence du programme n’a pas été acceptée",
+        0x8A15_0046 => "les conditions des sources de winget n’ont pas été acceptées",
+        0x8A15_010F | 0x8A15_003A => "bloqué par une stratégie de l’organisation",
+        0x8A15_0068 => "version épinglée dans winget : rien n’est changé",
         0x8A15_0102 => "une autre installation est en cours",
-        0x8A15_0056 => "l'installateur refuse d'être lancé avec les droits administrateur",
+        0x8A15_0056 => "l’installateur refuse d’être lancé avec les droits administrateur",
         // Paquets MSIX avec un service (spec 025) : Windows exige l'administrateur pour eux.
         0x8007_3D28 => {
             "droits administrateur requis : mettez-le à jour depuis le Microsoft Store, ou lancez Clean en administrateur"
@@ -448,7 +448,7 @@ pub fn issue(code: Option<u32>) -> Issue {
         Some(0) => Issue::Faite,
         Some(c) if redemarrage_necessaire(c) => Issue::RedemarrageNecessaire,
         Some(c) => Issue::Echec { code: Some(c), message: message_echec(c) },
-        None => Issue::Echec { code: None, message: "winget s'est arrêté".into() },
+        None => Issue::Echec { code: None, message: "winget s’est arrêté".into() },
     }
 }
 

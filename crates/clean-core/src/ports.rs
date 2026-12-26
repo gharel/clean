@@ -232,10 +232,10 @@ pub struct Avis {
     pub conseils: Vec<String>,
 }
 
-pub const CONSEIL_ARRETER: &str = "Pour l'arrêter tout de suite : Gestionnaire des tâches, onglet Détails, clic droit sur le programme, Fin de tâche. Clean ne ferme jamais un programme de force.";
+pub const CONSEIL_ARRETER: &str = "Pour l’arrêter tout de suite : Gestionnaire des tâches, onglet Détails, clic droit sur le programme, Fin de tâche. Clean ne ferme jamais un programme de force.";
 pub const CONSEIL_INCONNU: &str = "Vérifiez que vous reconnaissez ce programme et son éditeur ; si vous ne vous en servez pas, désinstallez-le depuis Programmes.";
 pub const CONSEIL_LOCAL: &str =
-    "Relancez-le pour n'écouter que 127.0.0.1 (souvent l'option --host 127.0.0.1) : seul ce PC pourra s'y connecter.";
+    "Relancez-le pour n’écouter que 127.0.0.1 (souvent l’option --host 127.0.0.1) : seul ce PC pourra s’y connecter.";
 
 /// L'avis sur une écoute, d'après le catalogue (spec 037). Jamais « dangereux » : « À vérifier ».
 pub fn avis(e: &Ecoute, c: &Catalogue) -> Avis {
@@ -275,7 +275,7 @@ pub fn avis(e: &Ecoute, c: &Catalogue) -> Avis {
         Some(g) if g.genre == GenreProgramme::Developpement && e.reseau => fait(
             Verdict::AVerifier,
             "Serveur de développement ouvert au réseau",
-            &format!("{} Les autres appareils du réseau peuvent s'y connecter.", g.explication),
+            &format!("{} Les autres appareils du réseau peuvent s’y connecter.", g.explication),
             vec![
                 CONSEIL_LOCAL.into(),
                 "Arrêtez-le quand vous ne vous en servez plus (Ctrl+C dans son terminal).".into(),
@@ -284,20 +284,20 @@ pub fn avis(e: &Ecoute, c: &Catalogue) -> Avis {
         Some(g) if g.genre == GenreProgramme::Developpement => fait(
             Verdict::Attendu,
             "Serveur de développement",
-            &format!("{} Seul ce PC peut s'y connecter.", g.explication),
+            &format!("{} Seul ce PC peut s’y connecter.", g.explication),
             Vec::new(),
         ),
         Some(g) => fait(Verdict::Attendu, &g.nom, &g.explication, Vec::new()),
         None if !e.reseau => fait(
             Verdict::Attendu,
             port.map_or("Écoute locale", |p| p.nom.as_str()),
-            "Limité à ce PC : seuls les programmes de ce PC peuvent s'y connecter.",
+            "Limité à ce PC : seuls les programmes de ce PC peuvent s’y connecter.",
             Vec::new(),
         ),
         None => fait(
             Verdict::AVerifier,
             "Programme ouvert au réseau",
-            "Clean ne connaît pas ce programme : les autres appareils du réseau peuvent s'y connecter.",
+            "Clean ne connaît pas ce programme : les autres appareils du réseau peuvent s’y connecter.",
             vec![CONSEIL_INCONNU.into(), CONSEIL_ARRETER.into()],
         ),
     }

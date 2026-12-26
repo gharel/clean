@@ -65,12 +65,12 @@ pub fn faire(g: Geste) -> Result<String, String> {
 fn plan_equilibre() -> Result<String, String> {
     let avant = win::alimentation::plan_actif();
     win::alimentation::activer(&PLAN_EQUILIBRE)
-        .map_err(|e| format!("Windows a refusé de changer de plan ({e})\u{a0}: rien n'a changé."))?;
+        .map_err(|e| format!("Windows a refusé de changer de plan ({e})\u{a0}: rien n’a changé."))?;
     if win::alimentation::plan_actif() != Some(PLAN_EQUILIBRE) {
-        return Err("Le plan actif n'a pas changé.".into());
+        return Err("Le plan actif n’a pas changé.".into());
     }
     Ok(if avant.is_some_and(|p| p != PLAN_EQUILIBRE) {
-        "Plan Équilibré activé. L'ancien plan reste installé\u{a0}: les options d'alimentation permettent de le reprendre."
+        "Plan Équilibré activé. L’ancien plan reste installé\u{a0}: les options d’alimentation permettent de le reprendre."
             .into()
     } else {
         "Plan Équilibré activé.".into()
@@ -81,12 +81,12 @@ fn reactiver_trim() -> Result<String, String> {
     let processus = match win::eleve::lancer(&fsutil(), ARGUMENTS_TRIM, true) {
         Ok(p) => p,
         Err(e) if e.raw_os_error() == Some(win::eleve::ERREUR_ANNULEE) => {
-            return Err("Invite refusée\u{a0}: rien n'a changé.".into());
+            return Err("Invite refusée\u{a0}: rien n’a changé.".into());
         }
-        Err(e) => return Err(format!("fsutil n'a pas pu être lancé ({e}).")),
+        Err(e) => return Err(format!("fsutil n’a pas pu être lancé ({e}).")),
     };
     if !processus.attendre_fin(60_000) {
-        return Err("fsutil n'a pas répondu en une minute.".into());
+        return Err("fsutil n’a pas répondu en une minute.".into());
     }
     match processus.code_sortie() {
         Some(0) => {}
@@ -99,7 +99,7 @@ fn reactiver_trim() -> Result<String, String> {
 }
 
 fn analyse_defender() -> Result<String, String> {
-    let exe = mpcmdrun().ok_or("MpCmdRun.exe introuvable\u{a0}: Microsoft Defender n'est peut-être pas installé.")?;
+    let exe = mpcmdrun().ok_or("MpCmdRun.exe introuvable\u{a0}: Microsoft Defender n’est peut-être pas installé.")?;
     let mut analyse = Command::new(&exe)
         .args(ARGUMENTS_ANALYSE)
         .creation_flags(CREATE_NO_WINDOW)
@@ -107,7 +107,7 @@ fn analyse_defender() -> Result<String, String> {
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()
-        .map_err(|e| format!("L'analyse n'a pas pu être lancée ({e})."))?;
+        .map_err(|e| format!("L’analyse n’a pas pu être lancée ({e})."))?;
     // Un refus de Defender (service arrêté, antivirus tiers) arrive en une ou deux secondes : on
     // l'attend un peu pour ne pas annoncer une analyse qui n'a pas lieu. Au-delà, elle tourne.
     let debut = Instant::now();
@@ -123,7 +123,7 @@ fn analyse_defender() -> Result<String, String> {
                 ));
             }
             Ok(None) => std::thread::sleep(Duration::from_millis(100)),
-            Err(e) => return Err(format!("L'analyse n'a pas pu être suivie ({e}).")),
+            Err(e) => return Err(format!("L’analyse n’a pas pu être suivie ({e}).")),
         }
     }
     Ok("Analyse rapide en cours\u{a0}: Microsoft Defender la poursuit en arrière-plan, Sécurité Windows donne le résultat."

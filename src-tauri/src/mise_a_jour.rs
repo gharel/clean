@@ -83,7 +83,7 @@ pub async fn installer(app: &AppHandle) -> Result<(), String> {
         .lock()
         .map_err(|_| "Mise à jour indisponible.".to_string())?
         .take()
-        .ok_or("Aucune nouvelle version vérifiée : vérifiez d'abord.")?;
+        .ok_or("Aucune nouvelle version vérifiée : vérifiez d’abord.")?;
     let mut recu = 0u64;
     let mut dernier = Instant::now() - Duration::from_secs(1);
     let emetteur = app.clone();

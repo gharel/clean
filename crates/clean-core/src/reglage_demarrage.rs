@@ -100,7 +100,7 @@ pub fn appliquer(ids: &[String], activer: bool, entrees: &[Entree], agir: &Geste
                 return refus("Clean ne règle pas cette entrée.");
             }
             if !matches!(e.reglage, Reglage::Administrateur | Reglage::Tache) {
-                return refus("Cette entrée se règle sans l'invite de Windows.");
+                return refus("Cette entrée se règle sans l’invite de Windows.");
             }
             match agir(e, activer) {
                 Ok(avant) => Resultat {

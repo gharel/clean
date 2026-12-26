@@ -2,10 +2,12 @@
 
 Ce qui change pour vous, version par version. Les versions sont publiées sur la page [Releases](https://github.com/gharel/clean/releases) du dépôt.
 
-## À venir
+## 0.18.3 (27 décembre 2026)
 
-Déjà dans le code, pas encore publié. À reprendre dans la section de la prochaine version, puis à retirer d'ici.
-
+- **Historique** : le total compte les nettoyages, plus les emplacements. Un seul nettoyage de huit emplacements ne s’annonce plus « en 8 fois ».
+- **Clean n’envoie rien** : le bas du menu et la page de présentation disent aussi que Clean demande à GitHub, à l’ouverture et si vous l’avez accepté, s’il existe une nouvelle version.
+- **Textes** : apostrophes typographiques dans toute l’application, y compris dans les conseils de Vitesse, du Démarrage et des ports.
+- **Page de présentation** : page « introuvable » en français.
 - **Socle à jour** : Clean passe à Tauri 2.13, qui remplace une bibliothèque où une faille avait été trouvée (`glib`, utilisée sous Linux seulement : Clean sous Windows n'était pas touché).
 
 ## 0.18.2 (24 décembre 2026)

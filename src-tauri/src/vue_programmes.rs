@@ -156,7 +156,7 @@ fn geste(p: &Programme) -> Option<String> {
         }
         Ok(None) => match &p.desinstallation {
             Desinstallation::Lanceur { lanceur, .. } => Some(format!("Désinstallation par {lanceur}")),
-            Desinstallation::Store { .. } => Some("Retrait de l'appli par Windows, pour vous seulement".into()),
+            Desinstallation::Store { .. } => Some("Retrait de l’appli par Windows, pour vous seulement".into()),
             _ => None,
         },
         Err(_) => None,
@@ -453,7 +453,7 @@ impl Service {
     pub fn restes_programme(&self, id: &str) -> Result<Vec<ResteVue>, String> {
         let p = self.programme(id)?;
         if self.systeme.encore_installe(&p) {
-            return Err("Le programme est encore installé : Clean ne cherche les fichiers laissés qu'après.".into());
+            return Err("Le programme est encore installé : Clean ne cherche les fichiers laissés qu’après.".into());
         }
         let tous = self.entretien.programmes.lock().map(|l| l.clone()).unwrap_or_default();
         let autres: Vec<PathBuf> = tous.iter().filter(|a| a.id != p.id).filter_map(|a| a.emplacement.clone()).collect();

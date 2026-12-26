@@ -53,7 +53,7 @@ const DELAI: Duration = Duration::from_secs(60);
 pub enum ErreurGit {
     #[error("git est introuvable : installez Git for Windows pour cet écran")]
     Introuvable,
-    #[error("git n'a pas pu être lancé : {0}")]
+    #[error("git n’a pas pu être lancé : {0}")]
     Lancement(#[from] std::io::Error),
     #[error("git a refusé : {0}")]
     Refus(String),

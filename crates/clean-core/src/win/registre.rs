@@ -248,7 +248,7 @@ pub(crate) fn retirer_valeur(r: Ruche, chemin: &str, nom: &str) -> io::Result<()
         return Err(io::Error::other("Clean ne retire une valeur que de la clé Run de votre compte"));
     }
     if nom.is_empty() {
-        return Err(io::Error::other("la valeur par défaut n'est jamais retirée"));
+        return Err(io::Error::other("la valeur par défaut n’est jamais retirée"));
     }
     let chemin = large(OsStr::new(chemin));
     let nom = large(OsStr::new(nom));

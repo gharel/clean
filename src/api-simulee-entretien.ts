@@ -225,7 +225,7 @@ const PROGRAMMES: Faux[] = [
   }),
   programme("hklm:Pilote audio", "Pilote audio Exemple", "Exemple Audio", "6.0.9600", "2023-03-14", "tous", 210 * MO, null, {
     protection: "bloquee-par-l-editeur",
-    refus: "l'éditeur bloque la désinstallation",
+    refus: "l’éditeur bloque la désinstallation",
     mesurable: false,
   }),
   programme("hklm:Outil ancien", "Outil de numérisation", "Exemple Matériel", "2.1", "2021-10-08", "tous", null, null, {
@@ -237,7 +237,7 @@ const PROGRAMMES: Faux[] = [
     lanceur: "Steam",
     mesure: 8.4 * GO,
   }),
-  programme("msix:Exemple.Podcasts_1.4.2.0_x64__abc", "Podcasts", "Exemple Studio", "1.4.2.0", "2024-08-30", "store", null, "Retrait de l'appli par Windows, pour vous seulement", {
+  programme("msix:Exemple.Podcasts_1.4.2.0_x64__abc", "Podcasts", "Exemple Studio", "1.4.2.0", "2024-08-30", "store", null, "Retrait de l’appli par Windows, pour vous seulement", {
     mesure: 48 * MO,
     restes: [],
   }),
@@ -313,7 +313,7 @@ const RUN_HKCU = String.raw`HKCU\Software\Microsoft\Windows\CurrentVersion\Run`;
 const RUN_HKLM = String.raw`HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Run`;
 const SAUVEGARDE_REG = String.raw`"$env:USERPROFILE\Desktop\demarrage-sauvegarde.reg"`;
 const commandesRun = (cle: string, nom: string) => [`reg export '${cle}' ${SAUVEGARDE_REG} /y`, `reg delete '${cle}' /v '${nom}' /f`];
-const INTROUVABLE = "Ne lance plus rien\u00a0: le programme n'existe plus.";
+const INTROUVABLE = "Ne lance plus rien\u00a0: le programme n’existe plus.";
 
 /** `?scenario=demarrage-orphelines` (spec 032) : des entrées dont le programme a disparu. */
 const ORPHELINES: EntreeDemarrage[] = [
@@ -397,7 +397,7 @@ const ORPHELINES: EntreeDemarrage[] = [
     cible: String.raw`E:\Outils\sauvegarde.exe`,
     cible_existe: false,
     niveau: "a-vous-de-voir",
-    conseil: "Son programme est sur un disque absent, débranché, en réseau ou synchronisé\u00a0: Clean ne peut pas dire qu'il a disparu.",
+    conseil: "Son programme est sur un disque absent, débranché, en réseau ou synchronisé\u00a0: Clean ne peut pas dire qu’il a disparu.",
   }),
 ];
 /** Les entrées retirées dans la session du faux cœur. */

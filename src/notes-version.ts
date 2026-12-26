@@ -5,6 +5,16 @@ import type { NoteVersion } from "./notes";
 
 export const NOTES: NoteVersion[] = [
   {
+    version: "0.18.3",
+    date: "27 décembre 2026",
+    points: [
+      "Journal et corbeille\u00a0: le total de l’historique compte vos nettoyages, et non plus chaque emplacement vidé.",
+      "Le bas du menu dit aussi que Clean demande à GitHub, à l’ouverture et si vous l’avez accepté, s’il existe une nouvelle version.",
+      "Les conseils de Vitesse, du Démarrage et de Sécurité ont la bonne apostrophe partout.",
+      "Clean passe à une version à jour de l’un de ses composants internes.",
+    ],
+  },
+  {
     version: "0.18.2",
     date: "24 décembre 2026",
     points: [
@@ -75,16 +85,6 @@ export const NOTES: NoteVersion[] = [
     points: [
       "«\u00a0Tout analyser\u00a0», dans le Bilan, lance toutes les analyses de votre PC d’un coup.",
       "Pendant une analyse ou un geste, le menu montre où il en est.",
-    ],
-  },
-  {
-    version: "0.13.0",
-    date: "10 décembre 2026",
-    points: [
-      "Le menu montre combien d’éléments attendent dans chaque écran.",
-      "Une case par catégorie dans le Nettoyage, et par dépôt dans Dépôts git.",
-      "Un fichier ouvert ou refusé est laissé de côté, et le reste part.",
-      "Mises à jour\u00a0: «\u00a0Tout cocher\u00a0», «\u00a0Tout décocher\u00a0» et «\u00a0Réinitialiser\u00a0».",
     ],
   },
 ];

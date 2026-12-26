@@ -79,7 +79,7 @@ impl Systeme for FauxWindows {
     fn retirer_valeur_run(&self, attendue: &ValeurRun) -> io::Result<()> {
         let mut run = self.run.lock().unwrap();
         if !run.contains(attendue) {
-            return Err(io::Error::other("l'entrée a changé"));
+            return Err(io::Error::other("l’entrée a changé"));
         }
         run.retain(|v| v != attendue);
         self.appels.retraits_run.lock().unwrap().push(attendue.nom.clone());
@@ -213,7 +213,7 @@ impl Systeme for FauxWindows {
     fn geste(&self, g: vitesse::Geste) -> Result<String, String> {
         self.appels.gestes.lock().unwrap().push(g);
         match g {
-            vitesse::Geste::ReactiverTrim => Err("Invite refusée\u{a0}: rien n'a changé.".into()),
+            vitesse::Geste::ReactiverTrim => Err("Invite refusée\u{a0}: rien n’a changé.".into()),
             _ => Ok(format!("{} : fait.", g.nom())),
         }
     }
@@ -822,7 +822,7 @@ fn les_gestes_ne_viennent_que_de_la_derniere_mesure() {
     // Pas proposé par cette mesure : refusé sans appel au système.
     assert!(m.service.faire_geste(Geste::AnalyseDefender).is_err());
     // Proposé : fait, noté, puis plus proposé.
-    assert_eq!(m.service.faire_geste(Geste::PlanEquilibre).unwrap(), "Plan d'alimentation : fait.");
+    assert_eq!(m.service.faire_geste(Geste::PlanEquilibre).unwrap(), "Plan d’alimentation : fait.");
     assert!(m.service.faire_geste(Geste::PlanEquilibre).is_err(), "une seule fois par mesure");
     // L'invite refusée : noté comme un échec, toujours proposé.
     assert!(m.service.faire_geste(Geste::ReactiverTrim).unwrap_err().starts_with("Invite refusée"));
@@ -831,8 +831,8 @@ fn les_gestes_ne_viennent_que_de_la_derniere_mesure() {
     let journal = m.service.journal();
     let gestes: Vec<_> = journal.iter().filter(|e| e.action == "geste").collect();
     assert_eq!(gestes.len(), 3);
-    assert_eq!(gestes[2].nom, "Plan d'alimentation");
-    assert_eq!(gestes[2].detail.as_deref(), Some("Plan d'alimentation : fait."));
+    assert_eq!(gestes[2].nom, "Plan d’alimentation");
+    assert_eq!(gestes[2].detail.as_deref(), Some("Plan d’alimentation : fait."));
     assert!(gestes[0].detail.as_deref().unwrap().starts_with("Échec\u{a0}: Invite refusée"));
     assert!(m.appels.desinstallations.lock().unwrap().is_empty());
     assert!(m.appels.reglages.lock().unwrap().is_empty());

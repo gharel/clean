@@ -13,6 +13,8 @@
 <!-- Politique de sécurité : rien d’extérieur ; les deux empreintes sont celles des scripts écrits plus bas (scripts/site.test.mjs). -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-1bYHHe3SE5ji7T/2HhIPPaOd3hoICy83QpaTDL+iRYk=' 'sha256-tLacyvDXM7iOBdrKicHZHGDOpIjXw5dTwO25l/lTFaI='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light">
+<meta name="darkreader-lock">
 <title>Clean&nbsp;: nettoyeur de disque pour Windows&nbsp;11</title>
 <meta name="description" content="Clean mesure l’occupation du disque d’un PC Windows (modèles d’IA, caches, builds), montre l’aperçu, puis met tout à la corbeille. Il entretient aussi le PC : programmes, vitesse, démarrage, mises à jour. Gratuit, licence MIT.">
 <meta property="og:type" content="website">
@@ -478,7 +480,7 @@
         <div class="faq__item"><h3>Defender signale Clean comme un cheval de Troie&nbsp;?</h3><p>C’est possible juste après une nouvelle version, et c’est une erreur&nbsp;: un programme récent, non signé, qui lit tout le disque lui paraît suspect. Comparez l’empreinte du fichier à celle des notes de version. Si elle est identique, autorisez-le dans Sécurité Windows (Historique de protection) et <a class="link" href="https://www.microsoft.com/wdsi/filesubmission">signalez le faux positif à Microsoft</a>. Ne désactivez jamais l’antivirus.</p></div>
         <div class="faq__item"><h3>Clean demande-t-il des droits administrateur&nbsp;?</h3><p>Non pour installer et vider. Windows la demande pour le scan rapide, le compactage classique d’un disque virtuel, et quand un assistant de désinstallation ou une mise à jour en a besoin.</p></div>
         <div class="faq__item"><h3>Comment récupérer un fichier retiré par Clean&nbsp;?</h3><p>Ouvrez la corbeille de Windows et restaurez-le. Le journal de Clean liste les fichiers retirés, avec leur date.</p></div>
-        <div class="faq__item"><h3>Clean envoie-t-il des données&nbsp;?</h3><p>Non, aucune télémétrie. Pour chercher des mises à jour, il demande à Windows (winget, Windows Update), qui se connecte à Internet, seulement quand vous cliquez. Clean compare les versions par des règles fixes, sans IA ni service en ligne.</p></div>
+        <div class="faq__item"><h3>Clean envoie-t-il des données&nbsp;?</h3><p>Non, aucune télémétrie. Pour chercher des mises à jour, il demande à Windows (winget, Windows Update), qui se connecte à Internet, seulement quand vous cliquez. Si vous l’avez accepté, il demande aussi à GitHub, à l’ouverture, s’il existe une nouvelle version de Clean. Clean compare les versions par des règles fixes, sans IA ni service en ligne.</p></div>
         <div class="faq__item"><h3>Combien coûte Clean&nbsp;?</h3><p>Rien. Le code est public sur GitHub, sous licence MIT.</p></div>
       </div>
     </div>

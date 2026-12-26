@@ -6,7 +6,7 @@ import { accord, echapper, nombre, pluriel, taille } from "./format";
 import { colonnes, jauge } from "./graphiques";
 import { I } from "./icones";
 import { placeParJour } from "./journal-jours";
-import { type GroupeMinute, grouperParMinute, heureMinute, resultat, resultatGroupe, resumeGroupe } from "./journal-groupes";
+import { type GroupeMinute, grouperParMinute, heureMinute, nombreMinutes, resultat, resultatGroupe, resumeGroupe } from "./journal-groupes";
 import type { EntreeJournal } from "./types";
 
 let entrees: EntreeJournal[] = [];
@@ -95,10 +95,11 @@ function groupe(g: GroupeMinute): string {
 export function rendreJournal() {
   const corbeille = entrees.filter((e) => (e.action ?? "corbeille") === "corbeille");
   const total = corbeille.reduce((s, e) => s + e.deplace, 0);
+  const fois = nombreMinutes(corbeille);
   const compacte = entrees.filter((e) => e.action === "compacte").reduce((s, e) => s + e.libere, 0);
   $("#total-libere").textContent =
     (corbeille.length
-      ? `${taille(total)} mis à la corbeille par Clean en ${corbeille.length} fois.`
+      ? `${taille(total)} mis à la corbeille par Clean en ${nombre(fois)} ${pluriel(fois, "nettoyage", "nettoyages")}.`
       : "Rien n’a encore été mis à la corbeille.") +
     (compacte ? ` ${taille(compacte)} rendus à Windows en compactant des disques virtuels.` : "");
   $("#journal-colonnes").innerHTML = colonnesJournal();

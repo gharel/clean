@@ -162,7 +162,7 @@ pub fn protection_par_chemin(chemin: &Path) -> Option<&'static str> {
 pub fn etat_fichier(chemin: &Path) -> io::Result<(u64, u64)> {
     let m = fs::symlink_metadata(chemin)?;
     if !m.is_file() {
-        return Err(io::Error::other("ce n'est plus un fichier"));
+        return Err(io::Error::other("ce n’est plus un fichier"));
     }
     let modifie = m.modified()?.duration_since(UNIX_EPOCH).map_or(0, |d| d.as_nanos() as u64);
     Ok((m.len(), modifie))

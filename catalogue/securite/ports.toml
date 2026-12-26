@@ -15,20 +15,20 @@
 [[port]]
 ports = [135]
 nom = "Appel de procédure distante (RPC)"
-explication = "Windows s'en sert pour faire parler ses services entre eux."
+explication = "Windows s’en sert pour faire parler ses services entre eux."
 genre = "windows"
 
 [[port]]
 ports = [137, 138, 139]
 nom = "NetBIOS"
-explication = "L'ancien voisinage réseau de Windows : noms des PC et partages."
+explication = "L’ancien voisinage réseau de Windows : noms des PC et partages."
 genre = "windows"
 
 [[port]]
 ports = [445]
 protocole = "TCP"
 nom = "Partage de fichiers (SMB)"
-explication = "Le partage de fichiers et d'imprimantes de Windows."
+explication = "Le partage de fichiers et d’imprimantes de Windows."
 genre = "windows"
 
 [[port]]
@@ -82,7 +82,7 @@ genre = "windows"
 ports = [123]
 protocole = "UDP"
 nom = "Heure (NTP)"
-explication = "Garde l'horloge du PC à l'heure."
+explication = "Garde l’horloge du PC à l’heure."
 genre = "windows"
 
 [[port]]
@@ -96,7 +96,7 @@ genre = "windows"
 ports = [68, 546]
 protocole = "UDP"
 nom = "Adresse réseau (DHCP)"
-explication = "Reçoit l'adresse du PC donnée par la box ou le routeur."
+explication = "Reçoit l’adresse du PC donnée par la box ou le routeur."
 genre = "windows"
 
 # --- Accès à distance et bases de données ---------------------------------------------------------
@@ -114,13 +114,13 @@ protocole = "TCP"
 nom = "Administration à distance (WinRM)"
 explication = "Permet de lancer des commandes sur ce PC depuis un autre."
 genre = "sensible"
-conseil = "Utile surtout en entreprise : si vous ne vous en servez pas, demandez à qui l'a activé ou coupez le service « Gestion à distance de Windows »."
+conseil = "Utile surtout en entreprise : si vous ne vous en servez pas, demandez à qui l’a activé ou coupez le service « Gestion à distance de Windows »."
 
 [[port]]
 ports = [22]
 protocole = "TCP"
 nom = "Serveur SSH"
-explication = "Permet d'ouvrir une console sur ce PC depuis un autre."
+explication = "Permet d’ouvrir une console sur ce PC depuis un autre."
 genre = "sensible"
 conseil = "Si vous ne vous connectez pas à ce PC en SSH, arrêtez le service « OpenSSH SSH Server » ou désinstallez-le dans Paramètres, Système, Fonctionnalités facultatives."
 
@@ -145,7 +145,7 @@ de = 5900
 a = 5903
 protocole = "TCP"
 nom = "Prise en main à distance (VNC)"
-explication = "Permet de voir et de piloter l'écran de ce PC depuis un autre."
+explication = "Permet de voir et de piloter l’écran de ce PC depuis un autre."
 genre = "sensible"
 conseil = "Si vous ne vous en servez pas, fermez ou désinstallez le logiciel de prise en main à distance."
 
@@ -153,7 +153,7 @@ conseil = "Si vous ne vous en servez pas, fermez ou désinstallez le logiciel de
 ports = [2375, 2376]
 protocole = "TCP"
 nom = "Commande de Docker"
-explication = "Qui s'y connecte pilote Docker, donc ce PC."
+explication = "Qui s’y connecte pilote Docker, donc ce PC."
 genre = "sensible"
 conseil = "Dans Docker Desktop, coupez « Expose daemon on tcp://localhost:2375 », ou limitez-le à ce PC."
 
@@ -163,15 +163,15 @@ protocole = "TCP"
 nom = "Base de données"
 explication = "Une base de données (MySQL, PostgreSQL, SQL Server, MongoDB, Redis ou Elasticsearch) attend des connexions."
 genre = "sensible"
-conseil = "Pour un usage sur ce PC seulement, réglez-la pour n'écouter que 127.0.0.1, ou arrêtez-la quand vous ne vous en servez pas."
+conseil = "Pour un usage sur ce PC seulement, réglez-la pour n’écouter que 127.0.0.1, ou arrêtez-la quand vous ne vous en servez pas."
 
 [[port]]
 ports = [11434]
 protocole = "TCP"
 nom = "Ollama"
-explication = "Le serveur de modèles d'IA d'Ollama."
+explication = "Le serveur de modèles d’IA d’Ollama."
 genre = "sensible"
-conseil = "Ouvert au réseau, n'importe quel appareil du réseau peut utiliser vos modèles : retirez la variable OLLAMA_HOST=0.0.0.0, ou réglez-la sur 127.0.0.1."
+conseil = "Ouvert au réseau, n’importe quel appareil du réseau peut utiliser vos modèles : retirez la variable OLLAMA_HOST=0.0.0.0, ou réglez-la sur 127.0.0.1."
 
 # --- Programmes connus ----------------------------------------------------------------------------
 
@@ -196,13 +196,13 @@ genre = "connu"
 [[programme]]
 exe = ["discord.exe"]
 nom = "Discord"
-explication = "Discord écoute pour les appels vocaux et le partage d'écran."
+explication = "Discord écoute pour les appels vocaux et le partage d’écran."
 genre = "connu"
 
 [[programme]]
 exe = ["ms-teams.exe", "teams.exe", "zoom.exe"]
 nom = "Visioconférence"
-explication = "L'outil de visioconférence écoute pour les appels et le partage d'écran."
+explication = "L’outil de visioconférence écoute pour les appels et le partage d’écran."
 genre = "connu"
 
 [[programme]]
@@ -226,25 +226,25 @@ genre = "connu"
 [[programme]]
 exe = ["ollama.exe", "ollama app.exe"]
 nom = "Ollama"
-explication = "Le serveur de modèles d'IA d'Ollama."
+explication = "Le serveur de modèles d’IA d’Ollama."
 genre = "connu"
 
 [[programme]]
 exe = ["lm studio.exe", "lms.exe"]
 nom = "LM Studio"
-explication = "Le serveur de modèles d'IA de LM Studio."
+explication = "Le serveur de modèles d’IA de LM Studio."
 genre = "connu"
 
 [[programme]]
 exe = ["code.exe", "cursor.exe"]
 nom = "Éditeur de code"
-explication = "L'éditeur écoute pour ses extensions, son débogueur ou le transfert de ports."
+explication = "L’éditeur écoute pour ses extensions, son débogueur ou le transfert de ports."
 genre = "connu"
 
 [[programme]]
 exe = ["adb.exe"]
 nom = "Android Debug Bridge"
-explication = "L'outil de développement Android écoute pour les téléphones branchés."
+explication = "L’outil de développement Android écoute pour les téléphones branchés."
 genre = "connu"
 
 [[programme]]

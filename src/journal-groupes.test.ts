@@ -1,7 +1,7 @@
 // Fuseau fixé avant toute date : le jour du recul de l'heure (25 oct. 2026, Paris) est testé.
 (globalThis as unknown as { process: { env: Record<string, string> } }).process.env.TZ = "Europe/Paris";
 import { describe, expect, it } from "vitest";
-import { grouperParMinute, heureMinute, placeGroupe, resultat, resultatGroupe, resumeGroupe } from "./journal-groupes";
+import { grouperParMinute, heureMinute, nombreMinutes, placeGroupe, resultat, resultatGroupe, resumeGroupe } from "./journal-groupes";
 import type { EntreeJournal } from "./types";
 
 const GO = 1024 ** 3;
@@ -22,6 +22,12 @@ describe("grouperParMinute (journal, spec 030)", () => {
     expect(jours[0].titre).toBe("Aujourd’hui");
     expect(jours[0].groupes.map((g) => g.entrees.map((x) => x.nom))).toEqual([["C"], ["B", "A"], ["D"]]);
     expect(heureMinute(jours[0].groupes[1].cle)).toBe("14\u00a0h\u00a032");
+  });
+
+  it("compte les nettoyages, pas les emplacements", () => {
+    const vidage = [1, 2, 3, 4, 5, 6, 7, 8].map((s) => e(a(6, 14, 32, s)));
+    expect(nombreMinutes(vidage)).toBe(1);
+    expect(nombreMinutes([...vidage, e(a(6, 9, 0))])).toBe(2);
   });
 
   it("intertitres : aujourd’hui, hier, puis la date", () => {

@@ -457,13 +457,13 @@ pub fn conseiller(
     commande: &str,
 ) -> (Niveau, String, Option<String>) {
     if !cible_existe && cible.is_some() {
-        return (Niveau::Desactivable, "Ne lance plus rien : le programme n'existe plus.".into(), None);
+        return (Niveau::Desactivable, "Ne lance plus rien : le programme n’existe plus.".into(), None);
     }
     match reconnaitre(regles, cible, commande) {
         Some(r) => (r.niveau, r.conseil.clone(), Some(r.nom.clone())),
         None => (
             Niveau::AVousDeVoir,
-            "Désactivez-le si vous ne vous en servez pas dès l'ouverture de session ; réactivable en un clic.".into(),
+            "Désactivez-le si vous ne vous en servez pas dès l’ouverture de session ; réactivable en un clic.".into(),
             None,
         ),
     }
@@ -587,7 +587,7 @@ pub fn declencheur(classe: &str) -> &'static str {
         "MSFT_TaskIdleTrigger" => "PC inactif",
         "MSFT_TaskEventTrigger" => "sur un événement",
         "MSFT_TaskSessionStateChangeTrigger" => "verrouillage ou changement de session",
-        "MSFT_TaskRegistrationTrigger" => "à l'installation de la tâche",
+        "MSFT_TaskRegistrationTrigger" => "à l’installation de la tâche",
         _ => "autre déclencheur",
     }
 }
@@ -687,11 +687,11 @@ pub fn completer(
     let (niveau, conseil, nom_regle) = if b.source == Source::Strategie {
         (
             Niveau::AGarder,
-            "Imposée par une stratégie de l'organisation ou d'un programme : Clean n'y touche pas.".into(),
+            "Imposée par une stratégie de l’organisation ou d’un programme : Clean n’y touche pas.".into(),
             None,
         )
     } else if systeme {
-        (Niveau::AGarder, "Composant de Windows : Clean n'y touche pas.".into(), None)
+        (Niveau::AGarder, "Composant de Windows : Clean n’y touche pas.".into(), None)
     } else if script_inconnu {
         (
             Niveau::AVousDeVoir,
@@ -707,7 +707,7 @@ pub fn completer(
     let (niveau, conseil) = if !cible_existe && !script_inconnu && !systeme && !constatable && b.cible.is_some() {
         (
             Niveau::AVousDeVoir,
-            "Son programme est sur un disque absent, débranché, en réseau ou synchronisé : Clean ne peut pas dire qu'il a disparu.".into(),
+            "Son programme est sur un disque absent, débranché, en réseau ou synchronisé : Clean ne peut pas dire qu’il a disparu.".into(),
         )
     } else {
         (niveau, conseil)
@@ -801,14 +801,14 @@ pub fn relire(source: Source, nom: &str) -> (Etat, Option<Vec<u8>>) {
 /// d'avant (pour le journal).
 pub fn regler(source: Source, nom: &str, activer: bool, maintenant_filetime: u64) -> std::io::Result<Option<Vec<u8>>> {
     if !source.reglable_par_clean() {
-        return Err(std::io::Error::other("Clean ne règle que les entrées de l'utilisateur"));
+        return Err(std::io::Error::other("Clean ne règle que les entrées de l’utilisateur"));
     }
     let Some((ruche, cle)) = source.approbation() else {
         return Err(std::io::Error::other("cette entrée ne se règle pas par StartupApproved"));
     };
     let (etat, avant) = relire(source, nom);
     if etat == Etat::Inconnu {
-        return Err(std::io::Error::other("état inconnu : Clean n'y touche pas"));
+        return Err(std::io::Error::other("état inconnu : Clean n’y touche pas"));
     }
     registre::ecrire_octets(ruche, &cle, nom, &valeur_approbation(activer, maintenant_filetime))?;
     Ok(avant)
@@ -831,7 +831,7 @@ pub fn regler_machine(
     };
     let (etat, avant) = relire(source, nom);
     if etat == Etat::Inconnu {
-        return Err(std::io::Error::other("état inconnu : Clean n'y touche pas"));
+        return Err(std::io::Error::other("état inconnu : Clean n’y touche pas"));
     }
     registre::ecrire_octets(ruche, &cle, nom, &valeur_approbation(activer, maintenant_filetime))?;
     Ok(avant)
@@ -907,7 +907,7 @@ pub fn lire_valeur_run(nom: &str) -> Option<ValeurRun> {
 /// est encore celle qui a été notée au journal (`attendue`).
 pub fn retirer_valeur_run(attendue: &ValeurRun) -> std::io::Result<()> {
     if lire_valeur_run(&attendue.nom).as_ref() != Some(attendue) {
-        return Err(std::io::Error::other("l'entrée a changé depuis la lecture : rien n'est retiré"));
+        return Err(std::io::Error::other("l’entrée a changé depuis la lecture : rien n’est retiré"));
     }
     registre::retirer_valeur(Ruche::Utilisateur, RUN, &attendue.nom)?;
     registre::retirer_valeur(Ruche::Utilisateur, &format!(r"{APPROUVE}\Run"), &attendue.nom)

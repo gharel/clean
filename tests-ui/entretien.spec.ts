@@ -203,7 +203,7 @@ test.describe("Programmes (spec 010)", () => {
     const store = liste.locator('[data-id="msix:Microsoft.WindowsStore"]');
     await expect(store).toContainText("Fait partie de Windows");
     await expect(store.getByRole("button")).toHaveCount(0);
-    await expect(liste.locator('[data-id="hklm:Pilote audio"]')).toContainText("L'éditeur bloque la désinstallation");
+    await expect(liste.locator('[data-id="hklm:Pilote audio"]')).toContainText("L’éditeur bloque la désinstallation");
     // Recherche par nom ou éditeur.
     await page.getByLabel("Chercher un programme").fill("videolan");
     await expect(liste.locator(".programme")).toHaveCount(1);
@@ -1036,6 +1036,8 @@ test.describe("Journal par minute (spec 030)", () => {
     // Le nettoyage de 15 règles tient sur une ligne, repliée.
     const nettoyage = h.locator(".journal-groupe", { hasText: "15 emplacements mis à la corbeille" });
     await expect(nettoyage).toHaveCount(1);
+    // Le total compte les nettoyages du tableau, pas les emplacements.
+    await expect(page.locator("#total-libere")).toContainText("mis à la corbeille par Clean en 5 nettoyages.");
     await expect(nettoyage.locator(".journal-detail")).toHaveCount(15);
     await expect(nettoyage.locator(".journal-detail").first()).toBeHidden();
     // La file de 6 mises à jour : l'échec se voit replié.

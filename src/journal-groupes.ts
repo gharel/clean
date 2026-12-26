@@ -96,6 +96,9 @@ export function grouperParMinute(entrees: EntreeJournal[], maintenant = new Date
   return jours;
 }
 
+/** Le nombre de nettoyages : une minute du tableau, quel que soit le nombre d'emplacements. */
+export const nombreMinutes = (entrees: EntreeJournal[]) => new Set(entrees.map((e) => Math.floor(e.horodatage / 60))).size;
+
 /** « 14 h 32 », en heure locale. */
 export function heureMinute(cle: number): string {
   const d = new Date(cle * 60 * 1000);

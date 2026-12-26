@@ -2,7 +2,7 @@
 id = "claude-scratch"
 famille = "ia"
 nom = "Claude : espaces de travail temporaires de plus de 30 jours"
-explication = "Dossiers de travail que l'application Claude crée pour une tâche sans projet, plus touchés depuis 30 jours."
+explication = "Dossiers de travail que l’application Claude crée pour une tâche sans projet, plus touchés depuis 30 jours."
 niveau = "a-verifier"
 consequence = "Les fichiers produits dans ces tâches anciennes partent aussi : récupérables dans la corbeille."
 methode = "contenu"

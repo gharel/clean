@@ -283,9 +283,9 @@ pub enum Lancement {
 pub enum ErreurDesinstallation {
     #[error("{0}")]
     Refus(String),
-    #[error("l'assistant n'a pas pu être ouvert : {0}")]
+    #[error("l’assistant n’a pas pu être ouvert : {0}")]
     Lancement(String),
-    #[error("Windows n'a pas retiré l'appli : {0}")]
+    #[error("Windows n’a pas retiré l’appli : {0}")]
     Store(String),
 }
 
@@ -295,7 +295,7 @@ pub fn commande_de(p: &Programme) -> Result<Option<(PathBuf, String)>, ErreurDes
     match p.protection {
         Some(Protection::NecessaireAClean) => return Err(ErreurDesinstallation::Refus("Clean en a besoin".into())),
         Some(Protection::BloqueeParLEditeur) => {
-            return Err(ErreurDesinstallation::Refus("l'éditeur bloque la désinstallation".into()));
+            return Err(ErreurDesinstallation::Refus("l’éditeur bloque la désinstallation".into()));
         }
         Some(Protection::PartieDeWindows) => return Err(ErreurDesinstallation::Refus("fait partie de Windows".into())),
         Some(Protection::Partage) | None => {}
@@ -379,8 +379,8 @@ pub fn autres_noms(tous: &[Programme], sauf: &str) -> Vec<String> {
 pub fn sens_du_code(code: u32) -> Option<&'static str> {
     match code {
         0 => Some("terminé"),
-        1602 => Some("annulée dans l'assistant"),
-        1605 => Some("ce programme n'était déjà plus installé"),
+        1602 => Some("annulée dans l’assistant"),
+        1605 => Some("ce programme n’était déjà plus installé"),
         1618 => Some("une autre installation est en cours ; réessayez dans un moment"),
         1641 | 3010 => Some("terminé ; redémarrez le PC pour finir"),
         _ => None,
@@ -530,7 +530,7 @@ pub fn decouper(commande: &str, existe: &dyn Fn(&Path) -> bool) -> Desinstallati
             depart = fin;
         }
         if candidats.is_empty() {
-            return refus("pas d'exécutable dans la commande");
+            return refus("pas d’exécutable dans la commande");
         }
         let simple = candidats.len() == 1 && !c[..candidats[0]].contains(['\\', '/']);
         let Some(&fin) = candidats.iter().rev().find(|&&f| simple || existe(Path::new(&c[..f]))) else {
@@ -562,7 +562,7 @@ pub fn decouper(commande: &str, existe: &dyn Fn(&Path) -> bool) -> Desinstallati
         }
         // Aucun désinstallateur légitime ne vit à la racine d'un disque.
         if chemin.parent().is_none_or(|p| p.parent().is_none()) {
-            return refus("exécutable à la racine d'un disque");
+            return refus("exécutable à la racine d’un disque");
         }
         chemin
     } else {
@@ -1126,7 +1126,7 @@ mod tests {
         p.protection = None;
         p.desinstallation = Desinstallation::Parametres { raison: "x".into() };
         assert!(commande_de(&p).is_err());
-        assert_eq!(sens_du_code(1605), Some("ce programme n'était déjà plus installé"));
+        assert_eq!(sens_du_code(1605), Some("ce programme n’était déjà plus installé"));
         assert_eq!(sens_du_code(42), None);
     }
 }

@@ -325,6 +325,7 @@ test("menu entier à la taille d’ouverture de la fenêtre (1200 × 820)", asyn
   await page.goto("/#demarrage");
   const menu = page.locator(".laterale");
   await expect(menu).toContainText("Clean n’envoie rien.");
+  await expect(menu).toContainText("Clean cherche sa nouvelle version sur GitHub à l’ouverture");
   expect(await menu.evaluate((n) => n.scrollHeight - n.clientHeight)).toBeLessThanOrEqual(0);
 });
 

@@ -119,7 +119,7 @@ pub enum ErreurPilotes {
 pub const AVERTISSEMENT_MICROLOGICIEL: &str =
     "À installer depuis Windows Update, PC branché sur secteur ; il peut demander la clé de récupération BitLocker.";
 pub const PLUS_ANCIEN: &str = "Plus ancien que le vôtre : inutile.";
-pub const RIEN_DE_PLUS_RECENT: &str = "Windows Update n'a rien de plus récent pour votre matériel. Pour une carte graphique, l'application de son fabricant peut proposer un pilote plus récent.";
+pub const RIEN_DE_PLUS_RECENT: &str = "Windows Update n’a rien de plus récent pour votre matériel. Pour une carte graphique, l’application de son fabricant peut proposer un pilote plus récent.";
 pub const PC_GERE: &str =
     "Votre organisation gère les mises à jour de ce PC : ce que Windows Update propose peut être limité.";
 
@@ -136,7 +136,7 @@ pub fn classe(nom: &str) -> String {
         "camera" | "image" => "Caméra",
         "printer" | "printqueue" => "Imprimante",
         "usb" | "usbdevice" => "USB",
-        "hidclass" => "Périphérique d'entrée",
+        "hidclass" => "Périphérique d’entrée",
         "keyboard" => "Clavier",
         "mouse" => "Souris et pavé tactile",
         "monitor" => "Écran",
@@ -184,12 +184,12 @@ pub fn message_agent(code: &str) -> &'static str {
         "0X80070422" => "Le service Windows Update est désactivé sur ce PC",
         "0X8024002E" => "Windows Update est désactivé par une stratégie",
         "0X8024402C" | "0X80072EE7" | "0X80072EFD" | "0X80072EE2" | "0X8024401C" | "0X80244022" => {
-            "Windows Update n'arrive pas à joindre les serveurs de Microsoft : vérifiez la connexion"
+            "Windows Update n’arrive pas à joindre les serveurs de Microsoft : vérifiez la connexion"
         }
         "0X80240438" | "0X8024401B" => "Un proxy empêche Windows Update de se connecter",
-        "0X8024001E" => "Windows Update s'est arrêté pendant la recherche",
+        "0X8024001E" => "Windows Update s’est arrêté pendant la recherche",
         "0X80240016" => "Windows Update est déjà occupé (une installation est en cours)",
-        _ => "Windows Update n'a pas pu chercher",
+        _ => "Windows Update n’a pas pu chercher",
     }
 }
 

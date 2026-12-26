@@ -1345,7 +1345,7 @@ fn logiciels_cmd(json: bool, sortie: &mut dyn Write) -> std::io::Result<i32> {
         return Ok(OK);
     }
     if analyse.illisible {
-        writeln!(sortie, "Résultat illisible : Clean n'a pas su lire le tableau de winget ; rien n'est proposé.")?;
+        writeln!(sortie, "Résultat illisible : Clean n’a pas su lire le tableau de winget ; rien n’est proposé.")?;
         return Ok(REFUS);
     }
     writeln!(sortie, "{} mise(s) à jour proposée(s).\n", nombre(analyse.mises_a_jour.len() as u64))?;
