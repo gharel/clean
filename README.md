@@ -106,6 +106,13 @@ Seule `clean vider … --oui` modifie quelque chose ; tout le reste ne fait que 
 
 Tauri 2 et Rust, interface en TypeScript sans framework. Les versions sont construites et contrôlées par l'intégration continue (tests de la vraie corbeille, recherche de données personnelles dans les fichiers publiés, installation et désinstallation réelles), puis publiées à la main.
 
+## Technologies
+
+- Langages : Rust, TypeScript
+- Interface : Tauri, HTML et CSS sans framework
+- Autres : API Windows
+- Outils : Cargo, Vite, Vitest, Playwright
+
 ## Licence
 
 MIT, voir [LICENSE](LICENSE).
