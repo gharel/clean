@@ -119,8 +119,8 @@ Les tests destructifs ne touchent que leur bac à sable (`%TEMP%\clean-essai\…
 
 ## Façon de travailler
 
-1. **Lire avant d'écrire** : `docs/PLAN.md`, la spec concernée dans `docs/specs/` et les fichiers touchés.
-2. **Une fonctionnalité = une spec courte** (`docs/specs/NNN-nom.md`, modèle dans `docs/specs/README.md`), validée par l'utilisateur, **puis les tests, puis le code**.
+1. **Contexte utile selon la tâche** : `docs/PLAN.md`, la spec concernée dans `docs/specs/` et les fichiers touchés.
+2. **Une fonctionnalité = une spec courte** (`docs/specs/NNN-nom.md`, modèle dans `docs/specs/README.md`), validée par l'utilisateur, **livrée avec ses tests**.
 3. **Une décision structurante** (dépendance, format, API Windows, droits, distribution) = un ADR dans `docs/adr/NNNN-titre.md`. Pas de nouvelle crate ni de paquet npm sans besoin concret.
 4. **Petits changements ciblés**, un sujet par commit. Logique dans `clean-core` (testable sans Windows réel quand c'est possible), effets de bord aux bords.
 5. **Sous-agents** seulement si l'utilisateur le demande ; leur attribuer des fichiers distincts.
