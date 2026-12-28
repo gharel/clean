@@ -1,0 +1,17 @@
+# Essais
+
+Les interdits sur ce PC sont dans `AGENTS.md`.
+
+## Scénarios du faux cœur (`npm run essai`)
+
+`?scenario=premier`, `programme`, `trop-gros`, `refus`, `lien`, `charge`, `lent`, `uac-refusee`, `selecteur-annule`, `dossier-refuse`, `rapide-ouverture`, `docker-ouvert`, `creux-refuse`, `doublons-vide`, `rappel-refuse`, et pour l'entretien `conditions`, `winget-absent`, `desinstaller-annule`, `pc-gere`, `disque-alerte`, `sante-illisible`, pour les icônes `icones` et `icones-muettes`, et pour la vitesse `vitesse-en-ordre`, `vitesse-illisible`, `vitesse-lente`, `vitesse-gestes` (`uac-refusee` refuse aussi TRIM et la durée du démarrage), pour le journal `journal-rempli`, pour la spec 023 `apercu-lent`, `mft-illisible`, `maj-lente`, pour la spec 024 `maj-clean-question`, `maj-clean`, `maj-clean-portable`, et pour la spec 025 `vidage-lent`, pour la spec 028 `arriere-plan`, pour la spec 029 `sans-orpheline`, pour la spec 031 `emplacement-disparu`, `programme-rouvert`, `apercu-expire`, `erreur-element`, pour la spec 032 `demarrage-orphelines`, pour la spec 036 `demarrage-tout`, `tache-refusee`, pour la spec 033 `depots`, `git-absent`, pour la spec 034 `securite`, `securite-vide`, `exclusions-refusees`, pour la spec 040 `vidage-partiel`, pour la spec 042 `corbeille-deborde`, `corbeille-illisible`, et aussi `winget-illisible`, `secrets-lents`, `securite-echec`, `ports-echec`
+
+## Tests sur le vrai système (variables)
+
+Les tests qui règlent la taille de la vraie corbeille ne tournent qu'avec `CLEAN_ESSAI_REGLER_CORBEILLE=1` (intégration continue), et la remettent comme avant. Le test d'égalité des deux scans ne tourne qu'avec `CLEAN_ESSAI_MFT_VOLUME` (un VHDX monté par l'intégration continue). Le compactage réel (VHDX créé, distribution factice au registre) ne tourne qu'avec `CLEAN_ESSAI_COMPACTER=1` (intégration continue), la vraie tâche planifiée du rappel qu'avec `CLEAN_ESSAI_RAPPEL=1`, la désinstallation d'un faux programme inscrit dans HKCU qu'avec `CLEAN_ESSAI_DESINSTALLER=1`, le réglage d'une entrée de démarrage factice qu'avec `CLEAN_ESSAI_DEMARRAGE=1` (intégration continue), la recherche réelle des pilotes qu'avec `CLEAN_ESSAI_RESEAU=1` (flux `essais-reseau.yml`, à la main et chaque semaine), les gestes de Vitesse qu'avec `CLEAN_ESSAI_ALIMENTATION=1` (le plan d'avant est remis), `CLEAN_ESSAI_TRIM=1` et `CLEAN_ESSAI_DEFENDER=1` (intégration continue), la fermeture polie d'un Bloc-notes lancé par le test qu'avec `CLEAN_ESSAI_FERMETURE=1` (intégration continue ; jamais de fermeture de programmes réels sur un PC de développement).
+
+Le test qui vide toute la vraie corbeille ne tourne qu'avec `CLEAN_ESSAI_VIDER_CORBEILLE=1` (intégration continue).
+
+## Reste à vérifier avec l'utilisateur, sur ce PC
+
+Un vidage réel par famille, avec un programme rouvert, un projet en cours, une corbeille presque pleine et un vidage partiel ; la comparaison avec WizTree et le scan rapide avec l'invite UAC ; le compactage du disque WSL ; la notification du rappel ; une désinstallation, un réglage du démarrage (dont une tâche, une entrée de tous les comptes et une entrée orpheline) et une recherche de mises à jour ; `clean vitesse` comparé au Gestionnaire des tâches, la durée du démarrage et un geste de vitesse ; le passage réel d'une version à la suivante ; les dates de dernière utilisation ; un retrait de dépôts git ; une recherche de secrets, les exclusions de Defender et les avis des ports relus ensemble.
